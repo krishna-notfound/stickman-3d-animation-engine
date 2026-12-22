@@ -3,6 +3,7 @@ import React from 'react';
 import { Composition, Folder } from 'remotion';
 import { Hello } from './examples/Hello';
 import { OwnCharacter } from './examples/OwnCharacter';
+import { Family } from './examples/Family';
 import { Friends } from './examples/Friends';
 import { Crowd } from './examples/Crowd';
 import { TwoStyles } from './examples/TwoStyles';
@@ -16,6 +17,7 @@ export const RemotionRoot: React.FC = () => (
     <Folder name="Examples">
       <Composition id="Hello" component={Hello} width={960} height={960} fps={30} durationInFrames={120} />
       <Composition id="OwnCharacter" component={OwnCharacter} width={960} height={960} fps={30} durationInFrames={120} />
+      <Composition id="Family" component={Family} width={1280} height={960} fps={30} durationInFrames={170} />
       <Composition id="Friends" component={Friends} width={960} height={960} fps={30} durationInFrames={120} />
       <Composition id="Crowd" component={Crowd} width={1280} height={720} fps={30} durationInFrames={120} defaultProps={{ count: 30, style: '3d' as const }} />
       <Composition id="TwoStyles" component={TwoStyles} width={1280} height={720} fps={30} durationInFrames={150} />

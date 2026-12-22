@@ -1,5 +1,5 @@
 /**
- * Nothing here is built in: a one-eyed alien with antennae, a tail and a hover skirt, and a boxy robot with
+ * Nothing here is built in: a one-eyed creature with feelers and a tail, and a boxy robot with
  * a screen for a face. New parts, faces, a walk and an action, all defined in this file.
  * The two leads are the same in 2D and 3D, because `sculpt` and `paint` work in both.
  */
@@ -13,7 +13,7 @@ import { Stage, usePlay } from '../demo/Stage';
 
 // ---------------------------------------------------------------- parts
 
-definePart('antennae', {
+definePart('feelers', {
   sculpt: (s, p) => {
     for (const side of [-1, 1]) {
       s.tube(curve(10, (t) => { const q = p.on(side * 0.5, 1.15, 1 + t * 0.62); return [q[0] + side * 0.16 * t * t, q[1], q[2]]; }), 0.05, { color: p.color });
@@ -25,7 +25,7 @@ definePart('antennae', {
   move: ({ frame, lag }) => [lag * 0.9 + 0.05 * Math.sin(frame * 0.35), 0, 0.04 * Math.sin(frame * 0.27)],
 });
 
-definePart('tail', {
+definePart('whip tail', {
   sculpt: (s, p) => {
     const root = p.on(Math.PI, 0.12, -0.02);
     s.tube(curve(16, (t) => [0.1 * Math.sin(t * 5), root[1] - 0.05 + 0.34 * t * t, root[2] - 0.34 * Math.sin(t * 2)]), (t) => 0.045 - 0.022 * t, { color: p.color });
@@ -45,7 +45,7 @@ defineHat('propeller', {
   move: ({ frame }) => [0, frame * 0.9, 0],
 });
 
-defineOutfit('spacesuit', {
+defineOutfit('pilot suit', {
   // One painting for both styles: angle around the body from the front, and height from waist to neck.
   paint: (c) => {
     c.band(0, 0.16, c.accent);
@@ -93,7 +93,7 @@ defineEyes('cyclops', (b) => {
 
 const SCREEN = '#10202c';
 const GLOW = '#6cf5e0';
-defineEyes('led', (b) => {
+defineEyes('screen', (b) => {
   const s = b.R * 0.13;
   if (b.side < 0) {
     // The screen goes down first, behind both eyes and the mouth.
@@ -110,7 +110,7 @@ defineEyes('led', (b) => {
   else if (b.mode === 'closed' || b.mode === 'squint') b.ctx.fillRect(x - s, b.y - s * 0.25, s * 2, s * 0.5);
   else b.ctx.fillRect(x - s * 0.8, b.y - s * (b.mode === 'wide' ? 1.5 : 1), s * 1.6, s * (b.mode === 'wide' ? 3 : 2));
 });
-defineMouth('wave', (b) => {
+defineMouth('signal', (b) => {
   b.ctx.strokeStyle = GLOW;
   b.ctx.lineWidth = b.R * 0.05;
   b.ctx.beginPath();
@@ -141,10 +141,10 @@ export const ZIBBO = character({
   build: { hip: 0.42, leg: 0.225, torso: 0.4, waist: 0.19, chest: 0.09, depth: 0.13, shoulder: 0.32, arm: 0.26, head: 0.27, headWide: 1.18, headTall: 0.92 },
   skin: '#9be27a',
   hair: { style: 'none', color: '#000000' },
-  outfit: { style: 'spacesuit', color: '#8a5cf0', accent: '#ffd23f' },
+  outfit: { style: 'pilot suit', color: '#8a5cf0', accent: '#ffd23f' },
   parts: [
-    { style: 'antennae', color: '#7cc65c', accent: '#ff7ac0' },
-    { style: 'tail', on: 'body', color: '#9be27a', accent: '#ff7ac0' },
+    { style: 'feelers', color: '#7cc65c', accent: '#ff7ac0' },
+    { style: 'whip tail', on: 'body', color: '#9be27a', accent: '#ff7ac0' },
   ],
   face: { eyes: 'cyclops', brows: false, eyesUp: 0.08 },
   art: { arms: '#9be27a', legs: '#9be27a', feet: '#ffd23f', hands: '#9be27a', footSize: 1.6, limb: 1.25, inkColor: '#2a1b46' },
@@ -156,7 +156,7 @@ export const BOLT = character({
   hair: { style: 'none', color: '#000000' },
   hat: { style: 'propeller', color: '#e4573f', accent: '#ffd23f' },
   outfit: { style: 'plain', color: '#e8843c' },
-  face: { eyes: 'led', mouth: 'wave', brows: false },
+  face: { eyes: 'screen', mouth: 'signal', brows: false },
   art: { arms: '#8b93a8', legs: '#8b93a8', hands: '#e8843c', feet: '#e8843c', handSize: 1.5, footSize: 1.5, limb: 1.1 },
 });
 

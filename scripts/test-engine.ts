@@ -3,13 +3,15 @@ import fs from 'node:fs';
 import { BUILDS, character, defineBuild, designOf, extra, type DesignChanges } from '../src/engine/cast.ts';
 import { actor, defineExpression, defineWalk, FACE, GAITS, stairs, toolAngle, type Actor, type Dance, type FootPose, type Pose, type WalkStyle } from '../src/engine/actor.ts';
 import { CAST } from '../src/engine/presets/legacy.ts';
-import { defineAction, defineHat, defineOutfit, definePart } from '../src/engine/custom.ts';
-import { HAIRS, HATS, OUTFITS } from '../src/engine/draw.ts';
+import { defineAction, defineHat, defineOutfit, definePart, defineWearable } from '../src/engine/custom.ts';
+import { cameraView, drawCharacter, HAIRS, HATS, OUTFITS, poseArea } from '../src/engine/draw.ts';
 import { dist, forwardOf, sub, dot, type Vec3 } from '../src/engine/math.ts';
-import { ROLES } from '../src/engine/presets/roles.ts';
+import { findRoles, role, roleClass, ROLE_INFO, ROLES, type RoleName } from '../src/engine/presets/roles.ts';
+import { dressedArt } from '../src/engine/wear.ts';
+import { wardrobeList } from '../src/engine/wardrobe.ts';
 import { Animal, fur, Person, Robot } from '../src/engine/person.ts';
 import { canFly, carriesBag } from '../src/engine/traits.ts';
-import { beanOf, partSculpt, torsoFrame, wornParts } from '../src/engine/shape.ts';
+import { beanOf, drape, partSculpt, torsoFrame, wornParts } from '../src/engine/shape.ts';
 import { buildGear, buildSkull, buildTail } from '../src/engine/solid/head.ts';
 import { makeLimbs, poseLimbs, solidHand } from '../src/engine/solid/limbs.ts';
 import { buildOutfit, buildTorso } from '../src/engine/solid/torso.ts';
@@ -391,6 +393,110 @@ for (const [name, build] of Object.entries(BUILDS)) {
   check('old CAST names still work', CAST.raju === ROLES.student && CAST.kid === ROLES.child && CAST.chaiwala.outfit.style === 'apron', `${Object.keys(CAST).length} names`);
   const core = ['actor', 'draw', 'cast', 'design', 'person', 'traits', 'shape', 'custom'].map((f) => `src/engine/${f}.ts`).concat(['Character', 'Character3D', 'Figure', 'hands'].map((f) => `src/engine/${f}.tsx`));
   check('the core knows no ready-made characters', core.every((f) => !/presets|ROLES|CAST/.test(fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ''))), `${core.length} files`);
+}
+// ---------------------------------------------------------------- wardrobe and library
+/** A stand-in for a canvas that notices broken numbers. Draws the character from one side in 2D. */
+let broken = 0;
+const note = (v: unknown) => { if (typeof v === 'number' && !Number.isFinite(v)) broken++; };
+(globalThis as Record<string, unknown>).Path2D ??= new Proxy(class {}, { construct: () => new Proxy({}, { get: () => (...a: unknown[]) => a.forEach(note) }) });
+const paper = () => new Proxy({ canvas: { width: 300, height: 500 } } as Record<string, unknown>, {
+  get: (t, k: string) => (k in t ? t[k] : (...a: unknown[]) => { a.forEach(note); return k.includes('Gradient') ? { addColorStop: note } : undefined; }),
+  set: (t, k: string, v) => { note(v); t[k] = v; return true; },
+}) as unknown as CanvasRenderingContext2D;
+const draws2D = (a: Actor, f: number) => {
+  const p = a.pose(f);
+  const view = cameraView(p.root, [1, 1.4, 5]);
+  const area = poseArea(p, view, a.look);
+  broken = 0;
+  drawCharacter(paper(), p, a.look, view, area, { lightFrom: -1 });
+  return broken === 0 && Object.values(area).every(Number.isFinite);
+};
+const builds3D = (a: Actor, f: number) => {
+  const p = a.pose(f);
+  const g = makeLimbs(dressedArt(a.look));
+  poseLimbs(g, p, dressedArt(a.look));
+  const ok = (x: { getAttribute: (n: string) => { array: ArrayLike<number> } } | null) => !x || Array.from(x.getAttribute('position').array).every(Number.isFinite);
+  const hang = drape(p, torsoFrame(p));
+  return ok(g) && ok(buildGear(a.look, a.build)) && ok(buildOutfit(a.look, a.build)) && wornParts(a.look, a.build).every((w) => {
+    const m = partSculpt(w, a.build)?.mesh();
+    return !m || (Array.from(m.pos).every(Number.isFinite) && m.pieces.every((q) => !q.hang || hang([m.pos[q.v0 * 3], m.pos[q.v0 * 3 + 1], m.pos[q.v0 * 3 + 2]]).at.every(Number.isFinite)));
+  });
+};
+{
+  const bad: string[] = [];
+  let n = 0;
+  for (const item of wardrobeList()) for (const [name, build] of Object.entries(BUILDS)) {
+    const a = actor({ look: character({ build, wear: [{ style: item.id }] }), facing: n % 5 }).sit(0, { height: 0.3 });
+    n++;
+    if (!draws2D(a, 30) || !builds3D(a, 30)) bad.push(`${item.id} on ${name}`);
+  }
+  check('every wearable fits every build, in 2D and 3D', !bad.length, bad.slice(0, 5).join(', ') || `${wardrobeList().length} pieces, ${n} fittings`);
+}
+{
+  const bad: string[] = [];
+  const names = Object.keys(ROLES) as RoleName[];
+  for (const name of names) for (const f of [0, 25, 60]) {
+    const a = role(name, { facing: f / 12 });
+    a.walkTo([1, 0], 0);
+    a.idle(50, 100);
+    if (!draws2D(a, f) || !builds3D(a, f)) bad.push(`${name} at ${f}`);
+  }
+  const kinds = new Set(names.map((n) => JSON.stringify(ROLES[n])));
+  const told = names.every((n) => ROLE_INFO[n].about.length > 10 && ROLE_INFO[n].tags.length >= 3);
+  check('every ready-made character draws and builds, standing and walking', !bad.length && kinds.size === names.length && told, bad.slice(0, 5).join(', ') || `${names.length} characters`);
+  const shades = names.every((n) => { const [a, b] = [ROLES[n], ROLES[n].extend({ outfit: { color: '#123456' } })]; return b.outfit.color === '#123456' && a.outfit.color !== '#123456' && JSON.stringify(a.wear) === JSON.stringify(b.wear) && JSON.stringify(a.hair) === JSON.stringify(b.hair); });
+  check('recolouring one thing changes nothing else', shades, 'outfit colour, on every character');
+}
+{
+  const d = character({ wear: [{ style: 'tshirt', color: '#e4573f', logo: 'star' }, { style: 'scarf' }, { style: 'trousers', color: '#3f4a63' }, { style: 'sunglasses' }, { style: 'cap', color: '#2c4a86' }] });
+  const e = d.extend({ wear: [{ style: 'sweater' }, { style: 'scarf', color: '#ffffff' }, { style: 'wizard hat' }, { style: 'glasses' }, { style: 'trousers', remove: true }] });
+  const worn = e.wear!.map((w) => w.style).sort().join();
+  check('wearables: a new piece takes its slot and leaves the rest', worn === 'scarf,sweater,wizard hat' && e.wear!.find((w) => w.style === 'scarf')!.color === '#ffffff' && e.hat.style === 'none' && !!e.glasses && !e.sunglasses && d.hat.style === 'cap' && d.wear!.length === 3, worn);
+  const layers = character({ wear: [{ style: 'scarf' }, { style: 'blazer' }, { style: 'checked shirt' }, { style: 'school bag' }, { style: 'flower' }] });
+  const art = dressedArt(layers);
+  check('wearables: shirt, jacket, scarf, bag and flower together', layers.wear!.length === 5 && art.sleeves?.color === '#26324f' && draws2D(actor({ look: layers }), 5) && builds3D(actor({ look: layers }), 5), 'the jacket sleeve is on top');
+  defineWearable('test apron', { slot: 'over', color: '#ffffff', make: (t) => { t.panel(-0.9, 0.9, 0, 0.7, t.color).pocket(0, 0.3).text('HI', { h: 0.55 }).stripes(3).belt('#4a3226').skirt(t.color, { to: -0.3 }); } });
+  const own = actor({ look: ROLES.student.extend({ wear: [{ style: 'test apron' }] }) });
+  check('wearables: a new one made with the tailor works in both styles', draws2D(own, 3) && builds3D(own, 3) && wornParts(own.look, own.build).some((w) => (partSculpt(w, own.build)?.mesh().idx.length ?? 0) > 100), 'panel, pocket, text, stripes, belt and skirt');
+  let typo = '';
+  try { character({ wear: [{ style: 'scraf' }] }); } catch (x) { typo = (x as Error).message; }
+  check('wearables: a typo is explained', typo.includes('Did you mean "scarf"') && typo.includes('defineWearable'), typo.split('\n')[1]?.slice(0, 60) ?? '');
+}
+{
+  // Skirts: every point stays above the floor, and both legs stay inside.
+  let low = 1;
+  let out = 0;
+  for (const pose of ['walk', 'sit', 'bow'] as const) {
+    const a = role('princess', { facing: 0.4 });
+    if (pose === 'walk') a.walkTo([1.5, 0.5], 0);
+    if (pose === 'sit') a.sit(0, { height: 0.4 });
+    if (pose === 'bow') a.bow(0, 60);
+    const gown = wornParts(a.look, a.build).find((w) => w.name === 'gown')!;
+    const m = partSculpt(gown, a.build)!.mesh();
+    for (let f = 5; f < 40; f += 5) {
+      const p = a.pose(f);
+      const put = drape(p, torsoFrame(p));
+      for (const q of m.pieces) if (q.hang) for (let i = q.v0; i < q.v1; i += 7) low = Math.min(low, put([m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]]).at[1]);
+      // The ring at knee height must reach past each knee.
+      const y = -a.build.hip * 0.5;
+      const ring = Array.from({ length: 24 }, (_, i) => put([Math.sin((i / 24) * Math.PI * 2) * 0.2, y, Math.cos((i / 24) * Math.PI * 2) * 0.2]));
+      for (const leg of [p.legL, p.legR]) {
+        const knee = [0, 1, 2].map((i) => leg.mid[i] * 0.7 + (leg.a[i] + leg.end[i]) * 0.15) as Vec3;
+        const d = sub(knee, ring[0].core);
+        const best = Math.max(...ring.map((v) => { const r2 = sub(v.at, v.core); const l = Math.hypot(...r2); return l - dot(d, r2) / l; }));
+        out = Math.max(out, -best);
+      }
+    }
+  }
+  check('skirts stay above the floor and around the legs', low > 0 && out <= 0, `lowest point ${mm(low)}`);
+}
+{
+  const names = (q: string) => findRoles(q).map((x) => x.name);
+  check('findRoles: search by place, age and mood', names('india old').includes('grandmother') && names('villain')[0] !== undefined && names('space').includes('astronaut') && names('wizard')[0] === 'wizard' && !names('qwertyuiop').length, names('india old').join(', '));
+  class Witch extends roleClass('wizard') { static design: DesignChanges = { beard: null, moustache: null, wear: [{ style: 'robe', color: '#2f7f4b' }] }; walkStyle = 'strut'; }
+  const w = new Witch({ facing: 0.5 });
+  const plain = role('wizard');
+  check('roleClass: a class built on a ready-made character', !w.look.beard && w.look.wear!.length === 2 && w.look.wear!.find((x) => x.style === 'robe')!.stars === true && w.trait('walkStyle') === 'strut' && w.trait('restFace') === 'curious' && !!plain.look.beard && w.greet(plain, 5) > 20, 'keeps the hat and stars, changes the colour');
 }
 {
   const files = fs.readdirSync('src/engine', { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f));
