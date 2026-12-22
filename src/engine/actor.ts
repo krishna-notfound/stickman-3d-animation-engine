@@ -473,12 +473,17 @@ export class Actor {
   }
 
   /** Point at something and hold. */
-  point(target: Target, t: number, hold = 24, side?: Side): this {
+  point(target: Target | Actor, t: number, hold = 24, side?: Side): this {
+    if (target instanceof Actor) {
+      const who = target;
+      target = (f: number) => who.headPoint(f);
+    }
+    const goal = target;
     this.note('point', t, t + 6 + hold);
-    const s = side ?? this.nearSide(this.resolve(target, t), t);
+    const s = side ?? this.nearSide(this.resolve(goal, t), t);
     const aim = (f: number): Vec3 => {
       const sh = this.shoulder(f, s);
-      const d = sub(this.resolve(target, f), sh);
+      const d = sub(this.resolve(goal, f), sh);
       return add(sh, mul(d, (this.build.arm * 1.92) / Math.max(0.01, dist([0, 0, 0], d))));
     };
     this.hand(s, t, aim, { frames: 6, ease: 'back', until: t + 6 + hold });

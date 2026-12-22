@@ -177,7 +177,7 @@ export function poseLimbs(g: THREE.BufferGeometry, pose: Pose, art: Art = {}): v
   for (const s of ['L', 'R'] as const) {
     const leg = s === 'L' ? pose.legL : pose.legR;
     const foot = s === 'L' ? pose.footL : pose.footR;
-    const path = bend(leg.a, leg.mid, leg.end);
+    const path = bend(leg.a, leg.mid, add(leg.end, [0, Math.max(0, legR - LEG) + (art.feet ? 0.012 : 0), 0]));
     tube(path, () => legR, out, F.x);
     const along = sub(foot.toe, foot.ankle);
     const size = len(along);

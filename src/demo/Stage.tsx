@@ -35,13 +35,15 @@ export interface StageProps {
   light?: Vec3;
   span?: number;
   focus?: Vec3;
+  /** Distances where the floor starts and finishes fading into the wall. */
+  fog?: [number, number];
   children: React.ReactNode;
   /** HTML drawn over the picture. */
   over?: React.ReactNode;
 }
 
 /** Wraps a demo: `<Stage shots={[...]}>` with `<Figure>`s and props inside. */
-export const Stage: React.FC<StageProps> = ({ shots, fov = 30, wall = '#f3d9b8', floor = '#e9bf93', light = LIGHT, span, focus, children, over }) => {
+export const Stage: React.FC<StageProps> = ({ shots, fov = 30, wall = '#f3d9b8', floor = '#e9bf93', light = LIGHT, span, focus, fog = [9, 22], children, over }) => {
   const f = useCurrentFrame();
   const { width, height } = useVideoConfig();
   const cam = cameraAt(shots, f);
@@ -52,7 +54,7 @@ export const Stage: React.FC<StageProps> = ({ shots, fov = 30, wall = '#f3d9b8',
         <Camera {...cam} fov={fov} />
         <StageContext.Provider value={value}>
           <Lights light={light} span={span} focus={focus ?? [cam.look[0], 0.8, cam.look[2]]} />
-          <fog attach="fog" args={[wall, 9, 22]} />
+          <fog attach="fog" args={[wall, ...fog]} />
           <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[80, 80]} /><meshStandardMaterial color={floor} roughness={1} /></mesh>
           {children}
         </StageContext.Provider>

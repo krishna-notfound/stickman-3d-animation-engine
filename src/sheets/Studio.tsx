@@ -1,7 +1,7 @@
 /** Close views used while building the engine: heads, hard poses, and every part in the option lists. */
 import React from 'react';
 import { useCurrentFrame, getInputProps } from 'remotion';
-import { actor, CAST, Character, Character3D, FACE, type Look, type Vec3 } from '../engine';
+import { actor, CAST, character, Character, Character3D, FACE, Figure, HAIRS, HATS, OUTFITS, type FigureStyle, type Look, type Vec3 } from '../engine';
 import { Stage, usePlay } from '../demo/Stage';
 
 const at = (look: Look, x: number, facing: number, seed = 1, z = 0) => actor({ look, at: [x, z], facing, seed });
@@ -13,5 +13,47 @@ export const Heads: React.FC<{ solid?: boolean; who?: string; angle?: number }> 
   const people = usePlay(() => names.map((n, i) => at(CAST[n], (i - (names.length - 1) / 2) * 0.72, i % 2 ? -angle : angle, i + 1)));
   const cam: Vec3 = [0, 1.35, 4.2];
   return <Stage shots={[{ f: 0, pos: cam, look: [0, 1.22, 0] }]} fov={17}>{people.map((a, i) => <Body key={i} actor={a} frame={f} />)}</Stage>;
+};
+
+/** Hard poses seen from an angle: bending, jumping, sitting, hands on a round belly, looking up. */
+export const Poses: React.FC<{ style?: FigureStyle; side?: number }> = ({ style = '3d', side = 0 }) => {
+  const f = useCurrentFrame();
+  const people = usePlay(() => {
+    const x = (i: number) => (i - 2.5) * 0.95;
+    const bend = at(CAST.samurai, x(0), 0.9, 1);
+    bend.pickUp([x(0) + 0.35, 0.04, 0.3], 10);
+    const belly = at(CAST.seth, x(1), 0.3, 2).laugh(6, 80);
+    const jump = at(CAST.dancer, x(2), 0.4, 3).jump(16, 0.35).face('happy', 14);
+    const sit = at(CAST.king, x(3), 0.5, 4).sit(4, { height: 0.3, back: 0.3 }).think(14);
+    const up = at(CAST.professor, x(4), 0.2, 5).lookAt([x(4), 4, 0.6], 4).face('shock', 8);
+    const run = at(CAST.engineer, x(5) - 1, Math.PI / 2, 6);
+    run.walkTo([x(5) + 1.2, 0], 6, { style: 'run' });
+    return [bend, belly, jump, sit, up, run];
+  });
+  const cam: Vec3 = [Math.sin(side) * 8, 1.6, Math.cos(side) * 8];
+  return <Stage shots={[{ f: 0, pos: cam, look: [0, 0.8, 0] }]} fov={side ? 22 : 26} fog={[20, 40]}>{people.map((a, i) => <Figure key={i} actor={a} frame={f} style={style} />)}</Stage>;
+};
+
+/** Every hairstyle, hat and outfit in the option lists. */
+export const Options: React.FC<{ style: FigureStyle; part: 'hair' | 'hat' | 'outfit'; facing?: number }> = ({ style, part, facing = 0.5 }) => {
+  const f = useCurrentFrame();
+  const items = part === 'hair' ? HAIRS : part === 'hat' ? HATS : OUTFITS;
+  const hues = ['#e4573f', '#1f9d8f', '#e8952e', '#5b6fd0', '#8c4f9f', '#c9a13a', '#4f8a4a'];
+  const cols = part === 'outfit' ? 8 : part === 'hair' ? 5 : 6;
+  const people = usePlay(() => items.map((name, i) => {
+    const look = character({
+      hair: { style: part === 'hair' ? name : i % 2 ? 'short' : 'long', color: ['#4a2c1d', '#2b2226', '#c98b3c', '#7c4526'][i % 4] },
+      hat: { style: part === 'hat' ? name : 'none', color: hues[i % 7] },
+      outfit: { style: part === 'outfit' ? name : 'plain', color: hues[(i + 3) % 7], accent: '#ffe3b0' },
+      sunglasses: part === 'hair' && name === 'long', eyepatch: name === 'spiky',
+    });
+    const row = Math.floor(i / cols);
+    return actor({ look, at: [((i % cols) - (cols - 1) / 2) * 0.85, 0], facing, seed: i, ground: () => (1 - row) * 1.98 }).face(name === 'curly' ? 'worried' : 'neutral', -9, 0);
+  }));
+  return (
+    <Stage shots={[{ f: 0, pos: [0, 1.95, 16], look: [0, 1.9, 0] }]} fov={15.2} fog={[40, 60]} floor="#f3d9b8" span={6}>
+      {people.map((a, i) => <Figure key={i} actor={a} frame={f} style={style} />)}
+    </Stage>
+  );
 };
 export { FACE };

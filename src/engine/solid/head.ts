@@ -82,6 +82,12 @@ function hair(s: Sculpt, look: Look): void {
       return skull(az, el, r > 1 ? 1 + puff : 0.97);
     };
     s.slab(f(2), f(0), paint, 48, 8);
+    const w = LINE * s.inkScale;
+    const under = (r: number) => (u: number, v: number) => {
+      const end = Math.sin(Math.PI * u) ** 0.35;
+      return skull(lerp(a0 - w, Math.PI * 2 - a0 + w, u), lerp(0.06, -0.12, Math.sin(Math.PI * u)) + lerp(-0.33, 0.3, v) * (0.35 + 0.65 * end) + (v < 0.5 ? -w : w), r);
+    };
+    s.slab(under(1.008), under(0.98), LINE_PAINT, 48, 3);
     return;
   }
 
@@ -123,7 +129,7 @@ function hair(s: Sculpt, look: Look): void {
       s.ball(c, [1.24, 1.2, 1.18], paint, { detail: 32 });
       for (const d of spread(120)) {
         const p = add(c, [d[0] * 1.2, d[1] * 1.16, d[2] * 1.14]);
-        if (p[2] > 0.72 || (p[2] > 0.42 && p[1] < 0.62 && Math.abs(p[0]) < 0.75)) continue;
+        if (p[2] > 0.72 || (p[2] > 0.42 && p[1] < 0.62 && Math.abs(p[0]) < 0.75) || (p[1] < -0.55 && p[2] > 0)) continue;
         s.ball(p, 0.2, { color: H.color, ink: 0.8 }, { detail: 12 });
       }
     } else {
@@ -150,7 +156,8 @@ function hair(s: Sculpt, look: Look): void {
       const flare = lerp(0.0, 0.05, v) + 0.1 * Math.sin(v * Math.PI) * 0.4;
       const w = Math.cos(Math.asin(clamp(y, -0.25, 0.9)));
       const groove = 0.018 * Math.sin(u * 46) * smooth(v, 0.1, 0.4);
-      const t = 0.1 * (1 - smooth(side, 0.8, 1) * 0.75) * (1 - 0.6 * smooth(v, 0.9, 1));
+      // It grows out from under the hair above it, so no seam shows.
+      const t = 0.1 * (1 - smooth(side, 0.8, 1) * 0.75) * (1 - 0.6 * smooth(v, 0.9, 1)) * smooth(v, -0.02, 0.24);
       const r = w * (outer ? 1 + t + flare + groove : 0.985 + flare - (v > 0.5 ? 0.03 : 0));
       return [Math.sin(az) * r * (1 - 0.12 * v), y, Math.cos(az) * r * (1 - 0.18 * v) - 0.04 * v];
     };
@@ -394,7 +401,7 @@ function extras(s: Sculpt, look: Look): void {
   }
   if (look.eyepatch) {
     s.ball(skull(EYE_AZ, EYE_EL, 1.03), [0.25 * Z, 0.22 * Z, 0.06], { color: '#17131c', ink: 0.4 }, { square: 0.2, yaw: 0.33, detail: 20 });
-    const over = look.hair.style === 'none' || look.hair.style === 'bald' ? 1.02 : 1.1;
+    const over = look.hair.style === 'none' || look.hair.style === 'bald' ? 1.02 : 1.13;
     s.tube(curve(47, (t) => {
       const az = (t * Math.PI * 2 * 47) / 48;
       const face = smooth(Math.cos(az), -0.2, 0.5);
@@ -419,8 +426,8 @@ function extras(s: Sculpt, look: Look): void {
     for (const k of [-1, 1]) {
       const path = (r: number) => curve(14, (t) => skull(k * lerp(0.015, 0.47, t), el - 0.055 * Math.sin(t * Math.PI * 0.95) + 0.12 * smooth(t, 0.65, 1), r));
       const wide = (t: number) => 0.055 + 0.045 * Math.sin(Math.PI * Math.min(1, t * 1.25 + 0.12)) - 0.045 * smooth(t, 0.55, 1);
-      s.tube(path(1.035), wide, { color: look.moustache, ink: 0.6 }, { sides: 12 });
-      s.tube(path(1.0), (t) => wide(t) + 0.036 * s.inkScale, LINE_PAINT, { sides: 12, flat: 0.25, up: [0, 0, 1] });
+      s.tube(path(1.035), wide, { color: look.moustache, ink: 0.35 }, { sides: 12 });
+      s.tube(path(1.012), (t) => wide(t) + 0.036 * s.inkScale, LINE_PAINT, { sides: 12, flat: 0.25, up: [0, 0, 1] });
     }
   }
   if (look.beard) {

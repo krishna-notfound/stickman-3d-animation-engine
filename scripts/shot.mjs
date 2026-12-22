@@ -9,7 +9,8 @@ if (!ids) {
   console.error('Usage: npm run shot -- Cast 20,45 0.5     frames 20 and 45 of Cast at half size, saved in out/shots');
   process.exit(1);
 }
-const gl = { chromiumOptions: { gl: 'angle' }, logLevel: 'error' };
+// A port of its own, so several renders can run on one computer.
+const gl = { chromiumOptions: { gl: 'angle' }, logLevel: 'error', port: 20000 + (process.pid % 20000) };
 const serveUrl = await bundle({ entryPoint: path.resolve('src/index.ts'), onProgress: () => {} });
 const browser = await openBrowser('chrome', gl);
 fs.mkdirSync('out/shots', { recursive: true });

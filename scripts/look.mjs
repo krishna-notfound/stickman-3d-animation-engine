@@ -28,7 +28,8 @@ const [errors, serveUrl] = await Promise.all([
 ]);
 if (errors) stop(`Fix these code errors first:\n${errors.split('\n').slice(0, 15).join('\n')}`);
 
-const gl = { chromiumOptions: { gl: 'angle' }, logLevel: 'error' };
+// A port of its own, so several renders can run on one computer.
+const gl = { chromiumOptions: { gl: 'angle' }, logLevel: 'error', port: 20000 + (process.pid % 20000) };
 const reason = (e) => String(e.stack ?? e.message ?? e).split('\n').filter((l) => l.trim() && !/node_modules|remotion-studio/.test(l)).slice(0, 14).join('\n');
 const comp = await selectComposition({ serveUrl, id, ...gl }).catch((e) => stop(reason(e)));
 
