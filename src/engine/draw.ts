@@ -37,6 +37,8 @@ export interface Art {
   feet?: string;
   handSize?: number;
   footSize?: number;
+  /** 3D only: how much a head seen from the side turns toward the camera, as cartoon faces do. 1 is normal, 0 is off. */
+  cheat?: number;
 }
 /** Where the face sits and which shapes it uses. */
 export interface FaceLayout {
@@ -421,6 +423,12 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
       ctx.stroke();
     }
   }
+}
+
+/** Cartoon faces stay turned a little toward the viewer, so both eyes read for longer. */
+export function towardViewer(real: number): number {
+  const mag = Math.abs(real);
+  return Math.sign(real) * (mag < 1.9 ? mag * 0.7 : 1.33 + ((mag - 1.9) * (Math.PI - 1.33)) / (Math.PI - 1.9));
 }
 
 /** The drawing tools handed to a custom part. */
@@ -884,9 +892,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
   const drawHead = () => {
     const c0 = px(pose.headCenter);
     const real = wrap(pose.headYaw - view.yaw);
-    // Cartoon faces stay turned a little toward the viewer, so both eyes read for longer.
-    const mag = Math.abs(real);
-    const phi = Math.sign(real) * (mag < 1.9 ? mag * 0.7 : 1.33 + ((mag - 1.9) * (Math.PI - 1.33)) / (Math.PI - 1.9));
+    const phi = towardViewer(real);
     const pop = 1 + pose.headPop;
     const R = b.head * M * scale * pop;
     const wideR = b.headWide ?? 1;
