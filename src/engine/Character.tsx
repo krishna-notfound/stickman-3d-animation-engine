@@ -133,7 +133,7 @@ export const Character: React.FC<CharacterProps> = (props) => {
   const sunArea = poseArea(pose, sun, look);
   if (shadow && fresh) {
     fitCard(parts.cast, sunArea, Math.min(170, sharpness * 0.6));
-    drawCharacter(parts.cast.ctx, pose, look, sun, sunArea, { art: stage.art });
+    drawCharacter(parts.cast.ctx, pose, look, sun, sunArea, { art: stage.art, shadow: true });
     parts.cast.texture.needsUpdate = true;
   }
 

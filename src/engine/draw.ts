@@ -126,14 +126,26 @@ export function poseArea(pose: Pose, view: View, look?: Look): Area {
   grow(pose.hips, pose.build.waist * 1.5 + 0.05, 0.1, 0.12);
   // Sculpted parts are measured. Parts drawn by hand get a generous margin.
   if (look) {
+    const F = torsoFrame(pose);
     for (const w of wornParts(look, pose.build)) {
-      const head = w.on === 'head';
-      const reach = partSculpt(w, pose.build, true)?.reach() ?? (head ? R * 2.4 : 0.6);
-      if (w.on === 'hand' || w.on === 'foot') {
-        for (const p of w.on === 'hand' ? [pose.armL.end, pose.armR.end] : [pose.footL.ankle, pose.footR.ankle]) grow(p, reach + 0.03, reach + 0.03, reach + 0.03);
-        continue;
+      const e = partSculpt(w, pose.build, true)?.extent() ?? (w.on === 'head' ? { low: -R * 1.6, high: R * 2.4, wide: R * 2.2, skirt: 0 } : { low: -0.3, high: 0.6, wide: 0.5, skirt: 0 });
+      const swing = w.def.move ? 0.12 : 0.02;
+      if (w.on === 'head') {
+        const tip = Math.sin(Math.min(1.4, Math.abs(pose.headPitch) * 0.85 + Math.abs(pose.headRoll) + swing * 2));
+        const tall = Math.max(Math.abs(e.low), Math.abs(e.high));
+        const pop = 1 + Math.max(0, pose.headPop);
+        grow(pose.headCenter, (e.wide + tall * tip) * pop + 0.03, (Math.max(0, e.high) + e.wide * tip) * pop + 0.03, (Math.max(0, -e.low) + e.wide * tip) * pop + 0.03);
+      } else if (w.on === 'body') {
+        for (const y of [e.low, e.high]) for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const [u, v] = [Math.sin(a) * e.wide * F.fat, Math.cos(a) * e.wide * F.fat];
+          grow([0, 1, 2].map((k) => F.at[k] + F.y[k] * y * F.tall + F.x[k] * u + F.z[k] * v) as Vec3, swing + 0.02, swing + 0.02, swing + 0.02);
+        }
+        if (e.skirt) for (const p of [pose.legL.mid, pose.legR.mid, pose.footL.ankle, pose.footR.ankle]) grow(p, e.skirt + 0.02, 0.1, 0.06);
+      } else {
+        const r = Math.max(e.wide, e.high, -e.low) + 0.03;
+        for (const p of w.on === 'hand' ? [pose.armL.end, pose.armR.end] : [pose.footL.ankle, pose.footR.ankle]) grow(p, r, r, r);
       }
-      grow(head ? pose.headCenter : pose.hips, reach + 0.05, reach + 0.05, reach + 0.05);
     }
     const big = 0.06 * Math.max(0, (look.art?.limb ?? 1) - 1) + 0.05 * Math.max(0, (look.art?.handSize ?? 1) - 1, (look.art?.footSize ?? 1) - 1);
     if (big) for (const p of [pose.armL.end, pose.armR.end, pose.footL.toe, pose.footR.toe]) grow(p, 0.08 + big, 0.08 + big, 0.08 + big);
@@ -549,7 +561,7 @@ export function brushFor(ctx: CanvasRenderingContext2D, w: { info: PartInfo }, o
   };
 }
 
-export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: Look, view: View, area: Area, o: { lightFrom?: number; art?: Art } = {}): void {
+export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: Look, view: View, area: Area, o: { lightFrom?: number; art?: Art; /** Only the outline matters: for shadows. */ shadow?: boolean } = {}): void {
   const art = dressedArt(look, o.art);
   const INK = art.inkColor ?? INK_COLOR;
   const FAR = art.inkColor ? shade(art.inkColor, 0.25) : FAR_INK;
@@ -696,7 +708,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       };
       const brush = brushFor(ctx, w, { R: M, line, ink: INK, pose, look, turn: 0, at: (az, h, off) => project(w.info.on(az, h, off)) });
       const solid = !w.def.draw && !w.def.behind && partSculpt(w, b, true);
-      if (solid) sketch(ctx, solid, { half: 'front', eps: Infinity, line, ink: INK, lit, flat: shading < 0.05, project });
+      if (solid) sketch(ctx, solid, { half: 'front', eps: Infinity, solid: o.shadow, line, ink: INK, lit, flat: shading < 0.05, project });
       else if (w.def.draw) w.def.draw(brush);
     }
   };
@@ -710,7 +722,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
         const size = w.on === 'head' ? b.head : 1;
         const spin = w.def.move?.({ frame: pose.frame, lag: pose.hairLag, pose });
         const c = spin && mul(w.def.pivot?.(w.info) ?? [0, 0, 0], size);
-        sketch(ctx, s, { half, eps: 0.02 * M, near: half === 'front', hang, line, ink: INK, lit, flat: shading < 0.05, project: spin && c ? (p) => project(add(c, turn3(sub(p, c), spin))) : project });
+        sketch(ctx, s, { half, eps: 0.02 * M, near: half === 'front', hang, solid: o.shadow, line, ink: INK, lit, flat: shading < 0.05, project: spin && c ? (p) => project(add(c, turn3(sub(p, c), spin))) : project });
       }
     }
     ctx.restore();

@@ -212,14 +212,25 @@ export class Sculpt {
     return (this.flat ??= { pos: new Float32Array(this.pos), idx: new Uint32Array(this.idx), pieces: this.pieces });
   }
 
+  private size: { low: number; high: number; wide: number; skirt: number } | null = null;
   get hangs(): boolean {
     return this.pieces.some((p) => p.hang);
   }
-  /** Distance to the furthest point, in metres. */
-  reach(): number {
-    let d = 0;
-    for (let i = 0; i < this.pos.length; i += 3) d = Math.max(d, Math.hypot(this.pos[i], this.pos[i + 1], this.pos[i + 2]));
-    return d;
+  /** Size in metres, for fitting the 2D card: height range, and how far it sticks out sideways. Hanging cloth is measured apart. */
+  extent(): { low: number; high: number; wide: number; skirt: number } {
+    if (this.size) return this.size;
+    const e = { low: Infinity, high: -Infinity, wide: 0, skirt: 0 };
+    for (const p of this.pieces) for (let i = p.v0; i < p.v1; i++) {
+      const [x, y, z] = [this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]];
+      if (p.hang && y < 0) e.skirt = Math.max(e.skirt, Math.hypot(x, z));
+      else {
+        e.low = Math.min(e.low, y);
+        e.high = Math.max(e.high, y);
+        e.wide = Math.max(e.wide, Math.hypot(x, z));
+      }
+    }
+    if (e.low > e.high) e.low = e.high = 0;
+    return (this.size = e);
   }
 
   build(): THREE.BufferGeometry {

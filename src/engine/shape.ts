@@ -169,6 +169,14 @@ export type WornPart = { name: string; def: PartDef; on: Place; info: PartInfo }
 export type Place = 'head' | 'body' | 'hand' | 'foot';
 /** Every custom part a character wears, with its options. */
 export function wornParts(look: Look, b: Build): WornPart[] {
+  let known = worn.get(look);
+  if (!known) worn.set(look, (known = new WeakMap()));
+  let list = known.get(b);
+  if (!list) known.set(b, (list = findParts(look, b)));
+  return list;
+}
+const worn = new WeakMap<Look, WeakMap<Build, WornPart[]>>();
+function findParts(look: Look, b: Build): WornPart[] {
   const out: WornPart[] = [];
   const add = (def: PartDef | undefined, name: string, on: Place, o: Record<string, unknown>) => {
     if (!def) return;
@@ -186,9 +194,14 @@ export function wornParts(look: Look, b: Build): WornPart[] {
 }
 
 const meshes = new WeakMap<object, Map<string, Sculpt>>();
+const fine = new WeakMap<WornPart, Sculpt>();
+const rough = new WeakMap<WornPart, Sculpt>();
 /** The sculpted shape of a part, built once for each design. Head parts are in head radii, body parts in metres. */
 export function partSculpt(p: WornPart, b: Build, coarse = false): Sculpt | null {
   if (!p.def.sculpt) return null;
+  const mine = coarse ? rough : fine;
+  const hit = mine.get(p);
+  if (hit) return hit;
   const key = JSON.stringify([coarse, p.info.look.art?.ink, p.info.look.art?.inkColor, p.info.options, p.info.color, p.info.accent, p.on, b.head, b.headWide, b.headTall, b.headSquare, b.waist, b.chest, b.depth, b.torso, b.bodySquare]);
   let m = meshes.get(p.def.sculpt);
   if (!m) meshes.set(p.def.sculpt, (m = new Map()));
@@ -200,6 +213,7 @@ export function partSculpt(p: WornPart, b: Build, coarse = false): Sculpt | null
     p.def.sculpt(s, p.info);
     m.set(key, s);
   }
+  mine.set(p, s);
   return s;
 }
 
@@ -217,7 +231,7 @@ export function turn3(p: Vec3, r: Vec3): Vec3 {
  * Draw a sculpted part as ink art: soft flat colour with an outline round every piece.
  * This is how one 3D definition also appears on the 2D figure.
  */
-export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; /** For cloth that hangs: `z` measured from the middle of the skirt. */ hang?: (p: Vec3) => { x: number; y: number; z: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; eps?: number; /** Leave out faces on the far side: the inside of a belt or skirt behind the body. */ near?: boolean; flat?: boolean }): void {
+export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; /** For cloth that hangs: `z` measured from the middle of the skirt. */ hang?: (p: Vec3) => { x: number; y: number; z: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; eps?: number; /** Leave out faces on the far side: the inside of a belt or skirt behind the body. */ near?: boolean; flat?: boolean; /** For shadows: the outline shape only. */ solid?: boolean }): void {
   const { pos, idx, pieces } = s.mesh();
   const n = pos.length / 3;
   const q = new Float32Array(n * 3);
@@ -267,21 +281,38 @@ export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (
       ctx.lineWidth = o.line * 1.5 * p.ink;
       ctx.stroke();
     }
+    if (o.solid) {
+      ctx.fillStyle = o.ink;
+      ctx.fill();
+      continue;
+    }
     tri.sort((a, b) => a.z - b.z);
     // Eleven close steps, so shading turns smoothly instead of in blocks.
     const tones = Array.from({ length: 11 }, (_, i) => (i <= 6 ? tone(p.color, -0.27 * (1 - i / 6) ** 1.2) : tone(p.color, (0.12 + 0.4 * p.shine) * ((i - 6) / 4))));
     ctx.lineWidth = 0.9;
-    for (const t of tri) {
-      ctx.fillStyle = ctx.strokeStyle = tones[t.tone];
-      ctx.beginPath();
-      for (let k = 0; k < 3; k++) {
-        const v = idx[t.i + k] * 3;
-        if (k) ctx.lineTo(q[v], q[v + 1]);
-        else ctx.moveTo(q[v], q[v + 1]);
+    // Far to near in a few layers, with every triangle of one tone in one path. Drawing them one by one is many times slower.
+    const layers = tri.length > 60 ? 4 : 2;
+    for (let l = 0; l < layers; l++) {
+      const from = Math.floor((tri.length * l) / layers);
+      const to = Math.floor((tri.length * (l + 1)) / layers);
+      for (let k = 0; k < 11; k++) {
+        let any = false;
+        for (let j = from; j < to; j++) {
+          const t = tri[j];
+          if (t.tone !== k) continue;
+          if (!any) ctx.beginPath();
+          any = true;
+          const [a, b, c] = [idx[t.i] * 3, idx[t.i + 1] * 3, idx[t.i + 2] * 3];
+          ctx.moveTo(q[a], q[a + 1]);
+          ctx.lineTo(q[b], q[b + 1]);
+          ctx.lineTo(q[c], q[c + 1]);
+          ctx.closePath();
+        }
+        if (!any) continue;
+        ctx.fillStyle = ctx.strokeStyle = tones[k];
+        ctx.fill();
+        ctx.stroke();
       }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
     }
   }
 }
