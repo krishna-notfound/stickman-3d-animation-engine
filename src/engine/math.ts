@@ -76,6 +76,18 @@ export function twoBone(
   };
 }
 
+/**
+ * The path of something thrown, dropped or knocked away: a true arc under gravity between two frames.
+ * `const at = flight(hand, [1, 0.1, 0], 60, 78)`, then draw the object at `at(f)`. It stays where it lands.
+ */
+export const flight = (from: Vec3, to: Vec3, start: number, land: number) => (f: number): Vec3 => {
+  const T = Math.max(1, land - start);
+  const u = clamp(f - start, 0, T);
+  const p = lerp3(from, to, u / T);
+  p[1] += (9.8 / 900 / 2) * u * (T - u);
+  return p;
+};
+
 /** Smooth interpolation through (t, v) knots that never overshoots them. */
 export function monotone(knots: { t: number; v: number }[], t: number): number {
   const n = knots.length;

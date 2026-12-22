@@ -38,6 +38,8 @@ defineWearable('baker jacket', {
 character({ wear: [{ style: 'baker jacket', color: '#d6e6f2' }] });
 ```
 
+`defineWearable` has to run before the `character()` that wears it. The top of the same file is the right place. For coloured hands, such as flour or paint, use `art: { hands: '#f7f1e3' }` in the design.
+
 Then look at it with `npm run shot -- YourFile` and check the front, side and back.
 
 ## Where things go
@@ -59,7 +61,8 @@ The head hides the body above about `0.88`, so put important details below that.
 | `band(from, to, color)` `stripes(n)` `pinstripes(n)` `checks(n)` `dots()` | Patterns |
 | `vneck(color, depth)` `patch([[az, h], ...], color)` `line([[az, h], ...])` | Shapes |
 | `text('HELLO', { az, h, size })` | Words |
-| `logo('star', { h, size })` | `star heart bolt cross circle diamond skull flower paw om`, or your own canvas function |
+| `logo('star', { h, size })` | `star heart bolt cross circle diamond skull flower paw om` |
+| `logo((c) => { ... }, { h, size })` | Your own drawing. The picture runs from -0.5 to 0.5 both ways with `y` down, and `size` is its width in metres (0.12 fills the chest) |
 
 | Raised | |
 |---|---|
@@ -92,6 +95,23 @@ The head hides the body above about `0.88`, so put important details below that.
 | `cord([[az, h, off], ...], radius, color)` | Straps, chains, hair ties |
 
 For a hat, set `line` to how low it sits (`0.5`), so hair is flattened under it. Use `line: 9` for things that sit on top of hair, like a tiara.
+
+### Your own logo
+
+```ts
+defineWearable('bread tee', { slot: 'torso', color: '#fbf7ee', make: (t) => {
+  t.fill().sleeves(t.color, { length: 0.42, wide: 1.25 });
+  t.logo((c) => {
+    c.fillStyle = '#b8742f';
+    c.beginPath();
+    c.ellipse(0, 0, 0.45, 0.26, 0, 0, Math.PI * 2);       // a loaf
+    c.fill();
+    c.strokeStyle = '#f3dfb8';
+    c.lineWidth = 0.06;
+    for (const x of [-0.2, 0, 0.2]) { c.beginPath(); c.moveTo(x - 0.05, 0.12); c.lineTo(x + 0.05, -0.12); c.stroke(); }
+  }, { h: 0.55, size: 0.17 });
+} });
+```
 
 ### Three short examples
 

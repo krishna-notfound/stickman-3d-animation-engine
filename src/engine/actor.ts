@@ -11,7 +11,7 @@ import { custom, customNames, nearest } from './custom.ts';
 import { DEFAULT_BUILD, designOf, mergeDesign, type DesignChanges } from './design.ts';
 import type { Look } from './draw.ts';
 import {
-  add, clamp, dist, dot, forwardOf, lerp, lerp3, monotone, mul, ramp, rightOf, sub, twoBone, wrapPi, EASE,
+  add, clamp, dist, dot, flight, forwardOf, lerp, lerp3, monotone, mul, ramp, rightOf, sub, twoBone, wrapPi, EASE,
   type EaseName, type Vec3,
 } from './math.ts';
 
@@ -869,14 +869,7 @@ export class Actor implements Personality {
     const land = release + Math.max(9, Math.round(flat / (o.speed ?? 0.17)));
     const start = this.handPoint(release, side);
     this.note('throwAt', t, release + 6);
-    const at = (f: number, a: Vec3 = start): Vec3 => {
-      const T = land - release;
-      const u = clamp(f - release, 0, T);
-      const p = lerp3(a, aim, u / T);
-      // A true arc under gravity, at 30 frames a second.
-      p[1] += (9.8 / 900 / 2) * u * (T - u);
-      return p;
-    };
+    const at = (f: number, a: Vec3 = start): Vec3 => flight(a, aim, release, land)(f);
     return { start: t, release, land, side, target: aim, at };
   }
   /** Catch a throw made at this actor. `<Thrown>` then keeps the object in this hand. */

@@ -31,6 +31,15 @@ const w = role('wizard', { look: LOOK, at: [0, 0] });
 | Change hair colour only | `hair: { color: '#c98b3c' }` |
 | Change body | `build: 'tall'`, or one size: `build: { hip: 0.7 }` |
 
+## Put your own design on stage
+
+```ts
+import { DESIGN } from './Baker';
+const baker = actor({ look: DESIGN, at: [-1.5, 0], facing: FACE.right, seed: 1, restFace: 'worried', energy: 1.3 });
+```
+
+`actor` is for your own designs, `role` for ready ones. Both take the behaviour options below.
+
 ## Make one from scratch
 
 Everything is optional. Colours are always six digits, like `#e4573f`.

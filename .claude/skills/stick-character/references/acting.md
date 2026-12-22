@@ -88,6 +88,31 @@ Before the grab and after the release, draw the object at its own place in the s
 {f < pick.grab ? <Ball r={0.06} at={[0.3, 0.05, 0.1]} /> : <InHand actor={a} frame={f} side={pick.side}><Ball r={0.06} /></InHand>}
 ```
 
+**To start a scene already holding something**, begin before frame 0: `a.carry(-20)`, or `a.hand('R', -20, { right: 0.16, up: 0.36, forward: 0.3 })`.
+
+`throwAt` also takes a point: `a.throwAt([1.2, 0.05, 0], t)`. For something dropped, knocked away or let go with both hands, use `flight`. It gives a true arc and stays where it lands:
+
+```tsx
+const drop = 60;
+const from = a.handPoint(drop, 'R');
+const path = flight(from, [0.9, 0.06, 0.2], drop, drop + 18);   // from, to, start frame, landing frame
+// f < drop ? <Carried actor={a} frame={f}><Cake /></Carried> : <group position={path(f)} rotation={[0, 0, (Math.min(f, drop + 18) - drop) * 0.3]}><Cake /></group>
+```
+
+Props are usually 0.1 to 0.35 m. A box for `carry` or `liftUp` is 0.34 m wide unless you pass `width`. Build them from `Box`, `Cyl` and `Ball` in `src/demo/kit`.
+
+## The stage
+
+```tsx
+<Stage shots={[{ f: 0, pos: [0, 1.25, 5.4], look: [0, 0.85, 0] }, { f: 100, pos: [0, 1.2, 4.4], look: [0, 0.9, 0] }]}>
+```
+
+- `shots` moves the camera smoothly from one entry to the next. Add `cut: true` to jump instead.
+- `pos` is where the camera is, and `look` is what it points at. A smaller `z` is closer. At `z` 5.4 you see about 2.9 m from top to bottom.
+- If someone falls, keep `look` near `y` 0.6 and stay at `z` 5 or more, or they drop out of the picture.
+- In `usePlay(() => { ... return { a, b, pick }; })`, return every actor and every result that the drawing needs.
+- `demo` at the end of the file sets the size and length. Match `frames` to the end of your last action plus about 30.
+
 ## Finer control
 
 - A hand anywhere: `a.hand('R', t, [0.5, 0.9, 0])`, or measured from the hips: `a.hand('R', t, { right: 0.2, up: 0.4, forward: 0.3 })`. For the left hand `right` is negative.

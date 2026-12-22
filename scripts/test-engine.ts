@@ -5,7 +5,7 @@ import { actor, defineExpression, defineWalk, FACE, GAITS, stairs, toolAngle, ty
 import { CAST } from '../src/engine/presets/legacy.ts';
 import { defineAction, defineHat, defineOutfit, definePart, defineWearable } from '../src/engine/custom.ts';
 import { cameraView, drawCharacter, HAIRS, HATS, OUTFITS, poseArea } from '../src/engine/draw.ts';
-import { dist, forwardOf, sub, dot, type Vec3 } from '../src/engine/math.ts';
+import { dist, flight, forwardOf, sub, dot, type Vec3 } from '../src/engine/math.ts';
 import { findRoles, role, roleClass, ROLE_INFO, ROLES, type RoleName } from '../src/engine/presets/roles.ts';
 import { dressedArt } from '../src/engine/wear.ts';
 import { wardrobeList } from '../src/engine/wardrobe.ts';
@@ -197,6 +197,10 @@ for (const [name, build] of Object.entries(BUILDS)) {
   const t = a.throwAt(b, 10);
   const c = b.receive(t);
   check('throwAt and receive: leaves one hand, lands in the other', dist(t.at(t.release), a.handPoint(t.release, t.side)) < 0.001 && dist(t.at(t.land), b.handPoint(c.catch, c.side)) < 0.02, `caught ${mm(dist(t.at(t.land), b.handPoint(c.catch, c.side)))} from the hand`);
+}
+{
+  const p = flight([0, 1, 0], [1, 0.1, 0], 10, 30);
+  check('flight: starts in the hand, rises, and stays where it lands', dist(p(5), [0, 1, 0]) < 1e-9 && p(20)[1] > 0.55 + 0.4 && dist(p(99), [1, 0.1, 0]) < 1e-9, `top at ${p(16)[1].toFixed(2)} m`);
 }
 {
   const a = actor({ at: [-0.45, 0], facing: FACE.right });
