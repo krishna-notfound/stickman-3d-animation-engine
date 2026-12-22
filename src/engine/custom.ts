@@ -9,6 +9,7 @@ import type { Actor, Pose } from './actor.ts';
 import type { Look } from './draw.ts';
 import type { Vec3 } from './math.ts';
 import type { Paint, Sculpt } from './solid/sculpt.ts';
+import type { Tailor } from './tailor.ts';
 
 /** What a part is told about itself: the options written in the design, and where things are. */
 export interface PartInfo {
@@ -80,6 +81,8 @@ export interface ClothBrush {
   patch: (points: [number, number][], color: string, ink?: number) => void;
   line: (points: [number, number][], color?: string, width?: number) => void;
   dot: (az: number, h: number, radius: number, color: string, ink?: number) => void;
+  /** Draw anything flat on the cloth: canvas code in a space where 1 is `size` metres, centred, with y down. */
+  art: (az: number, h: number, size: number, draw: (ctx: CanvasRenderingContext2D) => void) => void;
 }
 export interface OutfitDef {
   paint?: (c: ClothBrush) => void;
@@ -98,16 +101,43 @@ export interface FaceBrush {
   gazeX: number; gazeY: number;
   /** Mouth opening from talking, 0 to 1. */
   open: number;
+  /** True while a line is being spoken: draw a calm resting mouth when `open` is near 0. */
+  talking: boolean;
   look: Look;
   /** The built-in shape this replaces, such as `happy` or `wide`. */
   mode: string;
 }
 export type FaceDraw = (b: FaceBrush) => void;
 
+/** Where something is worn. A new piece replaces what was in its slot. */
+export type Slot = 'head' | 'eyes' | 'ears' | 'face' | 'neck' | 'torso' | 'over' | 'chest' | 'waist' | 'legs' | 'back' | 'hands' | 'wrist' | 'feet';
+/**
+ * Clothes, shoes, jewellery, bags: one description that appears in both styles and fits every body.
+ * `make` is given a tailor with ready tools. `draw`, `behind` and `Solid` can replace either style by hand.
+ */
+export interface WearableDef {
+  slot: Slot;
+  make?: (t: Tailor) => void;
+  /** Colours used when the wearer gives none. */
+  color?: string;
+  accent?: string;
+  /** Higher numbers are worn on top. The slot sets a sensible default. */
+  layer?: number;
+  /** For searching the wardrobe. */
+  tags?: string[];
+  about?: string;
+  line?: PartDef['line'];
+  move?: PartDef['move'];
+  pivot?: PartDef['pivot'];
+  draw?: PartDef['draw'];
+  behind?: PartDef['behind'];
+  Solid?: PartDef['Solid'];
+}
+
 /** `run` gives commands to the actor starting at frame `t`, and returns the frame when it ends. */
 export type ActionDef<O = Record<string, unknown>> = (a: Actor, t: number, options: O) => number;
 
-const tables = { hair: new Map<string, PartDef>(), hat: new Map<string, PartDef>(), part: new Map<string, PartDef>(), outfit: new Map<string, OutfitDef>(), eyes: new Map<string, FaceDraw>(), mouth: new Map<string, FaceDraw>(), action: new Map<string, ActionDef<never>>() };
+const tables = { hair: new Map<string, PartDef>(), hat: new Map<string, PartDef>(), part: new Map<string, PartDef>(), outfit: new Map<string, OutfitDef>(), eyes: new Map<string, FaceDraw>(), mouth: new Map<string, FaceDraw>(), action: new Map<string, ActionDef<never>>(), wear: new Map<string, WearableDef>() };
 type Tables = typeof tables;
 type Def<K extends keyof Tables> = Tables[K] extends Map<string, infer D> ? D : never;
 
@@ -126,6 +156,20 @@ export const definePart = (name: string, def: PartDef): string => part('part', n
 export const defineOutfit = (name: string, def: OutfitDef): string => (tables.outfit.set(name, def), name);
 export const defineEyes = (name: string, draw: FaceDraw): string => (tables.eyes.set(name, draw), name);
 export const defineMouth = (name: string, draw: FaceDraw): string => (tables.mouth.set(name, draw), name);
+/** Add something to the wardrobe. Wear it with `wear: [{ style: name }]`. */
+export function defineWearable(name: string, def: WearableDef): string {
+  if (!def.make && !def.draw && !def.Solid && !def.behind) throw new Error(`wearable "${name}" has nothing to show. Give it make: (t) => { ... }`);
+  if (!(def.slot in SLOTS)) throw new Error(`wearable "${name}": slot "${def.slot}" does not exist. Use one of: ${Object.keys(SLOTS).join(', ')}`);
+  tables.wear.set(name, def);
+  return name;
+}
+/** Slots with their usual layer, and the part of the figure they move with. */
+export const SLOTS: Record<Slot, { layer: number; on: 'head' | 'body' | 'hand' | 'foot' }> = {
+  legs: { layer: 0, on: 'body' }, torso: { layer: 1, on: 'body' }, waist: { layer: 2, on: 'body' }, over: { layer: 3, on: 'body' }, chest: { layer: 4, on: 'body' }, back: { layer: 5, on: 'body' }, neck: { layer: 6, on: 'body' },
+  face: { layer: 1, on: 'head' }, eyes: { layer: 2, on: 'head' }, ears: { layer: 3, on: 'head' }, head: { layer: 4, on: 'head' },
+  hands: { layer: 1, on: 'hand' }, wrist: { layer: 2, on: 'hand' }, feet: { layer: 1, on: 'foot' },
+};
+
 /** Name a move once and play it on any actor with `actor.act(name, t, options)`. */
 export const defineAction = <O = Record<string, unknown>>(name: string, run: ActionDef<O>): string => (tables.action.set(name, run as ActionDef<never>), name);
 

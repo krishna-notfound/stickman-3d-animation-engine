@@ -4,7 +4,7 @@
  */
 import type { Actor, Build } from './actor.ts';
 import { custom, customNames, nearest } from './custom.ts';
-import { HAIRS, HATS, OUTFITS, type Look, type Worn } from './draw.ts';
+import { HAIRS, HATS, OUTFITS, type Look, type Wear, type Worn } from './draw.ts';
 
 /** Body types. Pass one as `build`. */
 export const BUILDS = {
@@ -27,7 +27,12 @@ type Change<T> = T extends readonly unknown[] ? T : T extends object ? { [K in k
  * A partial design. Nested parts merge, so `{ hat: { color: '#c23b32' } }` keeps the rest of the hat.
  * `null` removes something. `parts` merge by style; `{ style: 'bag', remove: true }` takes one off.
  */
-export type DesignChanges = { [K in Exclude<keyof Look, 'parts'>]?: Change<Look[K]> | null } & { build?: BuildName | Partial<Build>; parts?: (Worn & { remove?: boolean })[] };
+export type DesignChanges = { [K in Exclude<keyof Look, 'parts' | 'wear'>]?: Change<Look[K]> | null } & {
+  build?: BuildName | Partial<Build>;
+  parts?: (Worn & { remove?: boolean })[];
+  /** Clothes and accessories by name. A new piece takes the place of whatever was in its slot; `remove: true` takes one off. */
+  wear?: (Wear & { remove?: boolean })[];
+};
 /** A finished design. Give it to `actor({ look })`, or grow another from it with `extend`. */
 export type CharacterDesign = Look & {
   build: Partial<Build>;
@@ -38,7 +43,11 @@ export type CharacterDesign = Look & {
 const HEX = /^#[0-9a-f]{6}$/i;
 const SHAPE = ['headWide', 'headTall', 'headSquare', 'bodySquare'];
 const SHAPES = { eyes: ['normal', 'wide', 'happy', 'closed', 'squint', 'wink', 'angry'], mouth: ['flat', 'smile', 'grin', 'open', 'gasp', 'worry', 'grit', 'frown'] };
-const KEYS = ['build', 'skin', 'hair', 'hat', 'outfit', 'glasses', 'sunglasses', 'eyepatch', 'headset', 'blush', 'moustache', 'beard', 'parts', 'face', 'art'];
+const KEYS = ['build', 'skin', 'hair', 'hat', 'outfit', 'glasses', 'sunglasses', 'eyepatch', 'headset', 'blush', 'moustache', 'beard', 'parts', 'wear', 'face', 'art'];
+const EYEWEAR = ['glasses', 'sunglasses', 'eyepatch', 'headset'] as const;
+const builtInWear = (): string[] => [...HATS.filter((h) => h !== 'none'), ...OUTFITS, ...EYEWEAR, ...customNames('hat'), ...customNames('outfit')];
+/** Everything that can be named in `wear`. */
+export const wearNames = (): string[] => [...customNames('wear'), ...builtInWear()];
 
 /** Everything wrong with a design or a change to one, in plain words. */
 export function designProblems(c: DesignChanges): string[] {
@@ -70,6 +79,7 @@ export function designProblems(c: DesignChanges): string[] {
   color('beard', c.beard);
   color('skin', c.skin);
   for (const p of c.parts ?? []) one('parts.style', p.style, customNames('part'), 'definePart'), color(`${p.style}.color`, p.color), color(`${p.style}.accent`, p.accent);
+  for (const p of c.wear ?? []) one('wear.style', p.style, wearNames(), 'defineWearable'), color(`${p.style}.color`, p.color), color(`${p.style}.accent`, p.accent);
   for (const k of ['inkColor', 'arms', 'legs', 'hands', 'feet'] as const) if (c.art?.[k]) color(`art.${k}`, c.art[k]);
   for (const kind of ['eyes', 'mouth'] as const) {
     const v = c.face?.[kind];
@@ -104,6 +114,44 @@ const mergeParts = (a: Worn[] = [], b: DesignChanges['parts'] = []): Worn[] => {
   return out;
 };
 
+/** Put clothes on: built-in hats and outfits go to their own fields, everything else into `wear`, one piece to a slot. */
+function dress(d: Plain, base: Wear[], changes: DesignChanges['wear']): void {
+  const list = [...base];
+  const NONE = { style: 'none', color: '#000000' };
+  const slotOf = (style: string) => custom('wear', style)?.slot;
+  const clear = (slot: string) => {
+    for (let i = list.length - 1; i >= 0; i--) if (slotOf(list[i].style) === slot) list.splice(i, 1);
+  };
+  for (const { remove, ...p } of changes ?? []) {
+    const slot = slotOf(p.style);
+    if (slot) {
+      const i = list.findIndex((q) => q.style === p.style);
+      if (remove) { if (i >= 0) list.splice(i, 1); continue; }
+      if (i >= 0) { list[i] = { ...list[i], ...p }; continue; }
+      clear(slot);
+      if (slot === 'head') d.hat = NONE;
+      if (slot === 'eyes') for (const e of EYEWEAR.slice(0, 3)) delete d[e];
+      if (slot === 'torso') d.outfit = { style: 'plain', color: p.color ?? custom('wear', p.style)!.color ?? '#6d7a92' };
+      list.push(p);
+      continue;
+    }
+    const field = (EYEWEAR as readonly string[]).includes(p.style) ? 'eyes' : (HATS as readonly string[]).includes(p.style) || custom('hat', p.style) ? 'hat' : 'outfit';
+    const now = d[field] as Plain | undefined;
+    if (field === 'eyes') {
+      if (p.style !== 'headset') { clear('eyes'); for (const e of EYEWEAR.slice(0, 3)) delete d[e]; }
+      if (remove) delete d[p.style];
+      else d[p.style] = true;
+    } else if (remove) {
+      if (now?.style === p.style) d[field] = field === 'hat' ? NONE : { style: 'plain', color: now.color };
+    } else {
+      clear(field === 'hat' ? 'head' : 'torso');
+      d[field] = { color: '#6d7a92', ...(now?.style === p.style ? now : {}), ...p };
+    }
+  }
+  if (list.length) d.wear = list;
+  else delete d.wear;
+}
+
 const withExtend = (d: Plain): CharacterDesign => {
   // Hidden from loops and copies, so a design stays plain data.
   Object.defineProperty(d, 'extend', { value: (changes: DesignChanges) => mergeDesign(d as unknown as CharacterDesign, changes, 'extend()'), enumerable: false });
@@ -114,30 +162,34 @@ const withExtend = (d: Plain): CharacterDesign => {
 export function mergeDesign(base: Look & { build?: Partial<Build> }, changes: DesignChanges | undefined, who = 'mergeDesign()'): CharacterDesign {
   if (!changes) return withExtend({ ...base });
   insist(who, designProblems(changes));
-  const { build, parts, ...rest } = changes;
+  const { build, parts, wear, ...rest } = changes;
   const out = deep(base as unknown as Plain, rest as Plain);
   // Taking off hair or a hat leaves "none", which the renderers understand.
   if (!out.hair) out.hair = { style: 'none', color: '#000000' };
   if (!out.hat) out.hat = { style: 'none', color: '#000000' };
   if (parts || base.parts) out.parts = mergeParts(base.parts, parts);
+  if (wear || base.wear) dress(out, base.wear ?? [], wear);
   // A build name is a whole new body; an object changes only those sizes.
   if (build) out.build = typeof build === 'string' ? { ...DEFAULT_BUILD, ...builds[build] } : { ...DEFAULT_BUILD, ...base.build, ...build };
   return withExtend(out);
 }
 
 /**
- * Make a character. Only `outfit` is needed; anything left out gets a sensible default.
+ * Make a character. Give an `outfit` or some `wear`; anything left out gets a sensible default.
  * Mistakes throw an error that says how to fix them.
  */
-export function character(c: { build?: BuildName | Partial<Build>; hair?: Look['hair']; hat?: Look['hat']; outfit: Look['outfit'] } & Omit<Partial<Look>, 'hair' | 'hat' | 'outfit'>): CharacterDesign {
-  const { build = 'normal', ...rest } = c;
+export function character(c: { build?: BuildName | Partial<Build>; hair?: Look['hair']; hat?: Look['hat']; outfit?: Look['outfit'] } & Omit<Partial<Look>, 'hair' | 'hat' | 'outfit'>): CharacterDesign {
+  const { build = 'normal', wear, ...rest } = c;
   insist('character()', designProblems(c as DesignChanges));
-  return withExtend({
+  const d: Plain = {
+    outfit: { style: 'plain', color: '#6d7a92' },
     ...rest,
     hair: c.hair ?? { style: 'short', color: '#3a2620' },
     hat: c.hat ?? { style: 'none', color: '#000000' },
     build: { ...DEFAULT_BUILD, ...(typeof build === 'string' ? builds[build] : build) },
-  });
+  };
+  if (wear) dress(d, [], wear);
+  return withExtend(d);
 }
 
 /** Any actor class, for traits and `designOf`. */

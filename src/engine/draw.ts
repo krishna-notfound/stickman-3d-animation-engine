@@ -7,8 +7,9 @@
  */
 import { add, clamp, dot, lerp, mul, norm, sub, type Vec3 } from './math.ts';
 import type { Pose } from './actor.ts';
+import { clothPainters, dressedArt } from './wear.ts';
 import { custom, type Brush, type ClothBrush, type PartInfo } from './custom.ts';
-import { boxy, partSculpt, sketch, torsoFrame, turn3, wornParts, type WornPart } from './shape.ts';
+import { boxy, limbFrame, partSculpt, sketch, torsoFrame, turn3, wornParts, type WornPart } from './shape.ts';
 
 export const HAIRS = ['none', 'short', 'bun', 'bald', 'curly', 'long', 'spiky', 'afro', 'ponytail'] as const;
 export const HATS = ['none', 'cap', 'beanie', 'bowler', 'tophat', 'police', 'turban', 'cowboy', 'hardhat', 'crown', 'chef', 'headband'] as const;
@@ -19,7 +20,11 @@ export type Hair = { style: Name<(typeof HAIRS)[number]>; color: string; [option
 export type Hat = { style: Name<(typeof HATS)[number]>; color: string; accent?: string; [option: string]: unknown };
 export type Outfit = { style: Name<(typeof OUTFITS)[number]>; color: string; accent?: string; pants?: string; [option: string]: unknown };
 /** A custom part from `definePart`, on the head (default) or the body. */
-export type Worn = { style: string; on?: 'head' | 'body'; color?: string; accent?: string; [option: string]: unknown };
+export type Worn = { style: string; on?: 'head' | 'body' | 'hand' | 'foot'; color?: string; accent?: string; [option: string]: unknown };
+
+export type LimbCloth = { color: string; length?: number; wide?: number };
+/** Something worn, by name: anything in the wardrobe, any built-in hat or outfit, or your own from `defineWearable`. */
+export type Wear = { style: string; color?: string; accent?: string; [option: string]: unknown };
 
 /** How the character is drawn. Everything is optional, and works in both styles. */
 export interface Art {
@@ -35,6 +40,9 @@ export interface Art {
   legs?: string | false;
   hands?: string;
   feet?: string;
+  /** Cloth over the arms and legs. `length` runs from 0 to 1 (wrist or ankle), and `wide` 1 is close-fitting. */
+  sleeves?: LimbCloth;
+  trousers?: LimbCloth;
   handSize?: number;
   footSize?: number;
   /** 3D only: how much a head seen from the side turns toward the camera, as cartoon faces do. 1 is normal, 0 is off. */
@@ -53,7 +61,7 @@ export interface FaceLayout {
   eyes?: string | Record<string, string>;
   mouth?: string | Record<string, string>;
 }
-export interface Look { skin?: string; hair: Hair; hat: Hat; outfit: Outfit; glasses?: boolean; sunglasses?: boolean; eyepatch?: boolean; headset?: boolean; blush?: boolean; moustache?: string; beard?: string; parts?: Worn[]; face?: FaceLayout; art?: Art }
+export interface Look { skin?: string; hair: Hair; hat: Hat; outfit: Outfit; glasses?: boolean; sunglasses?: boolean; eyepatch?: boolean; headset?: boolean; blush?: boolean; moustache?: string; beard?: string; parts?: Worn[]; wear?: Wear[]; face?: FaceLayout; art?: Art }
 
 export const INK = '#20161a';
 const INK_COLOR = INK;
@@ -120,7 +128,11 @@ export function poseArea(pose: Pose, view: View, look?: Look): Area {
   if (look) {
     for (const w of wornParts(look, pose.build)) {
       const head = w.on === 'head';
-      const reach = partSculpt(w, pose.build)?.reach() ?? (head ? R * 2.4 : 0.6);
+      const reach = partSculpt(w, pose.build, true)?.reach() ?? (head ? R * 2.4 : 0.6);
+      if (w.on === 'hand' || w.on === 'foot') {
+        for (const p of w.on === 'hand' ? [pose.armL.end, pose.armR.end] : [pose.footL.ankle, pose.footR.ankle]) grow(p, reach + 0.03, reach + 0.03, reach + 0.03);
+        continue;
+      }
       grow(head ? pose.headCenter : pose.hips, reach + 0.05, reach + 0.05, reach + 0.05);
     }
     const big = 0.06 * Math.max(0, (look.art?.limb ?? 1) - 1) + 0.05 * Math.max(0, (look.art?.handSize ?? 1) - 1, (look.art?.footSize ?? 1) - 1);
@@ -194,7 +206,7 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
       const mine = custom('eyes', shape);
       if (mine && !f.blink) {
         ctx.save();
-        mine({ ctx, x: e.x, y: e.y, R: S, w, line, ink: INK, side: sgn, gazeX: gx, gazeY: gy, open: f.mouthOpen, look: o.look, mode });
+        mine({ ctx, x: e.x, y: e.y, R: S, w, line, ink: INK, side: sgn, gazeX: gx, gazeY: gy, open: f.mouthOpen, talking: !!f.talking, look: o.look, mode });
         ctx.restore();
       } else if (mode === 'happy') arc(true);
       else if (mode === 'closed' || f.blink) arc(false);
@@ -343,23 +355,69 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
     const w = clamp(m.z * 1.15, 0.45, 1);
     const open = f.mouthOpen;
     const hole = (rw: number, rh: number, y = 0) => {
+      // Kept as its own shape: the tongue below starts a new path, and the outline must follow the mouth.
+      const lips = new Path2D();
+      lips.ellipse(m.x, m.y + y, R * rw * w, R * rh, 0, 0, Math.PI * 2);
       ctx.save();
-      ctx.beginPath();
-      ctx.ellipse(m.x, m.y + y, R * rw * w, R * rh, 0, 0, Math.PI * 2);
       ctx.fillStyle = '#4a1420';
-      ctx.fill();
+      ctx.fill(lips);
       ctx.save();
-      ctx.clip();
+      ctx.clip(lips);
       ctx.fillStyle = '#e0566a';
       ctx.beginPath();
       ctx.ellipse(m.x, m.y + y + R * rh * 0.85, R * rw * 0.8 * w, R * rh * 0.62, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
       ctx.fillRect(m.x - R * rw * w, m.y + y - R * rh, R * rw * 2 * w, R * rh * 0.42);
       ctx.restore();
       ink(0.6);
+      ctx.stroke(lips);
+      ctx.restore();
+    };
+    /**
+     * A speaking mouth. It keeps the mood of the face (corners up, level or down) while the jaw
+     * opens and closes, and rests as a small line between words instead of snapping to a full grin.
+     */
+    const speak = (o: number) => {
+      const up = ({ grin: 0.075, smile: 0.06, open: 0.06, frown: -0.055, worry: -0.035, grit: -0.03, gasp: 0, flat: 0.012 } as Record<string, number>)[f.mouth] ?? 0;
+      const x = m.x * 0.94;
+      const jaw = clamp((o - 0.1) / 0.75, 0, 1);
+      const half = R * (0.15 + Math.max(0, up) * 0.6 + jaw * 0.035) * w;
+      const y0 = m.y - R * up;
+      if (jaw <= 0.02) {
+        ink(0.72);
+        ctx.beginPath();
+        ctx.moveTo(x - half * 0.85, y0);
+        ctx.quadraticCurveTo(x, y0 + R * up * 1.7, x + half * 0.85, y0);
+        ctx.stroke();
+        return;
+      }
+      const drop = R * (0.05 + jaw * 0.2);
+      const sag = R * up * 1.1;
+      const lips = new Path2D();
+      lips.moveTo(x - half, y0);
+      lips.quadraticCurveTo(x, y0 + sag, x + half, y0);
+      lips.bezierCurveTo(x + half * 0.98, y0 + drop * 1.12 + sag * 0.5, x + half * 0.42, y0 + drop * 1.36 + sag * 0.5, x, y0 + drop * 1.36 + sag * 0.5);
+      lips.bezierCurveTo(x - half * 0.42, y0 + drop * 1.36 + sag * 0.5, x - half * 0.98, y0 + drop * 1.12 + sag * 0.5, x - half, y0);
+      lips.closePath();
+      ctx.save();
+      ctx.fillStyle = '#4a1420';
+      ctx.fill(lips);
+      ctx.clip(lips);
+      if (jaw > 0.3) {
+        ctx.fillStyle = '#e0566a';
+        ctx.beginPath();
+        ctx.ellipse(x, y0 + drop * 1.45 + sag * 0.5, half * 0.72, drop * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Upper teeth follow the curve of the lip.
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = R * (0.05 + jaw * 0.07);
+      ctx.beginPath();
+      ctx.moveTo(x - half, y0);
+      ctx.quadraticCurveTo(x, y0 + sag, x + half, y0);
       ctx.stroke();
       ctx.restore();
+      ink(0.62);
+      ctx.stroke(lips);
     };
     const curve = (bend: number, half = 0.16) => {
       ink(0.75);
@@ -393,9 +451,9 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
     const mine = custom('mouth', chosen(L.mouth, f.mouth));
     if (mine) {
       ctx.save();
-      mine({ ctx, x: m.x, y: m.y, R, w, line, ink: INK, side: 0, gazeX: gx, gazeY: gy, open, look: o.look, mode: f.mouth });
+      mine({ ctx, x: m.x, y: m.y, R, w, line, ink: INK, side: 0, gazeX: gx, gazeY: gy, open, talking: !!f.talking, look: o.look, mode: f.mouth });
       ctx.restore();
-    } else if (open > 0.12 && f.mouth !== 'gasp') hole(0.1 + open * 0.07, 0.05 + open * 0.13, R * open * 0.03);
+    } else if (f.talking || (open > 0.12 && f.mouth !== 'gasp' && f.mouth !== 'open')) speak(open);
     else if (f.mouth === 'grin') teeth(0.3, 0.12, 0.9);
     else if (f.mouth === 'grit') teeth(0.2, 0.1, 0.12);
     else if (f.mouth === 'gasp') hole(0.12, 0.17, R * 0.04);
@@ -473,7 +531,7 @@ export function brushFor(ctx: CanvasRenderingContext2D, w: { info: PartInfo }, o
 }
 
 export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: Look, view: View, area: Area, o: { lightFrom?: number; art?: Art } = {}): void {
-  const art: Art = { ...o.art, ...look.art };
+  const art = dressedArt(look, o.art);
   const INK = art.inkColor ?? INK_COLOR;
   const FAR = art.inkColor ? shade(art.inkColor, 0.25) : FAR_INK;
   const shading = clamp(art.shading ?? 1, 0, 1);
@@ -514,6 +572,27 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     return C;
   };
 
+  /** Cloth over the upper part of a limb, following the same curve. */
+  const sleeve = (l: { a: Vec3; mid: Vec3; end: Vec3 }, c: LimbCloth, w: number, far: boolean, edge: number) => {
+    const [A, B, C] = [px(l.a), px(l.mid), px(l.end)];
+    const cx = B.x * 1.4 - (A.x + C.x) * 0.2;
+    const cy = B.y * 1.4 - (A.y + C.y) * 0.2;
+    const to = clamp(c.length ?? 0.9, 0.05, 1) * 0.97;
+    ctx.lineCap = 'butt';
+    for (const ink of [true, false]) {
+      ctx.beginPath();
+      const end = ink ? Math.min(1, to + 0.02) : to;
+      for (let i = 0; i <= 14; i++) {
+        const t = (end * i) / 14;
+        ctx.lineTo((1 - t) ** 2 * A.x + 2 * t * (1 - t) * cx + t * t * C.x, (1 - t) ** 2 * A.y + 2 * t * (1 - t) * cy + t * t * C.y);
+      }
+      ctx.strokeStyle = ink ? INK : far ? shade(c.color, -0.2) : c.color;
+      ctx.lineWidth = w * (c.wide ?? 1) * Math.max(1, thick) * M * B.k + (ink ? edge * 1.5 : 0);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'round';
+  };
+
   const drawLeg = (s: 'L' | 'R') => {
     const l = s === 'L' ? pose.legL : pose.legR;
     const f = s === 'L' ? pose.footL : pose.footR;
@@ -547,7 +626,9 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       paints(art.legs, 0.042 * thick, false);
       paints(art.legs, 0.042 * thick, true);
     }
+    if (art.trousers) sleeve(l, art.trousers, 0.058, far, line);
     if (art.feet || (art.footSize ?? 1) !== 1) paints(art.feet ?? color, 0.05 * (art.footSize ?? 1) * Math.max(1, thick * 0.8), true);
+    limbParts('foot', s);
   };
   const handFront = (s: 'L' | 'R') => {
     const a = s === 'L' ? pose.armL : pose.armR;
@@ -565,6 +646,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     }
     const h = limb(a.a, a.mid, a.end, w, art.arms ? (far ? shade(art.arms, -0.18) : art.arms) : color);
     ctx.stroke();
+    if (art.sleeves) sleeve(a, art.sleeves, 0.054, far, line);
     const hand = art.hands ?? (art.arms || undefined);
     ctx.fillStyle = hand ? (far ? shade(hand, -0.18) : hand) : color;
     ctx.beginPath();
@@ -575,19 +657,36 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       ctx.lineWidth = line * 0.8;
       ctx.stroke();
     }
+    limbParts('hand', s);
   };
 
+  /** Shoes, gloves and watches: placed by the end of the limb they are on. */
+  const limbParts = (on: 'hand' | 'foot', s: 'L' | 'R') => {
+    for (const w of worn) {
+      if (w.on !== on) continue;
+      const L = limbFrame(pose, on, s);
+      const project = (p: Vec3) => {
+        const q = add(L.at, add(mul(L.x, p[0]), add(mul(L.y, p[1]), mul(L.z, p[2]))));
+        const t = px(q);
+        return { x: t.x, y: t.y, z: depth(q) * M };
+      };
+      const brush = brushFor(ctx, w, { R: M, line, ink: INK, pose, look, turn: 0, at: (az, h, off) => project(w.info.on(az, h, off)) });
+      const solid = !w.def.draw && !w.def.behind && partSculpt(w, b, true);
+      if (solid) sketch(ctx, solid, { half: 'front', eps: Infinity, line, ink: INK, lit, flat: shading < 0.05, project });
+      else if (w.def.draw) w.def.draw(brush);
+    }
+  };
   /** One custom part: its own 2D drawing if it has one, or else its solid shape drawn as ink. */
   const drawWorn = (w: WornPart, half: 'behind' | 'front', brush: Brush, project: (p: Vec3) => { x: number; y: number; z: number }) => {
     ctx.save();
     if (w.def.draw || w.def.behind) (half === 'behind' ? w.def.behind : w.def.draw)?.(brush);
     else {
-      const s = partSculpt(w, b);
-      if (s) {
+      const s = partSculpt(w, b, true);
+      if (s && !s.empty) {
         const size = w.on === 'head' ? b.head : 1;
         const spin = w.def.move?.({ frame: pose.frame, lag: pose.hairLag, pose });
         const c = spin && mul(w.def.pivot?.(w.info) ?? [0, 0, 0], size);
-        sketch(ctx, s, { half, line, ink: INK, lit, flat: shading < 0.05, project: spin && c ? (p) => project(add(c, turn3(sub(p, c), spin))) : project });
+        sketch(ctx, s, { half, eps: 0.02 * M, line, ink: INK, lit, flat: shading < 0.05, project: spin && c ? (p) => project(add(c, turn3(sub(p, c), spin))) : project });
       }
     }
     ctx.restore();
@@ -823,7 +922,8 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       seam(0.8, 0.72, 1);
       if (strip(-0.42, 0.42, 0.18, 0.4)) ctx.stroke();
     }
-    if (mine?.paint) {
+    const painters = clothPainters(look);
+    if (mine?.paint || painters.length) {
       /** Walk round the body in small steps, and stop at the edge of what can be seen. */
       const walk = (pts: [number, number][]) => {
         const out: { x: number; y: number; z: number }[] = [];
@@ -870,8 +970,18 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
           dotAt(az, h, r, color);
           if (w > 0 && at(az, h).z >= 0.1) ctx.strokeStyle = INK, ctx.lineWidth = line * 0.62 * w, ctx.stroke();
         },
+        art: (az, h, size, draw) => {
+          const p = at(az, h);
+          if (p.z < 0.08) return;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.scale(size * M * p.z, size * M);
+          draw(ctx);
+          ctx.restore();
+        },
       };
-      mine.paint(cloth);
+      mine?.paint?.(cloth);
+      for (const p of painters) p.paint({ ...cloth, ...p.info });
     }
     ctx.globalAlpha = shading;
     ctx.fillStyle = g;
@@ -938,7 +1048,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       brush: brushFor(ctx, w, { R, line, ink: INK, pose, look, turn: phi, at: (az, el, r = 1) => { const p = at(az, el, r); return { x: p.x * wideR, y: p.y * tallR, z: p.z }; } }),
       project: (p: Vec3) => {
         const n = turn3(turn3(p, [nod, 0, 0]), [0, phi, 0]);
-        return { x: (n[0] / b.head) * R, y: (-n[1] / b.head) * R, z: n[2] };
+        return { x: (n[0] / b.head) * R, y: (-n[1] / b.head) * R, z: (n[2] / b.head) * R };
       },
     }));
     const drawOwn = (half: 'behind' | 'front', hair: boolean) => {

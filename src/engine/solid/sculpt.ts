@@ -18,7 +18,7 @@ export const tone = (hex: string, f: number): string => {
 };
 
 /** `ink` scales the outline of a piece: 1 normal, 0 none. */
-export type Paint = { color: string; ink?: number };
+export type Paint = { color: string; ink?: number; /** 0 is cloth, 0.5 leather, 1 polished metal. */ shine?: number };
 /** Paint for lines drawn on a surface. They take the character's own ink colour, and vanish with it. */
 export const LINE_PAINT: Paint = { color: 'ink', ink: 0 };
 type P2 = [number, number];
@@ -28,8 +28,13 @@ export class Sculpt {
   private nor: number[] = [];
   private col: number[] = [];
   private ink: number[] = [];
+  private shine: number[] = [];
+  /** Scales the number of segments in every shape. */
+  detail = 1;
+  /** Pieces whose middle fails this test are left out. */
+  keep?: (middle: Vec3) => boolean;
   private idx: number[] = [];
-  private pieces: { from: number; to: number; color: string; ink: number }[] = [];
+  private pieces: { from: number; to: number; color: string; ink: number; shine: number }[] = [];
   private scale: number;
   private warp?: (p: Vec3) => Vec3;
   /** Outline settings of the character this is for. */
@@ -53,7 +58,8 @@ export class Sculpt {
       paint = { ...paint, color: this.inkColor };
     }
     const verts = this.warp ? points.map(this.warp) : points;
-    this.pieces.push({ from: this.idx.length, to: this.idx.length + tris.length, color: paint.color, ink: paint.ink ?? 1 });
+    if (this.keep && !this.keep(mul(verts.reduce((s, p) => add(s, p), [0, 0, 0] as Vec3), 1 / verts.length))) return this;
+    this.pieces.push({ from: this.idx.length, to: this.idx.length + tris.length, color: paint.color, ink: paint.ink ?? 1, shine: paint.shine ?? 0 });
     let volume = 0;
     for (let i = 0; i < tris.length; i += 3) volume += dot(verts[tris[i]], cross(verts[tris[i + 1]], verts[tris[i + 2]]));
     const n: Vec3[] = verts.map(() => [0, 0, 0]);
@@ -79,6 +85,7 @@ export class Sculpt {
       this.nor.push(m[0], m[1], m[2]);
       this.col.push(c.r, c.g, c.b);
       this.ink.push(paint.ink ?? 1);
+      this.shine.push(paint.shine ?? 0);
     });
     return this;
   }
@@ -112,7 +119,7 @@ export class Sculpt {
 
   /** Spin a profile of [radius, height] points around the vertical axis. `warp` can bend the result. */
   lathe(profile: P2[], paint: Paint, o: { sides?: number; warp?: (p: Vec3, az: number) => Vec3; loop?: boolean } = {}): this {
-    const n = o.sides ?? 40;
+    const n = Math.max(8, Math.round((o.sides ?? 40) * this.detail));
     const ring = ([r, y]: P2): Vec3[] => Array.from({ length: n }, (_, i) => {
       const az = (i / n) * Math.PI * 2;
       const p: Vec3 = [Math.sin(az) * r, y, Math.cos(az) * r];
@@ -123,7 +130,7 @@ export class Sculpt {
 
   /** Round tube through points. Ends are rounded unless it is a loop. */
   tube(path: Vec3[], radius: number | ((t: number) => number), paint: Paint, o: { sides?: number; loop?: boolean; flat?: number; up?: Vec3 } = {}): this {
-    const n = o.sides ?? 10;
+    const n = Math.max(6, Math.round((o.sides ?? 10) * this.detail));
     const R = typeof radius === 'number' ? () => radius : radius;
     const L = path.length;
     let side: Vec3 | null = null;
@@ -154,7 +161,7 @@ export class Sculpt {
     const [rx, ry, rz] = typeof r === 'number' ? [r, r, r] : r;
     const e = 1 - (o.square ?? 0);
     const pw = (v: number) => Math.sign(v) * Math.abs(v) ** e;
-    const n = o.detail ?? 16;
+    const n = Math.max(7, Math.round((o.detail ?? 16) * this.detail));
     const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(o.pitch ?? 0, o.yaw ?? 0, o.roll ?? 0, 'YXZ'));
     const v = new THREE.Vector3();
     const rows = Math.max(6, Math.round(n * 0.65));
@@ -175,6 +182,8 @@ export class Sculpt {
 
   /** A thick patch: `out` is its outer face and `inn` its inner face, for u and v from 0 to 1. */
   slab(out: (u: number, v: number) => Vec3, inn: (u: number, v: number) => Vec3, paint: Paint, nu = 16, nv = 6): this {
+    nu = Math.max(3, Math.round(nu * this.detail));
+    nv = Math.max(2, Math.round(nv * this.detail));
     const verts: Vec3[] = [];
     const tris: number[] = [];
     const at = (face: number, i: number, j: number) => face * (nu + 1) * (nv + 1) + j * (nu + 1) + i;
@@ -195,7 +204,7 @@ export class Sculpt {
     return this.piece(verts, tris, paint);
   }
 
-  private flat: { pos: Float32Array; idx: Uint32Array; pieces: { from: number; to: number; color: string; ink: number }[] } | null = null;
+  private flat: { pos: Float32Array; idx: Uint32Array; pieces: { from: number; to: number; color: string; ink: number; shine: number }[] } | null = null;
   /** The raw shape in metres, for drawing it as 2D ink. */
   mesh() {
     return (this.flat ??= { pos: new Float32Array(this.pos), idx: new Uint32Array(this.idx), pieces: this.pieces });
@@ -214,6 +223,7 @@ export class Sculpt {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('ink', new THREE.Float32BufferAttribute(this.ink, 1));
+    g.setAttribute('shine', new THREE.Float32BufferAttribute(this.shine, 1));
     g.setIndex(this.idx);
     g.computeBoundingSphere();
     return g;

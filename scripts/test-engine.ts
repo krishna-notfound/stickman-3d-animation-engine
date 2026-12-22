@@ -221,6 +221,23 @@ for (const [name, build] of Object.entries(BUILDS)) {
   check('cry: tears run, then stop with the next face', (c.pose(30).face.tears ?? 0) > 0.5 && (c.face('smile', 70).pose(80).face.tears ?? 0) === 0, `tears ${c.pose(30).face.tears}`);
 }
 
+{
+  let worst = 0;
+  let outside = false;
+  let shut = 1;
+  for (let seed = 1; seed < 9; seed++) for (const speed of [0.8, 1, 1.4]) {
+    const a = actor({ seed, speech: { speed } }).face('happy', 0);
+    a.talk(10, 80);
+    for (let f = 0; f < 95; f++) {
+      const [p, q] = [a.pose(f).face, a.pose(f + 1).face];
+      worst = Math.max(worst, Math.abs(p.mouthOpen - q.mouthOpen));
+      if (!!p.talking !== (f >= 10 && f < 80)) outside = true;
+    }
+    shut = Math.min(shut, 1 - a.pose(80).face.mouthOpen);
+  }
+  check('talk: the jaw glides, shuts at the end, and "talking" is set only during the line', worst < 0.45 && !outside && shut === 1, `largest change ${worst.toFixed(2)} per frame`);
+}
+
 // ---------------------------------------------------------------- 3D style
 {
   const finite = (g: { getAttribute: (n: string) => { array: ArrayLike<number> } } | null) => !g || Array.from(g.getAttribute('position').array).every(Number.isFinite);

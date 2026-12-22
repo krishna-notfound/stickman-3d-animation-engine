@@ -8,6 +8,7 @@ import type { Build } from '../actor.ts';
 import { faceSpots, INK, type Art, type Look } from '../draw.ts';
 import { add, clamp, lerp, mul, norm, sub, type Vec3 } from '../math.ts';
 import { custom } from '../custom.ts';
+import { hatLine } from '../wear.ts';
 import { headWarp, skull } from '../shape.ts';
 import { cross, curve, LINE_PAINT, Sculpt, smooth, spread, tone } from './sculpt.ts';
 
@@ -66,7 +67,7 @@ function hair(s: Sculpt, look: Look): void {
   const H = look.hair;
   if (H.style === 'none' || custom('hair', H.style)) return;
   const own = custom('hat', look.hat.style);
-  const line = own ? own.line ?? 0.5 : HAT_LINE[look.hat.style] ?? 9;
+  const line = Math.min(hatLine(look) ?? 9, own ? own.line ?? 0.5 : HAT_LINE[look.hat.style] ?? 9);
   const paint = { color: H.color };
   const covered = line < 2;
 

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Build } from '../actor.ts';
 import { INK, type Art, type Look } from '../draw.ts';
 import { add, lerp, mul, norm, sub, type Vec3 } from '../math.ts';
+import { clothPainters, coverOf } from '../wear.ts';
 import { custom, type ClothBrush } from '../custom.ts';
 import { bean, type Bean } from '../shape.ts';
 import { curve, LINE_PAINT, Sculpt, smooth, tone } from './sculpt.ts';
@@ -116,6 +117,16 @@ export function paintOutfit(ctx: CanvasRenderingContext2D, look: Look, b: Build,
       ctx.fill();
       if (w > 0) ctx.strokeStyle = INK, ctx.lineWidth = line * w * mx, ctx.stroke();
     },
+    art: (az, h, size, draw) => {
+      // Near the back seam, draw it on both edges.
+      for (const turn of [0, Math.PI * 2, -Math.PI * 2]) {
+        ctx.save();
+        ctx.translate(X(az + turn), Y(h));
+        ctx.scale(size * mx, size * my);
+        draw(ctx);
+        ctx.restore();
+      }
+    },
   };
   const front = (w: number, h0: number, h1: number): [number, number][] => [[-w, h0], [w, h0], [w, h1], [-w, h1]];
 
@@ -202,6 +213,7 @@ export function paintOutfit(ctx: CanvasRenderingContext2D, look: Look, b: Build,
     seam(-Math.PI, 0.17, Math.PI, 0.17);
   }
   if (mine?.paint) mine.paint(cloth);
+  for (const p of clothPainters(look)) p.paint({ ...cloth, ...p.info });
   // Shade under the head, and a little toward the bottom.
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, 'rgba(20,8,34,0.5)');
@@ -224,6 +236,9 @@ export function buildOutfit(look: Look, b: Build, art: Art = {}): THREE.BufferGe
   const accent = O.accent ?? tone(base, -0.4);
   const B = bean(b);
   const s = new Sculpt(1, undefined, art);
+  // Under a jacket, only details in its open front still show.
+  const open = coverOf(look);
+  if (open !== undefined) s.keep = ([x, , z]) => Math.abs(Math.atan2(x, z)) < open;
   const P = (az: number, h: number, off = 0) => spot(B, az, h, off);
   /** A patch of cloth lying on the body. */
   const patch = (corner: (u: number, v: number) => [number, number], color: string, t = 0.009, ink = 0.55, nu = 14, nv = 10, below = 0) => {

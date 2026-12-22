@@ -149,7 +149,7 @@ export const Character: React.FC<CharacterProps> = (props) => {
       )}
       {visible && wornParts(look, pose.build).map((w, i) => {
         // A part that exists only as a 3D component stands just in front of the card, like an object in a hand.
-        if (!w.def.Solid || w.def.sculpt || w.def.draw || w.def.behind) return null;
+        if (w.on === 'hand' || w.on === 'foot' || !w.def.Solid || w.def.sculpt || w.def.draw || w.def.behind) return null;
         const head = w.on === 'head';
         return (
           <group key={i} {...onCard(actor, frame, camera, head ? pose.headCenter : pose.hips)}>

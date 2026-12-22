@@ -29,15 +29,20 @@ export interface SolidMaterial { material: THREE.MeshToonMaterial; fill: THREE.C
  * `gloss` adds a soft highlight and `rim` a light edge, which is what makes near-black limbs look round.
  * Bright scene lights are held just under white, so faces keep their shape in any scene.
  */
-export function solidMaterial(o: { map?: THREE.Texture; vertexColors?: boolean; color?: string; gloss?: number; rim?: number }): SolidMaterial {
+export function solidMaterial(o: { map?: THREE.Texture; vertexColors?: boolean; color?: string; gloss?: number; rim?: number; shine?: boolean }): SolidMaterial {
   const material = new THREE.MeshToonMaterial({ map: o.map ?? null, vertexColors: o.vertexColors ?? false, color: o.color ?? '#ffffff', gradientMap: lightRamp(), toneMapped: false });
   const fill = new THREE.Color('#ffffff');
   const shade = { value: 1 };
   const uniforms = { uShade: shade, uFill: { value: fill }, uGloss: { value: o.gloss ?? 0.1 }, uRim: { value: o.rim ?? 0 } };
+  // Only sculpted pieces carry a shine value.
+  if (o.shine) material.defines = { ...material.defines, HAS_SHINE: '' };
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\n#ifdef HAS_SHINE\nattribute float shine;\nvarying float vShine;\n#endif')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef HAS_SHINE\nvShine = shine;\n#endif');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uFill;\nuniform float uGloss;\nuniform float uRim;\nuniform float uShade;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uFill;\nuniform float uGloss;\nuniform float uRim;\nuniform float uShade;\n#ifdef HAS_SHINE\nvarying float vShine;\n#endif')
       .replace('#include <opaque_fragment>', /* glsl */ `
         vec3 paint = max(diffuseColor.rgb, vec3(0.004));
         vec3 amount = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / paint;
@@ -51,7 +56,13 @@ export function solidMaterial(o: { map?: THREE.Texture; vertexColors?: boolean; 
         float edge = 1.0 - clamp(dot(normal, eye), 0.0, 1.0);
         #if NUM_DIR_LIGHTS > 0
           vec3 sun = directionalLights[0].direction;
-          float shine = smoothstep(0.9, 0.99, dot(normal, normalize(sun + eye * 1.4)));
+          float glint = dot(normal, normalize(sun + eye * 1.4));
+          float shine = smoothstep(0.9, 0.99, glint);
+          #ifdef HAS_SHINE
+            // Leather and metal: a tighter, brighter highlight and a darker band beside it.
+            shine += vShine * 5.0 * smoothstep(0.955, 0.985, glint);
+            outgoingLight *= 1.0 - 0.3 * vShine * smoothstep(0.5, 0.75, glint) * (1.0 - smoothstep(0.75, 0.93, glint));
+          #endif
           float side = 0.35 + 0.65 * smoothstep(-0.3, 0.6, dot(normal, sun));
         #else
           float shine = 0.0;

@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import type { Pose, Side } from '../actor.ts';
-import { INK, type Art } from '../draw.ts';
+import { INK, type Art, type LimbCloth } from '../draw.ts';
 import { add, clamp, dot, lerp, len, mul, norm, sub, type Vec3 } from '../math.ts';
 import { cross, smooth } from './sculpt.ts';
 import { beanOf, torsoFrame, type Bean, type Frame } from '../shape.ts';
@@ -58,7 +58,8 @@ const RINGS_LEG = RINGS_ARM;
 const RINGS_HAND = 9;
 const RINGS_THUMB = 7;
 const RINGS_FOOT = 12;
-const LAYOUT = [RINGS_ARM, RINGS_HAND, RINGS_THUMB, RINGS_ARM, RINGS_HAND, RINGS_THUMB, RINGS_LEG, RINGS_FOOT, RINGS_LEG, RINGS_FOOT];
+const RINGS_CLOTH = 3 + 14 + 1 + 3;
+const BASE = [RINGS_ARM, RINGS_HAND, RINGS_THUMB, RINGS_ARM, RINGS_HAND, RINGS_THUMB, RINGS_LEG, RINGS_FOOT, RINGS_LEG, RINGS_FOOT];
 
 /** Colour of each piece in LAYOUT, and whether it needs an outline of its own. */
 export function limbColors(art: Art): { color: string; ink: number }[] {
@@ -67,12 +68,19 @@ export function limbColors(art: Art): { color: string; ink: number }[] {
   const leg = art.legs || line;
   const hand = art.hands ?? arm;
   const foot = art.feet ?? leg;
-  return [arm, hand, hand, arm, hand, hand, leg, foot, leg, foot].map((color) => ({ color, ink: color === line ? 0 : 0.85 }));
+  const bare = [arm, hand, hand, arm, hand, hand, leg, foot, leg, foot].map((color) => ({ color, ink: color === line ? 0 : 0.85 }));
+  for (const [c, on] of [[art.sleeves, art.arms !== false], [art.trousers, art.legs !== false]] as const) if (c && on) bare.push({ color: c.color, ink: 0.85 }, { color: c.color, ink: 0.85 });
+  return bare;
 }
 
+const BASE_RINGS = BASE.reduce((s, n) => s + n, 0);
 const ARM_RINGS = 2 * (RINGS_ARM + RINGS_HAND + RINGS_THUMB);
 
+/** Sleeves and trousers are extra pieces after the bare limbs. */
+const layoutFor = (art: Art): number[] => [...BASE, ...(art.sleeves && art.arms !== false ? [RINGS_CLOTH, RINGS_CLOTH] : []), ...(art.trousers && art.legs !== false ? [RINGS_CLOTH, RINGS_CLOTH] : [])];
+
 export function makeLimbs(art: Art = {}): THREE.BufferGeometry {
+  const LAYOUT = layoutFor(art);
   const rings = LAYOUT.reduce((s, n) => s + n, 0);
   const idx: number[] = [];
   let r0 = 0;
@@ -106,7 +114,7 @@ export function makeLimbs(art: Art = {}): THREE.BufferGeometry {
 }
 
 /** Rings for a tube with round ends. */
-function tube(path: Vec3[], r: (t: number) => number, out: Ring[], hint: Vec3): void {
+function tube(path: Vec3[], r: (t: number) => number, out: Ring[], hint: Vec3, round = 1): void {
   const L = path.length - 1;
   let side = hint;
   const ring = (c: Vec3, dir: Vec3, k: number) => {
@@ -120,7 +128,7 @@ function tube(path: Vec3[], r: (t: number) => number, out: Ring[], hint: Vec3): 
   for (const k of [1, 0.8, 0.45]) ring(add(path[0], mul(d0, -r(0) * k)), d0, r(0) * Math.sqrt(Math.max(0, 1 - k * k)));
   path.forEach((p, i) => ring(p, dirAt(i), r(i / L)));
   const d1 = dirAt(L);
-  for (const k of [0.45, 0.8, 1]) ring(add(path[L], mul(d1, r(1) * k)), d1, r(1) * Math.sqrt(Math.max(0, 1 - k * k)));
+  for (const k of [0.45, 0.8, 1]) ring(add(path[L], mul(d1, r(1) * k * round)), d1, r(1) * Math.sqrt(Math.max(0, 1 - k * k)));
 }
 /** Rings for an egg along `dir`. */
 function egg(c: Vec3, dir: Vec3, a: Vec3, b: Vec3, half: number, n: number, out: Ring[], fat: (t: number) => number = () => 1): void {
@@ -138,10 +146,24 @@ export function poseLimbs(g: THREE.BufferGeometry, pose: Pose, art: Art = {}): v
   const legR = LEG * thick;
   const palm = (art.handSize ?? 1) * Math.max(1, thick * 0.85);
   const shoe = (art.footSize ?? 1) * Math.max(1, thick * 0.8);
+  const legs: Vec3[][] = [];
   const hidden = [art.arms === false, art.legs === false];
   const F = torsoFrame(pose);
   const B = beanOf(pose.build);
   const out: Ring[] = [];
+  const LAYOUT = layoutFor(art);
+  const cloth: Ring[] = [];
+  /** Cloth round a limb: wider than the limb, and a little wider still at its open end. */
+  const wrap = (path: Vec3[], c: LimbCloth, r: number, hint: Vec3) => {
+    const to = clamp(c.length ?? 0.9, 0.05, 1) * (path.length - 1) * 0.96;
+    const pts = Array.from({ length: 15 }, (_, i): Vec3 => {
+      const t = (to * i) / 14;
+      const k = Math.min(path.length - 2, Math.floor(t));
+      return add(mul(path[k], 1 - (t - k)), mul(path[k + 1], t - k));
+    });
+    const R = r * (c.wide ?? 1) * Math.max(1, thick);
+    tube(pts, (t) => R * (0.92 + 0.12 * t), cloth, hint, 0.35);
+  };
   const bend = (a: Vec3, m: Vec3, e: Vec3) => {
     // Same curve as the 2D style: one smooth line that passes near the joint.
     const c: Vec3 = [0, 1, 2].map((i) => m[i] * 1.4 - (a[i] + e[i]) * 0.2) as Vec3;
@@ -162,6 +184,7 @@ export function poseLimbs(g: THREE.BufferGeometry, pose: Pose, art: Art = {}): v
     // Resting on the body can leave small corners. Ease them out.
     for (let k = 0; k < 3; k++) for (let i = 1; i < STEPS; i++) path[i] = add(mul(path[i], 0.5), mul(add(path[i - 1], path[i + 1]), 0.25));
     tube(path, () => armR, out, F.z);
+    if (art.sleeves && !hidden[0]) wrap(path, art.sleeves, 0.0275, F.z);
     const dir = norm(sub(hand, path[STEPS - 3]));
     // Thumb side: forward and a little inward.
     let up = add(mul(F.z, 1), mul(F.x, s === 'L' ? -0.5 : 0.5));
@@ -179,6 +202,7 @@ export function poseLimbs(g: THREE.BufferGeometry, pose: Pose, art: Art = {}): v
     const foot = s === 'L' ? pose.footL : pose.footR;
     const path = bend(leg.a, leg.mid, add(leg.end, [0, Math.max(0, legR - LEG) + (art.feet ? 0.012 : 0), 0]));
     tube(path, () => legR, out, F.x);
+    if (art.trousers && !hidden[1]) legs.push(path);
     const along = sub(foot.toe, foot.ankle);
     const size = len(along);
     const f = norm(along);
@@ -191,6 +215,9 @@ export function poseLimbs(g: THREE.BufferGeometry, pose: Pose, art: Art = {}): v
     egg(mid, f, mul(side, 0.0375 * shoe), mul(up, 0.0255 * shoe), size * 0.5 + 0.03 * shoe, RINGS_FOOT, out, (t) => 0.78 + 0.3 * smooth(t, 0.25, 0.8));
   }
 
+  if (art.trousers) for (const p of legs) wrap(p, art.trousers, 0.0295, F.x);
+  out.push(...cloth);
+
   const P = g.getAttribute('position') as THREE.BufferAttribute;
   const N = g.getAttribute('normal') as THREE.BufferAttribute;
   const p = P.array as Float32Array;
@@ -198,7 +225,7 @@ export function poseLimbs(g: THREE.BufferGeometry, pose: Pose, art: Art = {}): v
   let o = 0;
   out.forEach(({ c, a, b }, k) => { for (let i = 0; i < SIDES; i++) {
     // Limbs that are switched off shrink to nothing.
-    const off = hidden[k < ARM_RINGS ? 0 : 1];
+    const off = k < BASE_RINGS && hidden[k < ARM_RINGS ? 0 : 1];
     const u = off ? 0 : COS[i];
     const v = off ? 0 : SIN[i];
     if (off) c = pose.hips;

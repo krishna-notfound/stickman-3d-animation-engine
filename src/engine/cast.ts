@@ -2,7 +2,7 @@
 import { character, type CharacterDesign } from './design.ts';
 import { seeded } from './math.ts';
 
-export { BUILDS, character, defineBuild, designOf, designProblems, mergeDesign } from './design.ts';
+export { BUILDS, character, defineBuild, designOf, designProblems, mergeDesign, wearNames } from './design.ts';
 export type { ActorClass, BuildName, CharacterDesign, DesignChanges } from './design.ts';
 
 /** A different, colour-matched background character for every seed. */

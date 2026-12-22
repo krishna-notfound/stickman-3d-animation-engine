@@ -50,7 +50,7 @@ export interface Pose {
   frame: number; build: Build; root: Vec3; yaw: number; hips: Vec3; torsoTop: Vec3; torsoYaw: number; squash: number;
   headCenter: Vec3; headYaw: number; headPitch: number; headRoll: number; headPop: number; hairLag: number;
   armL: LimbPose; armR: LimbPose; legL: LimbPose; legR: LimbPose; footL: FootPose; footR: FootPose;
-  face: { eyes: Eyes; mouth: Mouth; brow: number; browTilt: number; gazeX: number; gazeY: number; mouthOpen: number; blink: boolean; sweat: number; tears?: number };
+  face: { eyes: Eyes; mouth: Mouth; brow: number; browTilt: number; gazeX: number; gazeY: number; mouthOpen: number; /** True while a line is being spoken. */ talking?: boolean; blink: boolean; sweat: number; tears?: number };
 }
 
 export interface Give { start: number; take: number; end: number; from: Side; side: Side }
@@ -404,9 +404,11 @@ export class Actor implements Personality {
     const s = this.seed;
     const style = this.trait('speech');
     const auto = (t: number) => {
-      const syllable = Math.floor(t / (3 / (style.speed ?? 1)));
+      // About five syllables a second, each one opening and closing, with a short rest between phrases.
+      const L = 6 / (style.speed ?? 1);
+      const syllable = Math.floor(t / L);
       const r = Math.abs(Math.sin(syllable * 12.9898 + s * 78.233) * 43758.5453) % 1;
-      return syllable % 7 === 6 ? 0 : Math.min(1, (0.25 + 0.75 * r) * (style.open ?? 1));
+      return syllable % 6 === 5 ? 0 : clamp((0.4 + 0.6 * r) * Math.sin((Math.PI * (t - syllable * L + 0.5)) / L) * (style.open ?? 1), 0, 1);
     };
     this.lines.push({ t0, t1, level: level ?? auto });
     this.note('talk', t0, t1);
@@ -1085,7 +1087,15 @@ export class Actor implements Personality {
     const R = leg('R');
     const e = EXPRESSIONS[this.expression(t)];
     let open = ch('mouthOpen');
-    for (const s of this.lines) if (t >= s.t0 && t < s.t1) open = Math.max(open, s.level(t));
+    let talking = false;
+    for (const s of this.lines) {
+      if (t < s.t0 || t >= s.t1) continue;
+      talking = true;
+      // A jaw has weight: blend neighbouring frames so it glides instead of flickering.
+      // It also opens and closes softly at the ends of the line, wherever the sound is cut.
+      const at = (f: number) => (f < s.t0 || f >= s.t1 ? 0 : s.level(f) * Math.min(1, (f - s.t0 + 1) / 3, (s.t1 - f) / 4));
+      open = Math.max(open, at(t - 1) * 0.25 + at(t) * 0.5 + at(t + 1) * 0.25);
+    }
     const eased = (pick: (x: (typeof EXPRESSIONS)[string]) => number) => {
       const i = this.faceIndex(t);
       const rest = EXPRESSIONS[this.trait('restFace')] ?? EXPRESSIONS.neutral;
@@ -1100,7 +1110,7 @@ export class Actor implements Personality {
       face: {
         eyes: e.eyes, mouth: e.mouth, brow: eased((x) => x.brow) + ch('brow'), browTilt: eased((x) => x.tilt) + ch('browTilt'),
         gazeX: clamp(look.eyeX + ch('gazeX'), -1, 1), gazeY: clamp(look.eyeY + ch('gazeY'), -1, 1),
-        mouthOpen: clamp(open, 0, 1), blink: this.blink(t), sweat: Math.max(e.sweat ?? 0, ch('sweat')), tears: Math.max(e.tears ?? 0, ch('tears')),
+        mouthOpen: clamp(open, 0, 1), talking, blink: this.blink(t), sweat: Math.max(e.sweat ?? 0, ch('sweat')), tears: Math.max(e.tears ?? 0, ch('tears')),
       },
     };
     for (const o of this.overrides) if (t >= o.t0 && t <= o.t1) o.fn(pose, t);

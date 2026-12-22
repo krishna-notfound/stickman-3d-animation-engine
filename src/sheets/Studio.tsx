@@ -34,6 +34,29 @@ export const Poses: React.FC<{ style?: FigureStyle; side?: number }> = ({ style 
   return <Stage shots={[{ f: 0, pos: cam, look: [0, 0.8, 0] }]} fov={side ? 22 : 26} fog={[20, 40]}>{people.map((a, i) => <Figure key={i} actor={a} frame={f} style={style} />)}</Stage>;
 };
 
+/** Talking close-ups: seven moods, at three angles, with moustache, beard and glasses. */
+export const Talking: React.FC<{ style: FigureStyle }> = ({ style }) => {
+  const f = useCurrentFrame();
+  const moods = ['happy', 'smug', 'angry', 'worried', 'sad', 'shock', 'bored'] as const;
+  const cast: Look[] = [ROLES.manager, ROLES.officer, ROLES.elder];
+  const people = usePlay(() => cast.flatMap((look, row) => moods.map((m, i) => {
+    const a = actor({ look, at: [(i - 3) * 0.66, 0], facing: [0, 0.8, 1.35][row], seed: 3, ground: () => (1 - row) * 0.72 }).face(m, -5, 0);
+    a.lookAt([0, 0, 0], 900).talk(2, 32);
+    return a;
+  })));
+  return (
+    <>
+      {[0, 1, 2].map((row) => (
+        <div key={row} style={{ position: 'absolute', top: row * 330, left: 0, width: 1920, height: 330, overflow: 'hidden' }}>
+          <Stage shots={[{ f: 0, pos: [0, 1.32 + (1 - row) * 0.72, 9], look: [0, 1.32 + (1 - row) * 0.72, 0] }]} fov={5} fog={[40, 60]} height={330}>
+            {people.filter((_, i) => Math.floor(i / 7) === row).map((a, i) => <Figure key={i} actor={a} frame={f} style={style} />)}
+          </Stage>
+        </div>
+      ))}
+    </>
+  );
+};
+
 /** Every hairstyle, hat and outfit in the option lists. */
 export const Options: React.FC<{ style: FigureStyle; part: 'hair' | 'hat' | 'outfit'; facing?: number }> = ({ style, part, facing = 0.5 }) => {
   const f = useCurrentFrame();

@@ -2,7 +2,8 @@
 import type { Build, Pose } from './actor.ts';
 import { custom, type PartDef, type PartInfo } from './custom.ts';
 import type { Look } from './draw.ts';
-import { clamp, forwardOf, lerp, len, norm, sub, type Vec3 } from './math.ts';
+import { wearing } from './wear.ts';
+import { clamp, dot, forwardOf, lerp, len, norm, sub, type Vec3 } from './math.ts';
 import { Sculpt, tone } from './solid/sculpt.ts';
 
 /** A point on the round head. `r` is 1 on the skin. */
@@ -97,21 +98,43 @@ export function torsoFrame(p: Pose): Frame {
   return { at: p.hips, x: turn([f[2], 0, -f[0]]), y, z: turn(f), fat: 1 / Math.sqrt(p.squash), tall: len(sub(p.torsoTop, p.hips)) / p.build.torso };
 }
 
+/** The end of a limb: hands point along the forearm (-y), feet along the toes (+z). */
+export function limbFrame(p: Pose, on: 'hand' | 'foot', s: 'L' | 'R', hand?: Vec3): { at: Vec3; x: Vec3; y: Vec3; z: Vec3 } {
+  const F = torsoFrame(p);
+  const flat = (v: Vec3, n: Vec3): Vec3 => { const d = dot(v, n); return norm([v[0] - n[0] * d, v[1] - n[1] * d, v[2] - n[2] * d]); };
+  const X = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  if (on === 'hand') {
+    const arm = s === 'L' ? p.armL : p.armR;
+    const at = hand ?? arm.end;
+    const y = norm(sub(arm.mid, at));
+    const z = Math.abs(dot(F.z, y)) > 0.97 ? flat(F.x, y) : flat(F.z, y);
+    return { at, x: X(y, z), y, z };
+  }
+  const foot = s === 'L' ? p.footL : p.footR;
+  const leg = s === 'L' ? p.legL : p.legR;
+  const z = norm(sub(foot.toe, foot.ankle));
+  const up = sub(leg.mid, foot.ankle);
+  const y = Math.abs(dot(norm(up), z)) > 0.97 ? flat([0, 1, 0], z) : flat(up, z);
+  return { at: foot.ankle, x: X(y, z), y, z };
+}
+
 // ------------------------------------------------------------------ custom parts
 
-export type WornPart = { name: string; def: PartDef; on: 'head' | 'body'; info: PartInfo };
+export type WornPart = { name: string; def: PartDef; on: Place; info: PartInfo };
+export type Place = 'head' | 'body' | 'hand' | 'foot';
 /** Every custom part a character wears, with its options. */
 export function wornParts(look: Look, b: Build): WornPart[] {
   const out: WornPart[] = [];
-  const add = (def: PartDef | undefined, name: string, on: 'head' | 'body', o: Record<string, unknown>) => {
+  const add = (def: PartDef | undefined, name: string, on: Place, o: Record<string, unknown>) => {
     if (!def) return;
     const color = (o.color as string | undefined) ?? '#c9ccd6';
     const B = beanOf(b);
-    out.push({ name, def, on, info: { color, accent: (o.accent as string | undefined) ?? tone(color, -0.35), look, options: o, on: on === 'head' ? skull : B.spot } });
+    out.push({ name, def, on, info: { color, accent: (o.accent as string | undefined) ?? tone(color, -0.35), look, options: o, on: on === 'head' ? skull : on === 'body' ? B.spot : (az, h, off = 0) => [Math.sin(az) * off, h, Math.cos(az) * off] } });
   };
   add(custom('hair', look.hair.style), look.hair.style, 'head', look.hair);
   add(custom('hat', look.hat.style), look.hat.style, 'head', look.hat);
   for (const p of look.parts ?? []) add(custom('part', p.style), p.style, p.on ?? 'head', p);
+  for (const w of wearing(look)) if (w.part) add(w.part, w.name, w.on, w.options);
   const outfit = custom('outfit', look.outfit.style);
   if (outfit?.sculpt) add({ sculpt: outfit.sculpt }, look.outfit.style, 'body', look.outfit);
   return out;
@@ -119,14 +142,16 @@ export function wornParts(look: Look, b: Build): WornPart[] {
 
 const meshes = new WeakMap<object, Map<string, Sculpt>>();
 /** The sculpted shape of a part, built once for each design. Head parts are in head radii, body parts in metres. */
-export function partSculpt(p: WornPart, b: Build): Sculpt | null {
+export function partSculpt(p: WornPart, b: Build, coarse = false): Sculpt | null {
   if (!p.def.sculpt) return null;
-  const key = JSON.stringify([p.info.options, p.info.color, p.info.accent, p.on, b.head, b.headWide, b.headTall, b.headSquare, b.waist, b.chest, b.depth, b.torso, b.bodySquare]);
+  const key = JSON.stringify([coarse, p.info.look.art?.ink, p.info.look.art?.inkColor, p.info.options, p.info.color, p.info.accent, p.on, b.head, b.headWide, b.headTall, b.headSquare, b.waist, b.chest, b.depth, b.torso, b.bodySquare]);
   let m = meshes.get(p.def.sculpt);
   if (!m) meshes.set(p.def.sculpt, (m = new Map()));
   let s = m.get(key);
   if (!s) {
-    s = new Sculpt(p.on === 'head' ? b.head : 1, p.on === 'head' ? headWarp(b) : undefined);
+    s = new Sculpt(p.on === 'head' ? b.head : 1, p.on === 'head' ? headWarp(b) : undefined, p.info.look.art);
+    // The 2D sketch needs far fewer triangles than the solid figure.
+    if (coarse) s.detail = 0.55;
     p.def.sculpt(s, p.info);
     m.set(key, s);
   }
@@ -147,7 +172,7 @@ export function turn3(p: Vec3, r: Vec3): Vec3 {
  * Draw a sculpted part as ink art: flat colour in three tones with an outline round every piece.
  * This is how one 3D definition also appears on the 2D figure.
  */
-export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; flat?: boolean }): void {
+export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; eps?: number; flat?: boolean }): void {
   const { pos, idx, pieces } = s.mesh();
   const n = pos.length / 3;
   const q = new Float32Array(n * 3);
@@ -161,7 +186,7 @@ export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (
     let z = 0;
     for (let i = p.from; i < p.to; i++) z += q[idx[i] * 3 + 2];
     return { p, z: z / Math.max(1, p.to - p.from) };
-  }).filter((e) => (o.half === 'behind' ? e.z < 0 : e.z >= 0)).sort((a, b) => a.z - b.z);
+  }).filter((e) => (o.half === 'behind' ? e.z < -(o.eps ?? 0) : e.z >= -(o.eps ?? 0))).sort((a, b) => a.z - b.z);
   ctx.lineJoin = 'round';
   for (const { p } of order) {
     const tri: { i: number; z: number; tone: number }[] = [];
@@ -193,7 +218,7 @@ export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (
       ctx.stroke();
     }
     tri.sort((a, b) => a.z - b.z);
-    const tones = [tone(p.color, -0.24), p.color, tone(p.color, 0.14)];
+    const tones = [tone(p.color, -0.24), p.color, tone(p.color, 0.14 + 0.4 * p.shine)];
     ctx.lineWidth = 0.9;
     for (const t of tri) {
       ctx.fillStyle = ctx.strokeStyle = tones[t.tone];

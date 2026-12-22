@@ -8,7 +8,7 @@ import { Crowd } from './examples/Crowd';
 import { TwoStyles } from './examples/TwoStyles';
 import { Invented } from './examples/Invented';
 import { Actions, CastSheet, GALLERY_FRAMES, Turnaround } from './sheets/Sheets';
-import { Heads, Options, Poses } from './sheets/Studio';
+import { Heads, Options, Poses, Talking } from './sheets/Studio';
 import { Pairs, Solo } from './sheets/Acting';
 
 export const RemotionRoot: React.FC = () => (
@@ -41,6 +41,7 @@ export const RemotionRoot: React.FC = () => (
       <Composition id="Heads" component={Heads} width={1600} height={900} fps={30} durationInFrames={90} defaultProps={{ solid: true, who: 'shopkeeper,king,student', angle: 0.4 }} />
       {(['2d', '3d'] as const).map((style) => (
         <React.Fragment key={style}>
+          <Composition id={`Talking-${style}`} component={Talking} width={1920} height={990} fps={30} durationInFrames={40} defaultProps={{ style }} />
           {(['hair', 'hat', 'outfit'] as const).map((part) => <Composition key={part} id={`${part}-${style}`} component={Options} width={1920} height={1000} fps={30} durationInFrames={60} defaultProps={{ style, part, facing: 0.5 }} />)}
           {(['hair', 'hat', 'outfit'] as const).map((part) => <Composition key={part} id={`${part}-back-${style}`} component={Options} width={1920} height={1000} fps={30} durationInFrames={60} defaultProps={{ style, part, facing: 2.5 }} />)}
           <Composition id={`Solo-${style}`} component={Solo} width={1920} height={720} fps={30} durationInFrames={120} defaultProps={{ style }} />

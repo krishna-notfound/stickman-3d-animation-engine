@@ -6,9 +6,10 @@ import { contactTexture, useStage, type CharacterProps } from './Character';
 import { brushFor, INK, paintFace, towardViewer, type Art, type Look } from './draw';
 import type { Build, Pose } from './actor';
 import { clamp, mul, wrapPi, type Vec3 } from './math';
-import { boxy, partSculpt, torsoFrame, wornParts, type WornPart } from './shape';
+import { clothPainters, dressedArt, hatLine } from './wear';
+import { boxy, limbFrame, partSculpt, torsoFrame, wornParts, type Place, type WornPart } from './shape';
 import { buildGear, buildSkull, buildTail, FACE_SPAN, TAIL_AT } from './solid/head';
-import { limbColors, makeLimbs, poseLimbs } from './solid/limbs';
+import { limbColors, makeLimbs, poseLimbs, solidHand } from './solid/limbs';
 import { inkMaterial, solidMaterial } from './solid/materials';
 import { Sculpt } from './solid/sculpt';
 import { buildOutfit, buildTorso, paintOutfit } from './solid/torso';
@@ -23,13 +24,13 @@ function shared<T>(key: string, make: () => T): T {
 function design(look: Look, b: Build, art: Art) {
   const head = [b.head, b.headWide, b.headTall, b.headSquare].join();
   const ink = [art.ink, art.inkColor, art.shading].join();
-  const { skin: _, blush: __, parts: ___, art: ____, ...worn } = look;
+  const { skin: _, blush: __, parts: ___, art: ____, wear: _____, ...worn } = look;
   const gearKey = JSON.stringify([worn, head, ink]);
   const sizes = [b.waist, b.chest, b.depth, b.torso, b.bodySquare].join();
-  const outfitKey = `${JSON.stringify(look.outfit)}|${sizes}|${ink}`;
+  const outfitKey = `${JSON.stringify([look.outfit, look.wear && clothPainters(look).length ? look.wear : 0])}|${sizes}|${ink}`;
   return {
     skull: shared(`skull|${head}`, () => buildSkull(b)),
-    gear: shared(`gear|${gearKey}`, () => buildGear(look, b, art)),
+    gear: shared(`gear|${gearKey}|${hatLine(look)}`, () => buildGear(look, b, art)),
     tail: shared(`tail|${gearKey}`, () => buildTail(look, b)),
     torso: shared(`torso|${sizes}`, () => buildTorso(b)),
     outfit: shared(`outfit|${outfitKey}`, () => buildOutfit(look, b, art)),
@@ -122,7 +123,7 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
   const height = useThree((s) => s.size.height * s.viewport.dpr);
   const pose = actor.pose(frame);
   const b = pose.build;
-  const art = useMemo<Art>(() => ({ ...stage.art, ...look.art }), [stage.art, look]);
+  const art = useMemo<Art>(() => dressedArt(look, stage.art), [stage.art, look]);
   const D = useMemo(() => design(look, b, art), [look, b, art]);
   const worn = useMemo(() => wornParts(look, b), [look, b]);
   const limbs = useMemo(() => makeLimbs(art), [art]);
@@ -138,7 +139,7 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
       ctx: canvas.getContext('2d', { willReadFrequently: true })!,
       face,
       skin: solidMaterial({ map: face, gloss: 0.05, rim: 0.05 }),
-      solid: solidMaterial({ vertexColors: true, gloss: 0.1, rim: 0.05 }),
+      solid: solidMaterial({ shine: true, vertexColors: true, gloss: 0.1, rim: 0.05 }),
       cloth: solidMaterial({ map: D.cloth, gloss: 0.05, rim: 0.05 }),
       limb: solidMaterial({ vertexColors: true, gloss: 0.1, rim: 0.06 }),
       line: inkMaterial(),
@@ -167,7 +168,7 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
   const size = 2 ** clamp(Math.ceil(Math.log2(want)), 5, 11);
   const f = pose.face;
   const drawn = useRef('');
-  const key = [size, f.eyes, f.mouth, f.blink, ...[f.brow, f.browTilt, f.gazeX, f.gazeY, f.mouthOpen, f.tears ?? 0].map((x) => x.toFixed(2)), (f.tears ?? 0) > 0.05 ? frame : 0, look.skin, look.blush, !!look.beard, JSON.stringify(look.face), b.head, wide, tall].join('|');
+  const key = [size, f.eyes, f.mouth, f.talking, f.blink, ...[f.brow, f.browTilt, f.gazeX, f.gazeY, f.mouthOpen, f.tears ?? 0].map((x) => x.toFixed(2)), (f.tears ?? 0) > 0.05 ? frame : 0, look.skin, look.blush, !!look.beard, JSON.stringify(look.face), b.head, wide, tall].join('|');
   if (drawn.current !== key) {
     drawn.current = key;
     const c = own.ctx.canvas;
@@ -213,7 +214,7 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
     </>
   );
   /** Custom parts: a component, a sculpted shape, or a 2D drawing standing up as a card. */
-  const mine = (on: 'head' | 'body') => worn.filter((w) => w.on === on).map((w, i) => {
+  const mine = (on: Place) => worn.filter((w) => w.on === on).map((w, i) => {
     const { Solid, move, pivot } = w.def;
     if (Solid) return <Solid key={i} frame={frame} pose={pose} part={w.info} size={b.head} />;
     const g = partGeometry(w, b);
@@ -230,7 +231,11 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
     <group dispose={null}>
       <mesh geometry={limbs} material={own.limb.material} castShadow={shadow} receiveShadow />
       {outlined && limbColors(art).some((c) => c.ink > 0) && <mesh geometry={limbs} material={own.line.material} />}
-      {worn.map((w, i) => (w.def.Solid || w.def.sculpt ? null : <DrawnPart key={i} worn={w} pose={pose} art={art} camera={camera} perMetre={perMetre} />))}
+      {(['hand', 'foot'] as const).map((on) => (worn.some((w) => w.on === on) ? (['L', 'R'] as const).map((s) => {
+        const L = limbFrame(pose, on, s, on === 'hand' ? solidHand(pose, s) : undefined);
+        return <group key={on + s} position={L.at} quaternion={new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(L.x), V(L.y), V(L.z)))}>{mine(on)}</group>;
+      }) : null))}
+      {worn.map((w, i) => (w.on === 'hand' || w.on === 'foot' || w.def.Solid || w.def.sculpt ? null : <DrawnPart key={i} worn={w} pose={pose} art={art} camera={camera} perMetre={perMetre} />))}
       <group position={pose.hips} quaternion={body} scale={[F.fat, F.tall, F.fat]}>
         {part(D.torso, own.cloth.material)}
         {part(D.outfit, own.solid.material)}
