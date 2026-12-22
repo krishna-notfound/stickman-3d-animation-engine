@@ -239,11 +239,11 @@ function Actor() {
     a.wave(a.turnTo(FACE.camera, a.walkTo([0, 0], 0) + 1));
     return a;
   }, []);
-  return <Figure actor={hero} frame={frame} style="3d" camera={[0, 1.2, 5]} />;
+  return <Figure actor={hero} frame={frame} style="3d" camera={[0, 0.9, 6]} />;
 }
 
 export default () => (
-  <Canvas shadows camera={{ position: [0, 1.2, 5], fov: 30 }}>
+  <Canvas shadows camera={{ position: [0, 0.9, 6], rotation: [0, 0, 0], fov: 30 }}>
     <hemisphereLight intensity={1.6} />
     <directionalLight position={[-4, 7, 5]} intensity={2.5} castShadow />
     <Actor />
