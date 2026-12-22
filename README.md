@@ -265,9 +265,9 @@ Measured on a laptop with Intel UHD graphics at 1080x1920, drawing one frame at 
 
 | Characters | 2D | 3D |
 |---|---|---|
-| 1 | 0.10 s | 0.10 s |
-| 10 | 0.21 s | 0.10 s |
-| 30 | 0.45 s | 0.11 s |
+| 1 | 0.11 s | 0.10 s |
+| 10 | 0.20 s | 0.10 s |
+| 30 | 0.43 s | 0.12 s |
 
 Most of the first 0.1 s is the browser and the picture itself. In 3D, shapes are built once for each design, which takes a moment on the first frame. Test your own computer with `npm run speed`.
 
