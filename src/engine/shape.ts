@@ -169,10 +169,10 @@ export function turn3(p: Vec3, r: Vec3): Vec3 {
 }
 
 /**
- * Draw a sculpted part as ink art: flat colour in three tones with an outline round every piece.
+ * Draw a sculpted part as ink art: soft flat colour with an outline round every piece.
  * This is how one 3D definition also appears on the 2D figure.
  */
-export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; eps?: number; flat?: boolean }): void {
+export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; eps?: number; /** Leave out faces on the far side: the inside of a belt or skirt behind the body. */ near?: boolean; flat?: boolean }): void {
   const { pos, idx, pieces } = s.mesh();
   const n = pos.length / 3;
   const q = new Float32Array(n * 3);
@@ -202,11 +202,12 @@ export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (
       // Canvas y runs down, so the sign is flipped for faces that look at us.
       const nz = -(ux * vy - uy * vx);
       if (nz <= 0) continue;
+      if (o.near && q[a + 2] + q[b + 2] + q[c + 2] < -3 * (o.eps ?? 0)) continue;
       const nx = -(uy * vz - uz * vy);
       const ny = -(uz * vx - ux * vz);
       const l = Math.hypot(nx, ny, nz) || 1;
       const light = (nx * o.lit * 0.6 - ny * 0.55 + nz * 0.5) / l;
-      tri.push({ i, z: q[a + 2] + q[b + 2] + q[c + 2], tone: o.flat ? 1 : light > 0.62 ? 2 : light > 0.12 ? 1 : 0 });
+      tri.push({ i, z: q[a + 2] + q[b + 2] + q[c + 2], tone: o.flat ? 6 : Math.round(clamp((light + 0.15) / 0.95, 0, 1) * 10) });
       ctx.moveTo(q[a], q[a + 1]);
       ctx.lineTo(q[b], q[b + 1]);
       ctx.lineTo(q[c], q[c + 1]);
@@ -218,7 +219,8 @@ export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (
       ctx.stroke();
     }
     tri.sort((a, b) => a.z - b.z);
-    const tones = [tone(p.color, -0.24), p.color, tone(p.color, 0.14 + 0.4 * p.shine)];
+    // Eleven close steps, so shading turns smoothly instead of in blocks.
+    const tones = Array.from({ length: 11 }, (_, i) => (i <= 6 ? tone(p.color, -0.27 * (1 - i / 6) ** 1.2) : tone(p.color, (0.12 + 0.4 * p.shine) * ((i - 6) / 4))));
     ctx.lineWidth = 0.9;
     for (const t of tri) {
       ctx.fillStyle = ctx.strokeStyle = tones[t.tone];

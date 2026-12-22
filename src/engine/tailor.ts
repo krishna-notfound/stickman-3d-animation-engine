@@ -128,7 +128,7 @@ export function tailor(w: Work) {
       else if (kind === 'stand') s.tube(loop(40, (a) => body(a, 0.95, 0)), 0.014, { color, ink: 0.6 }, { loop: true });
       else for (const k of [-1, 1]) lay((u, v) => (kind === 'points'
         ? [k * lerp(0.09, reach, u), lerp(0.96, 0.94 - 0.13 * (1 - 0.75 * u), v)]
-        : [k * lerp(0.33 * (1 - v * 0.55), 0.33 * (1 - v * 0.55) + 0.5 * Math.sin(Math.PI * Math.min(1, 0.32 + v * 0.68)), u), lerp(0.96, 0.52, v)]), { color }, 0.011, 8, 12);
+        : [k * lerp(0.33 * (1 - v * 0.55), 0.33 * (1 - v * 0.55) + 0.5 * Math.sin(Math.PI * Math.min(1, 0.32 + v * 0.68)), u), lerp(0.96, 0.52, v)]), { color }, 0.011, 9, 22);
       return T;
     },
     buttons(color = info.accent, o: { az?: number; from?: number; to?: number; count?: number; size?: number } = {}) {
@@ -169,15 +169,35 @@ export function tailor(w: Work) {
       if (!s) return T;
       const p = body(az, h, 0.006);
       if (shape === 'round') s.ball(p, [size, size, 0.009], { color, ink: 0.5, shine: 0.9 }, { yaw: az });
-      else {
-        const n = shape === 'star' ? 5 : 6;
+      else if (shape === 'star') {
+        const side: Vec3 = [Math.cos(az), 0, -Math.sin(az)];
+        const out: Vec3 = [Math.sin(az), 0, Math.cos(az)];
+        const ring = (k: number, off: number) => Array.from({ length: 10 }, (_, i) => {
+          const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+          const r = size * (i % 2 ? 0.5 : 1.15) * k;
+          return add(p, add(mul(out, off), add(mul(side, Math.cos(a) * r), [0, Math.sin(a) * r, 0])));
+        });
+        s.rings([ring(1.22, -0.004), ring(1.22, -0.001)], LINE_PAINT);
+        s.rings([ring(1, -0.002), ring(1, 0.004), ring(0.5, 0.011)], { color, ink: 0, shine: 0.7 });
+      } else {
+        const n = 6;
         const side: Vec3 = [Math.cos(az), 0, -Math.sin(az)];
         for (let i = 0; i < n; i++) {
           const a = (i / n) * Math.PI * 2 + Math.PI / 2;
-          s.ball(add(p, add(mul(side, Math.cos(a) * size * 0.75), [0, Math.sin(a) * size * 0.75, 0])), shape === 'star' ? [size * 0.38, size * 0.38, 0.008] : [size * 0.5, size * 0.5, 0.012], { color, ink: 0.5, shine: shape === 'star' ? 0.9 : 0 }, { yaw: az, detail: 10 });
+          s.ball(add(p, add(mul(side, Math.cos(a) * size * 0.75), [0, Math.sin(a) * size * 0.75, 0])), [size * 0.5, size * 0.5, 0.012], { color, ink: 0.5 }, { yaw: az, detail: 10 });
         }
-        s.ball(add(p, mul(norm([p[0], 0, p[2]]), 0.006)), [size * 0.55, size * 0.55, 0.012], { color: shape === 'star' ? color : '#ffd23f', ink: shape === 'star' ? 0 : 0.4, shine: 0.5 }, { yaw: az, detail: 12 });
+        s.ball(add(p, mul(norm([p[0], 0, p[2]]), 0.006)), [size * 0.55, size * 0.55, 0.012], { color: '#ffd23f', ink: 0.4, shine: 0.5 }, { yaw: az, detail: 12 });
       }
+      return T;
+    },
+    /** Neck tie: a knot and a blade that widens to a point. `long` is where it ends. */
+    tie(color = info.color, long = 0.36) {
+      lay((u, v) => {
+        const w = lerp(0.075, 0.2, Math.min(1, v * 1.15));
+        const tip = v > 0.86 ? 1 - (v - 0.86) / 0.14 : 1;
+        return [lerp(-w, w, u) * (0.12 + 0.88 * tip), lerp(0.89, long, v)];
+      }, { color }, 0.012, 6, 14);
+      s?.ball(body(0, 0.885, 0.01), [0.021, 0.017, 0.013], { color: tone(color, -0.15), ink: 0.5 }, { square: 0.2 });
       return T;
     },
     /** A ribbon across the body, from one shoulder to the other hip. */
@@ -210,14 +230,21 @@ export function tailor(w: Work) {
       for (let i = 0; i < cuts.length - 1; i++) {
         const [a, b] = [cuts[i], cuts[i + 1]];
         const paint = { color: i % 2 ? o.stripes ?? o.hem ?? color : color, ink: 0.8 };
-        s.slab((u, v) => at(0.008)(u, lerp(a, b, v)), (u, v) => at(-0.006)(u, lerp(a, b, v)), paint, n, Math.max(3, Math.round(10 * (b - a))));
+        const rows = Math.max(3, Math.round(10 * (b - a)));
+        if (open) s.slab((u, v) => at(0.008)(u, lerp(a, b, v)), (u, v) => at(-0.006)(u, lerp(a, b, v)), paint, n, rows);
+        else {
+          // All the way round: closed rings, so there is no seam down the front.
+          const m = Math.max(24, Math.round(n * s.detail));
+          const ring = (off: number, v: number) => Array.from({ length: m }, (_, j) => at(off)(j / m, lerp(a, b, v)));
+          s.rings([...Array.from({ length: rows + 1 }, (_, j) => ring(0.008, j / rows)), ...Array.from({ length: rows + 1 }, (_, j) => ring(-0.006, 1 - j / rows))], paint, true);
+        }
       }
       return T;
     },
     /** A cape or shawl hanging down the back from the shoulders. Give the wearable `move: sway()` to let it swing. */
     cape(color = info.color, o: { to?: number; wide?: number; flare?: number; lining?: string } = {}) {
       if (!s) return T;
-      const { to = -0.62, wide = 1.15, flare = 0.12, lining } = o;
+      const { to = -0.62, wide = 1.15, flare = 0.085, lining } = o;
       const at = (off: number) => (u: number, v: number): Vec3 => {
         const h = lerp(0.93, to, v);
         const az = Math.PI + lerp(-1, 1, u) * lerp(wide * 1.2, wide * 0.95, v);
@@ -226,7 +253,7 @@ export function tailor(w: Work) {
         const d = Math.hypot(p[0], p[2]) || 1;
         const fold = 0.018 * v * Math.sin(u * 19);
         const out = off + 0.012 + flare * v + fold;
-        return [p[0] * (1 + out / d) * (1 + 0.35 * v), y, p[2] * (1 + out / d) - 0.03 * v];
+        return [p[0] * (1 + out / d) * (1 + 0.3 * v), y, p[2] * (1 + out / d) - 0.01 * v];
       };
       s.slab(at(0.007), at(lining ? 0 : -0.006), { color, ink: 0.9 }, 34, 14);
       if (lining) s.slab(at(-0.001), at(-0.009), { color: lining, ink: 0.6 }, 34, 14);
@@ -304,7 +331,14 @@ export function tailor(w: Work) {
     /** A cord or strap through surface points `[angle, height, off?]`. */
     cord: (points: [number, number, number?][], radius: number, color = info.color, o: { loop?: boolean; shine?: number; ink?: number } = {}) => {
       if (!s) return T;
-      const at = (i: number) => points[o.loop ? (i + points.length) % points.length : Math.max(0, Math.min(points.length - 1, i))];
+      const N = points.length;
+      // A loop round the body goes on past a full turn instead of jumping back to 0.
+      const turn = o.loop && Math.abs(points[N - 1][0] - points[0][0]) > Math.PI ? Math.PI * 2 * Math.sign(points[N - 1][0] - points[0][0]) : 0;
+      const at = (i: number): [number, number, number?] => {
+        if (!o.loop) return points[Math.max(0, Math.min(N - 1, i))];
+        const p = points[(i + N) % N];
+        return [p[0] + turn * Math.floor(i / N), p[1], p[2]];
+      };
       const path: Vec3[] = [];
       const n = o.loop ? points.length : points.length - 1;
       for (let i = 0; i < n; i++) for (let j = 0; j < 6; j++) {

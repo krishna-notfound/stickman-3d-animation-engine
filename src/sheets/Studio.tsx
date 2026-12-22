@@ -1,7 +1,7 @@
 /** Close views used while building the engine: heads, hard poses, and every part in the option lists. */
 import React from 'react';
 import { useCurrentFrame, getInputProps } from 'remotion';
-import { actor, ROLES, character, Character, Character3D, FACE, Figure, HAIRS, HATS, OUTFITS, type FigureStyle, type Look, type Vec3 } from '../engine';
+import { actor, ROLES, character, Character, Character3D, FACE, Figure, HAIRS, HATS, OUTFITS, wardrobeList, type FigureStyle, type Look, type Vec3 } from '../engine';
 import { Stage, usePlay } from '../demo/Stage';
 
 const at = (look: Look, x: number, facing: number, seed = 1, z = 0) => actor({ look, at: [x, z], facing, seed });
@@ -51,6 +51,33 @@ export const Talking: React.FC<{ style: FigureStyle }> = ({ style }) => {
           <Stage shots={[{ f: 0, pos: [0, 1.32 + (1 - row) * 0.72, 9], look: [0, 1.32 + (1 - row) * 0.72, 0] }]} fov={5} fog={[40, 60]} height={330}>
             {people.filter((_, i) => Math.floor(i / 7) === row).map((a, i) => <Figure key={i} actor={a} frame={f} style={style} />)}
           </Stage>
+        </div>
+      ))}
+    </>
+  );
+};
+
+/** The whole wardrobe on one kind of figure, labelled. Pages of 24. */
+export const Wardrobe: React.FC<{ style: FigureStyle; page: number; back?: boolean }> = ({ style, page, back }) => {
+  const f = useCurrentFrame();
+  const items = wardrobeList().filter((w) => !w.tags.includes('built-in')).slice(page * 24, page * 24 + 24);
+  const people = usePlay(() => items.map((w, i) => {
+    const over = ['over', 'neck', 'chest', 'waist'].includes(w.slot);
+    const look = character({
+      hair: { style: w.slot === 'head' ? 'short' : (['short', 'bun', 'ponytail'] as const)[i % 3], color: ['#4a2c1d', '#2b2226', '#7c4526'][i % 3] },
+      outfit: { style: 'plain', color: over ? '#f1ece2' : '#7f9bc4' },
+      wear: [{ style: w.id }],
+    });
+    return actor({ look, at: [((i % 8) - 3.5) * 1.02, 0], facing: back ? 2.6 : 0.42, seed: i + 1 });
+  }));
+  return (
+    <>
+      {[0, 1, 2].map((row) => (
+        <div key={row} style={{ position: 'absolute', top: row * 440, left: 0, width: 1920, height: 440, overflow: 'hidden' }}>
+          <Stage shots={[{ f: 0, pos: [0, 1.3, 16], look: [0, 0.86, 0] }]} fov={7.4} fog={[40, 60]} height={440} span={6} wall="#efe6da" floor="#e2d4c2">
+            {people.map((a, i) => (Math.floor(i / 8) === row ? <Figure key={i} actor={a} frame={f} style={style} /> : null))}
+          </Stage>
+          {items.map((w, i) => (Math.floor(i / 8) === row ? <div key={w.id} style={{ position: 'absolute', bottom: 4, left: 960 + ((i % 8) - 3.5) * 218 - 110, width: 220, textAlign: 'center', font: '700 21px Arial', color: '#3a2a33' }}>{w.id}</div> : null))}
         </div>
       ))}
     </>

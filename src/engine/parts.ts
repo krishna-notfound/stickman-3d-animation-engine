@@ -95,6 +95,37 @@ definePart('aerial', {
   move: ({ lag }) => [lag * 0.2, 0, 0],
 });
 
+/** Two springy feelers. Options: `color`, `accent` (tips). */
+definePart('antennae', {
+  sculpt: (s, p) => {
+    for (const k of [-1, 1]) {
+      s.tube(curve(10, (t): Vec3 => { const q = p.on(k * 0.5, 1.15, 1 + t * 0.6); return [q[0] + k * 0.16 * t * t, q[1], q[2]]; }), 0.045, { color: p.color });
+      const tip = p.on(k * 0.5, 1.15, 1.66);
+      s.ball([tip[0] + k * 0.17, tip[1], tip[2]], 0.13, { color: p.accent });
+    }
+  },
+  move: ({ frame, lag }) => [lag * 0.9 + 0.05 * Math.sin(frame * 0.35), 0, 0.04 * Math.sin(frame * 0.27)],
+});
+
+/** Large dark almond eyes. */
+defineEyes('almond', (b) => {
+  const { ctx } = b;
+  const shut = b.mode === 'happy' || b.mode === 'closed' ? 0.16 : b.mode === 'squint' || b.mode === 'angry' ? 0.55 : 1;
+  ctx.translate(b.x, b.y);
+  ctx.rotate(b.side * -0.32);
+  ctx.fillStyle = b.ink;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, b.R * 0.17 * b.w, b.R * 0.27 * shut, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (shut < 0.3) return;
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  for (const [x, y, r] of [[0.055, -0.1, 0.05], [-0.05, 0.09, 0.024]]) {
+    ctx.beginPath();
+    ctx.arc((x + b.gazeX * 0.05) * b.R * b.w, (y + b.gazeY * 0.06) * b.R * shut, r * b.R, 0, Math.PI * 2);
+    ctx.fill();
+  }
+});
+
 const GLOW = '#6cf5e0';
 /** Glowing eyes on a dark screen. The screen is drawn once, behind both. */
 defineEyes('led', (b) => {

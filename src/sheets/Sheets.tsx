@@ -1,10 +1,11 @@
-/** Reference sheets: every action preset, every walk style, and a full turnaround of each cast member. */
+/** Reference sheets: every action preset, a turnaround, and the whole character library. */
 import React, { useMemo } from 'react';
 import * as THREE from 'three';
 import { AbsoluteFill, useCurrentFrame } from 'remotion';
 import { ThreeCanvas } from '@remotion/three';
-import { actor, ROLES, Character, Character3D, FACE, type Actor, type Look, type Vec3 } from '../engine';
+import { actor, ROLES, Character, Character3D, FACE, Figure, role, type RoleName, type Actor, type Look, type Vec3 } from '../engine';
 import { Box, Camera, usePaint } from '../demo/kit';
+import { Stage, usePlay } from '../demo/Stage';
 
 export const GALLERY_FRAMES = 90;
 const LIGHT: Vec3 = [-0.6, 1, 0.8];
@@ -27,7 +28,7 @@ const ACTIONS: Item[] = [
   { name: 'talk', look: ROLES.officer, make: (x) => at(x, 0.4).talk(0, 90) },
 ];
 
-const Stage: React.FC<{ items: Item[]; perRow: number; frame: number; solid?: boolean }> = ({ items, perRow, frame, solid }) => {
+const Rows: React.FC<{ items: Item[]; perRow: number; frame: number; solid?: boolean }> = ({ items, perRow, frame, solid }) => {
   const slot = (i: number) => ((i % perRow) - (perRow - 1) / 2) * (9 / perRow);
   const Body = solid ? Character3D : Character;
   const actors = useMemo(() => items.map((it, i) => it.make(slot(i))), [items, perRow]);
@@ -71,7 +72,7 @@ const Floor: React.FC = () => {
   );
 };
 
-export const Actions: React.FC<{ solid?: boolean }> = ({ solid }) => <Stage solid={solid} items={ACTIONS} perRow={6} frame={useCurrentFrame()} />;
+export const Actions: React.FC<{ solid?: boolean }> = ({ solid }) => <Rows solid={solid} items={ACTIONS} perRow={6} frame={useCurrentFrame()} />;
 
 const TURN: Item[] = [
   ...Array.from({ length: 8 }, (_, i): Item => ({ name: `student ${i * 45}°`, look: ROLES.student, make: (x) => at(x, (i * Math.PI) / 4, i) })),
@@ -79,9 +80,26 @@ const TURN: Item[] = [
 ];
 export const Turnaround: React.FC<{ solid?: boolean }> = ({ solid }) => {
   const items = useMemo(() => TURN, []);
-  return <Stage solid={solid} items={items} perRow={8} frame={useCurrentFrame()} />;
+  return <Rows solid={solid} items={items} perRow={8} frame={useCurrentFrame()} />;
 };
 
-const ALL: Item[] = (Object.keys(ROLES) as (keyof typeof ROLES)[]).map((k, i) => ({ name: k, look: ROLES[k], make: (x) => at(x, 0.4 * (i % 2 ? 1 : -1), i, ROLES[k]) }));
-/** The whole ready-made cast on one sheet. */
-export const CastSheet: React.FC<{ solid?: boolean }> = ({ solid }) => <Stage solid={solid} items={ALL} perRow={8} frame={useCurrentFrame()} />;
+/** The whole library, labelled, in rows of ten. Each stands with their own resting face and hands. */
+export const CastSheet: React.FC<{ solid?: boolean; facing?: number; shadow?: boolean }> = ({ solid, facing = 0.42 }) => {
+  const f = useCurrentFrame();
+  const names = Object.keys(ROLES) as RoleName[];
+  const COLS = 10;
+  const H = 300;
+  const people = usePlay(() => names.map((n, i) => role(n, { at: [((i % COLS) - (COLS - 1) / 2) * 1.02, 0], facing, seed: i })));
+  return (
+    <AbsoluteFill style={{ backgroundColor: '#efe6da' }}>
+      {Array.from({ length: Math.ceil(names.length / COLS) }, (_, row) => (
+        <div key={row} style={{ position: 'absolute', top: row * H, left: 0, width: 1920, height: H, overflow: 'hidden' }}>
+          <Stage shots={[{ f: 0, pos: [0, 1.35, 16], look: [0, 0.93, 0] }]} fov={6.1} fog={[40, 60]} height={H} span={6} wall="#efe6da" floor="#e2d4c2">
+            {people.map((a, i) => (Math.floor(i / COLS) === row ? <Figure key={i} actor={a} frame={f} style={solid ? '3d' : '2d'} /> : null))}
+          </Stage>
+          {names.map((n, i) => (Math.floor(i / COLS) === row ? <div key={n} style={{ position: 'absolute', bottom: 3, left: 960 + ((i % COLS) - (COLS - 1) / 2) * 178.5 - 90, width: 180, textAlign: 'center', font: '700 19px Arial', color: '#3a2a33' }}>{n}</div> : null))}
+        </div>
+      ))}
+    </AbsoluteFill>
+  );
+};

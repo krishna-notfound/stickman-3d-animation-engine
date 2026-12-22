@@ -8,6 +8,9 @@ import { lerp, type Vec3 } from './math.ts';
 import { curve } from './solid/sculpt.ts';
 import { sway } from './tailor.ts';
 
+/** Points for a closed loop: `u` runs from 0 up to, but not including, 1. */
+const around = (n: number, fn: (u: number) => [number, number, number]): [number, number, number][] => Array.from({ length: n }, (_, i) => fn(i / n));
+
 const PI = Math.PI;
 const GOLD = '#f2c33d';
 
@@ -26,7 +29,7 @@ defineWearable('checked shirt', { slot: 'torso', color: '#c94b32', accent: '#7a2
 } });
 defineWearable('school shirt', { slot: 'torso', color: '#ffffff', accent: '#2c4a86', tags: ['school', 'office'], about: 'White shirt and tie', make: (t) => {
   t.fill().line([[0, 0], [0, 0.9]], undefined, 0.6).collar(t.color).pocket(0.62, 0.62, { wide: 0.45, tall: 0.14 }).sleeves(t.color, { length: 0.5, wide: 1.2 });
-  t.cord([[0, 0.9, 0.012], [0, 0.72, 0.012], [0, 0.42, 0.01]], 0.0165, t.accent, { ink: 0.5 }).ball(0, 0.89, [0.021, 0.018, 0.014], t.tone(t.accent, -0.15), { off: 0.014, ink: 0.5 });
+  t.tie(t.accent);
 } });
 defineWearable('sweater', { slot: 'torso', color: '#2f7f6b', accent: '#f6e3b8', tags: ['winter', 'everyday'], about: 'Knitted jumper with a patterned band', make: (t) => {
   t.fill().band(0, 0.1, t.tone(t.color, -0.15)).band(0.48, 0.72).sleeves(t.color, { length: 0.93, wide: 1.2 }).collar(t.color, 'turtle');
@@ -54,8 +57,7 @@ defineWearable('sari', { slot: 'torso', color: '#c2264e', accent: '#f2c33d', tag
   t.fill(blouse).band(-0.1, 0.42, '#c98a5e').band(-0.1, 0.26, t.color);
   t.sleeves(blouse, { length: 0.34, wide: 1.2 }).skirt(t.color, { from: 0.26, to: -0.98, flare: 0.075, pleats: 14, hem: t.accent }).sash(t.color, { wide: 0.17, side: -1 });
   // The gold edge of the drape, and its loose end down the back.
-  const edge = curve(40, (u) => { const a = u * PI * 2; return [a, 0.52 + 0.36 * Math.sin(a) - 0.17, 0.016]; });
-  t.cord(edge as [number, number, number][], 0.0085, t.accent, { ink: 0.3, loop: true });
+  t.cord(around(40, (u) => { const a = u * PI * 2; return [a, 0.52 + 0.36 * Math.sin(a) - 0.17, 0.016]; }), 0.0085, t.accent, { ink: 0.3, loop: true });
   t.solid?.slab(...((): [(u: number, v: number) => Vec3, (u: number, v: number) => Vec3] => {
     const f = (off: number) => (u: number, v: number): Vec3 => { const p = t.on(PI - 0.35 - u * 0.75, Math.max(0.1, 0.92 - v * 1.0), off + 0.03 * v); return [p[0], p[1] - Math.max(0, v - 0.82) * 1.0, p[2]]; };
     return [f(0.03), f(0.018)];
@@ -64,7 +66,7 @@ defineWearable('sari', { slot: 'torso', color: '#c2264e', accent: '#f2c33d', tag
 defineWearable('tunic', { slot: 'torso', color: '#5b7a3a', accent: '#8a5a34', tags: ['history', 'fantasy', 'forest'], about: 'Belted tunic with a short skirt', make: (t) => {
   t.fill().vneck('#f1e3b2', 0.2, 0.32).line([[-0.14, 0.92], [0.14, 0.86]], t.accent, 0.8).line([[0.14, 0.92], [-0.14, 0.86]], t.accent, 0.8).skirt(t.color, { from: 0.18, to: -0.26, flare: 0.07, pleats: 8 }).belt(t.accent, { h: 0.2, pouch: t.tone(t.accent, -0.1) }).sleeves(t.tone(t.color, 0.16), { length: 0.84, wide: 1.1 });
 } });
-defineWearable('toga', { slot: 'torso', color: '#fbf7ee', accent: '#8c2f4f', tags: ['history'], about: 'White toga with a coloured edge', make: (t) => { t.fill().skirt(t.color, { from: 0.2, to: -0.72, flare: 0.08, pleats: 9, hem: t.accent }).sash(t.color, { wide: 0.15 }).cord(curve(40, (u) => { const a = u * PI * 2; return [a, 0.52 - 0.36 * Math.sin(a) - 0.15, 0.014]; }) as [number, number, number][], 0.009, t.accent, { ink: 0.3, loop: true }); } });
+defineWearable('toga', { slot: 'torso', color: '#fbf7ee', accent: '#8c2f4f', tags: ['history'], about: 'White toga with a coloured edge', make: (t) => { t.fill().skirt(t.color, { from: 0.2, to: -0.72, flare: 0.08, pleats: 9, hem: t.accent }).sash(t.color, { wide: 0.15 }).cord(around(40, (u) => { const a = u * PI * 2; return [a, 0.52 - 0.36 * Math.sin(a) - 0.15, 0.014]; }), 0.009, t.accent, { ink: 0.3, loop: true }); } });
 defineWearable('plate armour', { slot: 'torso', color: '#b9c2d0', accent: '#c9342f', tags: ['history', 'fantasy', 'warrior'], about: 'Shining breastplate, shoulder plates and mail', make: (t) => {
   t.fill(t.color).band(0, 0.24, t.tone(t.color, -0.4)).logo(t.option('logo', 'cross'), { h: 0.62, size: 0.12 });
   t.belt('#6b4a34', { h: 0.24 }).sleeves(t.tone(t.color, -0.3), { length: 0.93, wide: 1.05 }).trousers(t.tone(t.color, -0.3), { length: 0.7 });
@@ -114,11 +116,11 @@ defineWearable('tool belt', { slot: 'waist', color: '#8a5a34', accent: '#c9ccd6'
 
 // ================================================================= neck and chest
 defineWearable('scarf', { slot: 'neck', color: '#c23b32', accent: '#fff3df', tags: ['winter', 'everyday'], about: 'Knotted scarf. Options: ends, length', make: (t) => { t.scarf(t.color, { ends: t.option('ends', 1), length: t.option('length', 0.52) }); } });
-defineWearable('tie', { slot: 'neck', color: '#c23b32', tags: ['office', 'school'], about: 'Neck tie', make: (t) => { t.cord([[0, 0.9, 0.014], [0, 0.7, 0.014], [0, 0.42, 0.012]], 0.0175, t.color, { ink: 0.5 }).ball(0, 0.885, [0.023, 0.019, 0.015], t.tone(t.color, -0.15), { off: 0.016, ink: 0.5 }); } });
-defineWearable('bow tie', { slot: 'neck', color: '#20161a', tags: ['party', 'stage', 'rich'], about: 'Bow tie', make: (t) => { for (const k of [-1, 1]) t.ball(k * 0.36, 0.87, [0.042, 0.03, 0.016], t.color, { off: 0.016, ink: 0.6 }); t.ball(0, 0.87, 0.017, t.tone(t.color, 0.2), { off: 0.018, ink: 0.5 }); } });
+defineWearable('tie', { slot: 'neck', color: '#c23b32', tags: ['office', 'school'], about: 'Neck tie', make: (t) => { t.tie(t.color); } });
+defineWearable('bow tie', { slot: 'neck', color: '#20161a', tags: ['party', 'stage', 'rich'], about: 'Bow tie', make: (t) => { for (const k of [-1, 1]) t.ball(k * 0.36, 0.83, [0.044, 0.032, 0.016], t.color, { off: 0.018, ink: 0.6 }); t.ball(0, 0.83, 0.018, t.tone(t.color, 0.2), { off: 0.018, ink: 0.5 }); } });
 defineWearable('necklace', { slot: 'neck', color: '#f2c33d', accent: '#d8324a', tags: ['party', 'royal', 'jewellery'], about: 'Gold necklace with a stone', make: (t) => { t.cord(curve(14, (u) => { const a = lerp(-1.5, 1.5, u); return [a, 0.92 - 0.2 * Math.cos(a) ** 2, 0.008]; }) as [number, number, number][], 0.008, t.color, { shine: 1, ink: 0.4 }).ball(0, 0.69, [0.02, 0.025, 0.012], t.accent, { off: 0.014, shine: 1, ink: 0.5 }); } });
 defineWearable('pearls', { slot: 'neck', color: '#fff8ee', tags: ['rich', 'granny', 'jewellery'], about: 'String of pearls', make: (t) => { for (let i = 0; i < 13; i++) { const a = lerp(-1.6, 1.6, i / 12); t.ball(a, 0.92 - 0.12 * Math.cos(a) ** 2, 0.0165, t.color, { off: 0.012, shine: 0.9, ink: 0.4 }); } } });
-defineWearable('garland', { slot: 'neck', color: '#ff9a1f', accent: '#ffd23f', tags: ['india', 'festival', 'wedding'], about: 'Marigold garland', make: (t) => { for (let i = 0; i < 25; i++) { const a = lerp(-1.75, 1.75, i / 24); t.ball(a, 0.94 - 0.52 * Math.cos(a * 0.9) ** 1.4, 0.026, i % 4 === 0 ? t.accent : t.color, { off: 0.018, ink: 0.55 }); } } });
+defineWearable('garland', { slot: 'neck', color: '#ff9a1f', accent: '#ffd23f', tags: ['india', 'festival', 'wedding'], about: 'Marigold garland', make: (t) => { for (let i = 0; i < 25; i++) { const a = lerp(-1.75, 1.75, i / 24); t.ball(a, 0.94 - 0.52 * Math.max(0, Math.cos(a * 0.88)) ** 1.4, 0.026, i % 4 === 0 ? t.accent : t.color, { off: 0.018, ink: 0.55 }); } } });
 defineWearable('medal', { slot: 'neck', color: '#f2c33d', accent: '#2456c9', tags: ['sport', 'winner'], about: 'Medal on a ribbon', make: (t) => { for (const k of [-1, 1]) t.cord([[k * 0.8, 0.95, 0.008], [k * 0.4, 0.75, 0.01], [k * 0.05, 0.52, 0.012]], 0.0115, t.accent, { ink: 0.4 }); t.ball(0, 0.46, [0.042, 0.042, 0.012], t.color, { off: 0.014, shine: 1, ink: 0.6 }); } });
 defineWearable('stethoscope', { slot: 'neck', color: '#3c4660', accent: '#dfe5ee', tags: ['hospital', 'job'], about: 'Stethoscope round the neck', make: (t) => { t.cord([[-0.62, 0.55, 0.014], [-0.7, 0.75, 0.014], [-1.2, 0.93, 0.014], [-PI, 0.95, 0.016], [-PI * 2 + 1.2, 0.93, 0.014], [-PI * 2 + 0.66, 0.7, 0.014], [-PI * 2 + 0.5, 0.42, 0.014]], 0.0095, t.color, { ink: 0.4 }).ball(0.5, 0.39, [0.024, 0.024, 0.012], t.accent, { off: 0.014, shine: 1, ink: 0.6 }); } });
 defineWearable('neckerchief', { slot: 'neck', color: '#d8324a', tags: ['farm', 'scout', 'desert'], about: 'Small triangle of cloth tied at the neck', make: (t) => { t.patch([[-0.75, 1.02], [0, 0.66], [0.75, 1.02]], t.color, 0.9).collar(t.color, 'stand').ball(0, 0.86, 0.018, t.tone(t.color, -0.2), { off: 0.012, ink: 0.5 }); } });
@@ -241,7 +243,7 @@ defineWearable('chef toque', { slot: 'head', line: 0.55, color: '#fbfaf6', tags:
 
 // ================================================================= face, ears and eyes
 defineWearable('goggles', { slot: 'eyes', color: '#8a5a34', accent: '#8fd4ff', tags: ['pilot', 'science', 'snow'], about: 'Round goggles pushed up on the forehead', make: (t) => { for (const k of [-1, 1]) t.ball(k * 0.34, 0.74, [0.25, 0.22, 0.1], '#c9a13a', { off: 1.17, shine: 0.9 }).ball(k * 0.34, 0.74, [0.18, 0.155, 0.08], t.accent, { off: 1.24, shine: 0.9, ink: 0.3 }); t.cord(curve(24, (u) => [lerp(0.62, PI * 2 - 0.62, u), lerp(0.72, 0.42, Math.sin(u * PI)), 1.15]) as [number, number, number][], 0.055, t.color, { ink: 0.6 }); } });
-defineWearable('monocle', { slot: 'eyes', color: '#f2c33d', tags: ['rich', 'villain', 'history'], about: 'Gold monocle on a chain', make: (t) => { t.cord(curve(15, (u) => { const a = u * PI * 2 * (15 / 16); return [0.33 + Math.cos(a) * 0.25, 0.06 + Math.sin(a) * 0.235, 1.05]; }) as [number, number, number][], 0.03, t.color, { loop: true, shine: 1, ink: 0.3 }).cord([[0.5, -0.12, 1.06], [0.75, -0.45, 1.05], [0.8, -0.8, 1.05]], 0.014, t.color, { shine: 1, ink: 0.3 }); } });
+defineWearable('monocle', { slot: 'eyes', color: '#f2c33d', tags: ['rich', 'villain', 'history'], about: 'Gold monocle on a chain', make: (t) => { t.cord(around(16, (u) => { const a = u * PI * 2; return [0.33 + Math.cos(a) * 0.25, 0.06 + Math.sin(a) * 0.235, 1.05]; }), 0.03, t.color, { loop: true, shine: 1, ink: 0.3 }).cord([[0.5, -0.12, 1.06], [0.75, -0.45, 1.05], [0.8, -0.8, 1.05]], 0.014, t.color, { shine: 1, ink: 0.3 }); } });
 defineWearable('eye mask', { slot: 'eyes', layer: 1, color: '#20161a', tags: ['hero', 'thief', 'villain', 'party'], about: 'Mask round the eyes', draw: (b) => {
   const { ctx, R } = b;
   ctx.fillStyle = b.color;
@@ -258,7 +260,8 @@ defineWearable('eye mask', { slot: 'eyes', layer: 1, color: '#20161a', tags: ['h
     const f = (r: number) => (u: number, v: number): Vec3 => {
       const a = u * PI * 2;
       const [ex, ey] = [0.33 + Math.cos(a) * 0.205, 0.06 + Math.sin(a) * 0.195];
-      const [ox, oy] = [0.5 + Math.cos(a) * 0.5, 0.09 + Math.sin(a) * 0.32];
+      const sq = (v: number, e: number) => Math.sign(v) * Math.abs(v) ** e;
+      const [ox, oy] = [0.5 + 0.52 * sq(Math.cos(a), 0.45), 0.08 + 0.29 * sq(Math.sin(a), 0.6) + 0.05 * Math.cos(a)];
       return t.on(k * Math.max(0, lerp(ex, ox, v)), lerp(ey, oy, v), r);
     };
     s.slab(f(1.03), f(0.985), { color: t.color, ink: 0 }, 36, 4);

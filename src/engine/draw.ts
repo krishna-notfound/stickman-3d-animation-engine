@@ -589,6 +589,11 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       ctx.strokeStyle = ink ? INK : far ? shade(c.color, -0.2) : c.color;
       ctx.lineWidth = w * (c.wide ?? 1) * Math.max(1, thick) * M * B.k + (ink ? edge * 1.5 : 0);
       ctx.stroke();
+      // Round at the shoulder or hip, straight at the cuff.
+      ctx.beginPath();
+      ctx.arc(A.x, A.y, ctx.lineWidth / 2, 0, Math.PI * 2);
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fill();
     }
     ctx.lineCap = 'round';
   };
@@ -686,7 +691,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
         const size = w.on === 'head' ? b.head : 1;
         const spin = w.def.move?.({ frame: pose.frame, lag: pose.hairLag, pose });
         const c = spin && mul(w.def.pivot?.(w.info) ?? [0, 0, 0], size);
-        sketch(ctx, s, { half, eps: 0.02 * M, line, ink: INK, lit, flat: shading < 0.05, project: spin && c ? (p) => project(add(c, turn3(sub(p, c), spin))) : project });
+        sketch(ctx, s, { half, eps: 0.02 * M, near: half === 'front', line, ink: INK, lit, flat: shading < 0.05, project: spin && c ? (p) => project(add(c, turn3(sub(p, c), spin))) : project });
       }
     }
     ctx.restore();
