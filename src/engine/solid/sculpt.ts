@@ -206,10 +206,36 @@ export class Sculpt {
     return this.piece(verts, tris, paint);
   }
 
-  private flat: { pos: Float32Array; idx: Uint32Array; pieces: { from: number; to: number; color: string; ink: number; shine: number; hang?: boolean; v0: number; v1: number }[] } | null = null;
+  private flat: { pos: Float32Array; idx: Uint32Array; pieces: { from: number; to: number; color: string; ink: number; shine: number; hang?: boolean; v0: number; v1: number }[]; edges: Int32Array[] } | null = null;
   /** The raw shape in metres, for drawing it as 2D ink. */
   mesh() {
-    return (this.flat ??= { pos: new Float32Array(this.pos), idx: new Uint32Array(this.idx), pieces: this.pieces });
+    return (this.flat ??= { pos: new Float32Array(this.pos), idx: new Uint32Array(this.idx), pieces: this.pieces, edges: this.pieces.map((p) => this.edgesOf(p)) });
+  }
+  /** Each edge of a piece with the two triangles it joins, as [from, to, triangle, triangle]. Outlines run where only one of them faces us. */
+  private edgesOf(p: { from: number; to: number; v0: number; v1: number }): Int32Array {
+    const same = new Map<string, number>();
+    const id = Array.from({ length: p.v1 - p.v0 }, (_, k) => {
+      const i = (p.v0 + k) * 3;
+      const key = `${Math.round(this.pos[i] * 2e4)},${Math.round(this.pos[i + 1] * 2e4)},${Math.round(this.pos[i + 2] * 2e4)}`;
+      if (!same.has(key)) same.set(key, p.v0 + k);
+      return same.get(key)!;
+    });
+    const seen = new Map<number, number>();
+    const out: number[] = [];
+    for (let i = p.from; i < p.to; i += 3) {
+      const t = [id[this.idx[i] - p.v0], id[this.idx[i + 1] - p.v0], id[this.idx[i + 2] - p.v0]];
+      if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2]) continue;
+      for (let k = 0; k < 3; k++) {
+        const [a, b] = [Math.min(t[k], t[(k + 1) % 3]), Math.max(t[k], t[(k + 1) % 3])];
+        const key = a * 1e6 + b;
+        const at = seen.get(key);
+        if (at === undefined) {
+          seen.set(key, out.length);
+          out.push(a, b, i, -1);
+        } else out[at + 3] = i;
+      }
+    }
+    return new Int32Array(out);
   }
 
   private size: { low: number; high: number; wide: number; skirt: number } | null = null;

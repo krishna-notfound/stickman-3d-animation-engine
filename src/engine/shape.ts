@@ -118,7 +118,7 @@ export function drape(p: Pose, F: Frame): (q: Vec3) => { at: Vec3; core: Vec3 } 
     const w = clamp(-y / 0.14, 0, 1);
     const [l, r] = [L(t), R(t)];
     const mid = (k: number): Vec3 => { const [a, b] = [L(k), R(k)]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; };
-    const along = norm(sub(mid(Math.max(0, t - 0.12)), mid(Math.min(1, t + 0.12))));
+    const along = norm(sub(mid(Math.max(0, t - 0.3)), mid(Math.min(1, t + 0.3))));
     const up = norm([0, 1, 2].map((i) => lerp(F.y[i], along[i], w * w * (3 - 2 * w))) as Vec3);
     const flat = (a: Vec3, n: Vec3): Vec3 => { const d = dot(a, n); return norm([a[0] - n[0] * d, a[1] - n[1] * d, a[2] - n[2] * d]); };
     const x = flat(F.x, up);
@@ -232,7 +232,7 @@ export function turn3(p: Vec3, r: Vec3): Vec3 {
  * This is how one 3D definition also appears on the 2D figure.
  */
 export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; /** For cloth that hangs: `z` measured from the middle of the skirt. */ hang?: (p: Vec3) => { x: number; y: number; z: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; eps?: number; /** Leave out faces on the far side: the inside of a belt or skirt behind the body. */ near?: boolean; flat?: boolean; /** For shadows: the outline shape only. */ solid?: boolean }): void {
-  const { pos, idx, pieces } = s.mesh();
+  const { pos, idx, pieces, edges } = s.mesh();
   const n = pos.length / 3;
   const q = new Float32Array(n * 3);
   for (const piece of pieces) {
@@ -244,14 +244,15 @@ export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (
       q[i * 3 + 2] = p.z;
     }
   }
-  const order = pieces.map((p) => {
+  const front = new Uint8Array(idx.length);
+  const order = pieces.map((p, at) => {
     let z = 0;
     for (let i = p.from; i < p.to; i++) z += q[idx[i] * 3 + 2];
     // A skirt always goes in front of the legs inside it.
-    return { p, z: p.hang && o.hang ? 0 : z / Math.max(1, p.to - p.from) };
+    return { p, at, z: p.hang && o.hang ? 0 : z / Math.max(1, p.to - p.from) };
   }).filter((e) => (o.half === 'behind' ? e.z < -(o.eps ?? 0) : e.z >= -(o.eps ?? 0))).sort((a, b) => a.z - b.z);
   ctx.lineJoin = 'round';
-  for (const { p } of order) {
+  for (const { p, at } of order) {
     const tri: { i: number; z: number; tone: number }[] = [];
     ctx.beginPath();
     for (let i = p.from; i < p.to; i += 3) {
@@ -270,26 +271,35 @@ export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (
       const ny = -(uz * vx - ux * vz);
       const l = Math.hypot(nx, ny, nz) || 1;
       const light = (nx * o.lit * 0.6 - ny * 0.55 + nz * 0.5) / l;
+      front[i] = 1;
       tri.push({ i, z: q[a + 2] + q[b + 2] + q[c + 2], tone: o.flat ? 6 : Math.round(clamp((light + 0.15) / 0.95, 0, 1) * 10) });
       ctx.moveTo(q[a], q[a + 1]);
       ctx.lineTo(q[b], q[b + 1]);
       ctx.lineTo(q[c], q[c + 1]);
       ctx.closePath();
     }
+    // One flat coat first. The tones go on top, so no gaps show between them.
+    ctx.fillStyle = o.solid ? o.ink : p.color;
+    ctx.fill();
     if (p.ink > 0 && o.line > 0.01) {
+      // Only the edges where the shape turns away from us.
+      const E = edges[at];
+      ctx.beginPath();
+      for (let e = 0; e < E.length; e += 4) {
+        const [a, b] = [E[e] * 3, E[e + 1] * 3];
+        if (front[E[e + 2]] === (E[e + 3] < 0 ? 0 : front[E[e + 3]])) continue;
+        ctx.moveTo(q[a], q[a + 1]);
+        ctx.lineTo(q[b], q[b + 1]);
+      }
+      ctx.lineCap = 'round';
       ctx.strokeStyle = o.ink;
       ctx.lineWidth = o.line * 1.5 * p.ink;
       ctx.stroke();
     }
-    if (o.solid) {
-      ctx.fillStyle = o.ink;
-      ctx.fill();
-      continue;
-    }
+    if (o.solid) continue;
     tri.sort((a, b) => a.z - b.z);
     // Eleven close steps, so shading turns smoothly instead of in blocks.
     const tones = Array.from({ length: 11 }, (_, i) => (i <= 6 ? tone(p.color, -0.27 * (1 - i / 6) ** 1.2) : tone(p.color, (0.12 + 0.4 * p.shine) * ((i - 6) / 4))));
-    ctx.lineWidth = 0.9;
     // Far to near in a few layers, with every triangle of one tone in one path. Drawing them one by one is many times slower.
     const layers = tri.length > 60 ? 4 : 2;
     for (let l = 0; l < layers; l++) {
@@ -309,9 +319,8 @@ export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (
           ctx.closePath();
         }
         if (!any) continue;
-        ctx.fillStyle = ctx.strokeStyle = tones[k];
+        ctx.fillStyle = tones[k];
         ctx.fill();
-        ctx.stroke();
       }
     }
   }
