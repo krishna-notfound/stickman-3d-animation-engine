@@ -121,7 +121,7 @@ const POSTMAN = character({
 
 A character should be recognisable as a black shape. Start with one strong feature, then one main colour, then one clue to their job.
 
-A typo gives a useful error: *hat.style "wizzard hat" does not exist. Did you mean "wizard hat"?*
+A typo gives a useful error: *wear.style "wizzard hat" does not exist. Did you mean "wizard hat"?*
 
 ### Build a family with classes
 

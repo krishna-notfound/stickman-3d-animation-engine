@@ -12,6 +12,7 @@ Give commands to each actor **in time order**.
 | `turnTo(FACE.camera, t)` | end frame |
 | `standNear(point, t)`: where to stand to reach something | `[x, z]` |
 | `climb(stairs, t, { down })` | end frame |
+| `push((f) => [x, y, z], t, until)`: lean on something and push. Combine with `walkTo` | the actor |
 | `jump(t, height)` `sit(t, { height: 0.42, back: 0.3 })` `bow(t)` | the actor |
 | `dance(t, until, { style, beat })`: `bounce disco twist bhangra` | the actor |
 | `fallOver(t, { way: 'back', until })` | `{ hit, end }` |
@@ -68,6 +69,7 @@ A face stays until the next one. `face(name, -5, 0)` sets the starting face with
 const pick = a.pickUp([0.3, 0.05, 0.1], t);             // { grab, end, side }
 const lift = a.liftUp([0.4, 0.17, 0], t);               // both hands: { grab, end }
 const put = a.putDown([1.6, 0.17, 0], later);           // { release, end }
+a.carry(t, { width: 0.34 });                             // hold a box that is already in hand
 const hit = a.strike([0.4, 1, 0], t, { tool: 0.3 });    // { hit, end, side }
 const sip = a.drink(t, 'R');                            // { sip, end }
 ```

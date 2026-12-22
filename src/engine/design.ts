@@ -54,6 +54,10 @@ export function designProblems(c: DesignChanges): string[] {
   const bad: string[] = [];
   const one = (part: string, value: unknown, options: readonly string[], define: string) => {
     if (value === undefined || value === null || options.includes(value as string)) return;
+    if (custom('wear', String(value))) {
+      bad.push(`${part} "${value}" is something to wear. Write it as wear: [{ style: "${value}" }]`);
+      return;
+    }
     const near = nearest(String(value), options);
     bad.push(`${part} "${value}" does not exist.${near ? ` Did you mean "${near}"?` : ''} Use one of: ${options.join(', ')}. Or make your own with ${define}('${value}', ...) before this`);
   };

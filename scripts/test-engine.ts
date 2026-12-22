@@ -373,6 +373,7 @@ for (const [name, build] of Object.entries(BUILDS)) {
   class Child extends Wrong {}
   const oops = say(() => new Child());
   check('errors name the class and the part', oops.includes('Wrong.design') && oops.includes('parent of Child') && oops.includes('Did you mean "police"') && oops.includes('outfit.color'), oops.split('\n').slice(0, 2).join(' ').slice(0, 90));
+  check('a wearable used as a hat is explained', say(() => character({ hat: { style: 'wizard hat', color: '#ffffff' } })).includes('wear: [{ style: "wizard hat" }]'), 'points to wear');
   check('errors catch a misspelt part of a design', say(() => ROLES.king.extend({ hatt: { color: '#ffffff' } } as never)).includes('Did you mean "hat"'), 'hatt');
 
   class Hound extends Animal { static design: DesignChanges = fur('#8a6a4a'); }
