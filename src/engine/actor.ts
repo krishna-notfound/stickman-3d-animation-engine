@@ -166,7 +166,7 @@ export interface Personality {
   voice: Record<string, unknown>;
 }
 
-export interface ActorOptions extends Partial<Personality> { /** A design from `character()`. For a class, only what should differ from the class. */ look?: DesignChanges; at?: [number, number]; facing?: number; build?: Partial<Build>; seed?: number; /** Draw this actor in 2D or 3D, whatever the scene uses. */ style?: '2d' | '3d'; ground?: (x: number, z: number) => number }
+export interface ActorOptions extends Partial<Personality> { /** A design from `character()`, or only the changes to a class or role. */ look?: DesignChanges; at?: [number, number]; facing?: number; build?: Partial<Build>; seed?: number; /** Draw this actor in 2D or 3D, whatever the scene uses. */ style?: '2d' | '3d'; ground?: (x: number, z: number) => number }
 
 /** Named directions for `facing` and `turnTo`, as seen by a camera on the +Z side. */
 export const FACE = { camera: 0, right: Math.PI / 2, left: -Math.PI / 2, away: Math.PI, cameraRight: 0.75, cameraLeft: -0.75 };
@@ -217,7 +217,9 @@ export class Actor implements Personality {
 
   constructor(o: ActorOptions = {}) {
     const design = designOf(new.target);
-    const look = (design ? mergeDesign(design, o.look, `new ${new.target.name}({ look })`) : o.look) as (Look & { build?: Partial<Build> }) | undefined;
+    // A finished design replaces the look of the class. A list of changes is laid over it.
+    const finished = typeof (o.look as { extend?: unknown } | undefined)?.extend === 'function';
+    const look = (design && !finished ? mergeDesign(design, o.look, `new ${new.target.name}({ look })`) : o.look) as (Look & { build?: Partial<Build> }) | undefined;
     this.given = o;
     this.build = { ...DEFAULT_BUILD, ...look?.build, ...o.build };
     this.look = look ?? { hair: { style: 'short', color: '#3a2620' }, hat: { style: 'none', color: '#000000' }, outfit: { style: 'plain', color: '#6d7a92' } };

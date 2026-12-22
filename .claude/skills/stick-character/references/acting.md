@@ -1,0 +1,102 @@
+# Acting
+
+Time is in frames, 30 per second. Distances are metres. `[x, z]` is a spot on the floor: `x` is right, `z` is toward the camera. `[x, y, z]` is a point in space, with `y` up. Heads are near `y` 1.4.
+
+Give commands to each actor **in time order**.
+
+## Moving
+
+| Command | Returns |
+|---|---|
+| `walkTo([x, z], t, { style })`: `walk sneak run tired strut machine` | arrival frame |
+| `turnTo(FACE.camera, t)` | end frame |
+| `standNear(point, t)`: where to stand to reach something | `[x, z]` |
+| `climb(stairs, t, { down })` | end frame |
+| `jump(t, height)` `sit(t, { height: 0.42, back: 0.3 })` `bow(t)` | the actor |
+| `dance(t, until, { style, beat })`: `bounce disco twist bhangra` | the actor |
+| `fallOver(t, { way: 'back', until })` | `{ hit, end }` |
+| `lieDown(t, { until })` | `{ down, end }` |
+
+A walk covers about 1.5 m per second; a run, about 3.4 m. `FACE`: `camera right left away cameraRight cameraLeft`. `until` is the frame they start getting up; leave it out to stay down.
+
+After a walk the character is in profile. Turn them before they talk:
+
+```ts
+const there = a.walkTo([-0.5, 0], 0);
+a.turnTo(FACE.cameraRight, there + 1);
+```
+
+Stairs: `const s = stairs({ at: [0, 0], facing: FACE.right, count: 5 })`, then `actor({ ground: s.ground })` and `a.climb(s, t)`. Draw a box at each of `s.treads`.
+
+## Face, eyes and voice
+
+| Command | Notes |
+|---|---|
+| `face(name, t)` | `neutral happy smile smug shock worried angry bored sad curious laugh asleep cry love dizzy effort` |
+| `lookAt(actor or [x,y,z] or null, t)` | Eyes lead and the head follows. `null` looks ahead |
+| `talk(t0, t1)` | Mouth movement. About 6 frames per syllable. The mood of the face stays |
+| `talk(t0, t1, (f) => loudness)` | Follow real sound, 0 to 1 |
+
+A face stays until the next one. `face(name, -5, 0)` sets the starting face with no head movement. `relax(t)` goes back to rest.
+
+## Gestures
+
+| Command | Length |
+|---|---|
+| `nod(t, times)` `shakeHead(t, times)` | 9 to 10 frames each |
+| `shrug(t)` `startle(t)` | 26 |
+| `wave(t, waves)` | 18 + 8 per wave |
+| `clap(t, times)` | 10 + 7 per clap |
+| `point(target or actor, t, hold)` | 16 + hold |
+| `laugh(t, frames)` `cry(t, until)` `sleep(t, until?)` | as given |
+| `handsOnHips(t, until?)` `think(t, until?)` `type(t, until, { at })` | hold until released |
+| `idle(t, until)` | Small habits, so nobody stands frozen |
+| `releaseHand('L', t)` | 10 |
+
+## Two people
+
+| Command | Stand | Returns |
+|---|---|---|
+| `a.give(b, t)` | 0.8 to 1.2 m apart | `{ take, end, from, side }` |
+| `a.highFive(b, t)` | 0.7 to 1.1 m | `{ hit, end }` |
+| `a.hug(b, t, hold)` | 0.5 m, face to face | `{ close, end }` |
+| `const toss = a.throwAt(b, t)` then `b.receive(toss)` | 1.5 to 4 m | `{ release, land }` |
+
+## Objects
+
+```tsx
+const pick = a.pickUp([0.3, 0.05, 0.1], t);             // { grab, end, side }
+const lift = a.liftUp([0.4, 0.17, 0], t);               // both hands: { grab, end }
+const put = a.putDown([1.6, 0.17, 0], later);           // { release, end }
+const hit = a.strike([0.4, 1, 0], t, { tool: 0.3 });    // { hit, end, side }
+const sip = a.drink(t, 'R');                            // { sip, end }
+```
+
+| Draw it with | Put inside |
+|---|---|
+| `<InHand actor={a} frame={f} side={pick.side}>` | Any object, upright, grip at `[0, 0, 0]` |
+| `<Carried actor={a} frame={f}>` | A box in both hands, centred |
+| `<Handed from={a} to={b} frame={f} give={g}>` | Something given |
+| `<Thrown actor={a} frame={f} toss={toss}>` | Something thrown. It stays with whoever catches it |
+| `<HeldTool actor={a} frame={f} strike={hit}>` | A tool, standing upright |
+
+Before the grab and after the release, draw the object at its own place in the scene:
+
+```tsx
+{f < pick.grab ? <Ball r={0.06} at={[0.3, 0.05, 0.1]} /> : <InHand actor={a} frame={f} side={pick.side}><Ball r={0.06} /></InHand>}
+```
+
+## Finer control
+
+- A hand anywhere: `a.hand('R', t, [0.5, 0.9, 0])`, or measured from the hips: `a.hand('R', t, { right: 0.2, up: 0.4, forward: 0.3 })`. For the left hand `right` is negative.
+- A body part for a moment: `a.pulse('lean', t, 0.15, 6, 20, 10)` is 6 frames in, hold 20, 10 out. Useful: `lean sway crouch headRoll headPitch squash twist lift tears sweat`. Pulses add up.
+- To keep feet from sliding, move people only with `walkTo`, `turnTo`, `climb` or `step`.
+
+## A conversation that always works
+
+```ts
+a.face('angry', 6).talk(8, 50).point(b, 8, 30);   // A speaks with a gesture
+b.lookAt(a, 12).face('worried', 38);              // B hears it, and reacts late
+b.talk(58, 96).shrug(60);                         // B answers
+a.startle(104);                                   // A reacts
+```

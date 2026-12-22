@@ -1,0 +1,39 @@
+# CLAUDE.md
+
+Cartoon stick characters for React Three Fiber. One performance, drawn as flat 2D ink or solid 3D figures.
+
+**To design a character, make clothes or direct acting, use the `stick-character` skill** in `.claude/skills/stick-character/SKILL.md`. If your tool does not load skills, read that file and follow it.
+
+## Commands
+
+```bash
+npm run new -- Baker            # start a character, or: npm run new -- Greeting scene
+npm run shot -- Baker           # full-size picture
+npm run look -- Greeting        # the whole performance in one picture
+npm run check && npm test       # after changing the engine
+npm run catalogue               # after adding a role or a wearable
+```
+
+## Changing the engine
+
+| Path in `src/engine` | Purpose |
+|---|---|
+| `actor.ts` | Footsteps, actions, attention, posing, personality |
+| `design.ts` | The character maker, merging of designs, helpful errors |
+| `person.ts` `traits.ts` | Base classes and mixins |
+| `draw.ts` | 2D ink. `paintFace` and `paintMouth` also draw the face of the 3D style |
+| `solid/` | 3D shapes: head, torso, limbs, materials, and `Sculpt`, the shape builder |
+| `shape.ts` | Head and body shapes shared by both styles, skirts, and drawing solid parts as 2D ink |
+| `tailor.ts` `wear.ts` `wardrobe.ts` | Tools for making clothes, layering, and the ready-made pieces |
+| `custom.ts` | Registry of user-defined parts |
+| `Character.tsx` `Character3D.tsx` `Figure.tsx` `hands.tsx` | React components |
+| `presets/` | Ready-made characters. Optional: nothing in the core may import them |
+
+- Every frame is a pure function of its number. Never use `useFrame()`, `Math.random()` or `Date.now()`; use `seeded()`.
+- `src/engine` imports only `three`, `react`, `@react-three/fiber` and its own files. Remotion is for demos.
+- Imports in `.ts` files keep the `.ts` ending, because the tests run directly in Node. For the same reason, no enums or parameter properties.
+- Add, do not break: existing names and looks must stay the same. Other projects copy `src/engine`.
+- Move characters only with `walkTo`, `turnTo`, `climb` or `step`, or their feet will slide.
+- New engine behaviour needs a check in `scripts/test-engine.ts` and a line in the skill's `references/`.
+- 2D cards are fitted to the pose and kept in main memory. Undoing either makes crowds several times slower.
+- Look at a picture of every visual change, in both styles, before calling it done.

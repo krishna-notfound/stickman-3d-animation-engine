@@ -507,6 +507,8 @@ const builds3D = (a: Actor, f: number) => {
 {
   const names = (q: string) => findRoles(q).map((x) => x.name);
   check('findRoles: search by place, age and mood', names('india old').includes('grandmother') && names('villain')[0] !== undefined && names('space').includes('astronaut') && names('wizard')[0] === 'wizard' && !names('qwertyuiop').length, names('india old').join(', '));
+  const shaved = role('wizard', { look: ROLES.wizard.extend({ beard: null }) });
+  check('role: a finished design replaces the look, changes are laid over it', !shaved.look.beard && !!role('wizard', { look: { skin: '#ffe0c0' } }).look.beard && shaved.trait('restFace') === 'curious', 'the beard stays off');
   class Witch extends roleClass('wizard') { static design: DesignChanges = { beard: null, moustache: null, wear: [{ style: 'robe', color: '#2f7f4b' }] }; walkStyle = 'strut'; }
   const w = new Witch({ facing: 0.5 });
   const plain = role('wizard');
