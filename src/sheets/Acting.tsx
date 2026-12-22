@@ -1,7 +1,7 @@
 /** Every action added on top of the basics, in either style. One row per pair of rows on the sheet. */
 import React from 'react';
 import { useCurrentFrame } from 'remotion';
-import { actor, Carried, ROLES, FACE, Figure, FigureSettings, stairs, Thrown, type Actor, type FigureStyle } from '../engine';
+import { actor, Carried, ROLES, FACE, Figure, FigureSettings, role, stairs, Thrown, type Actor, type FigureStyle } from '../engine';
 import { Ball, Box } from '../demo/kit';
 import { Stage, usePlay } from '../demo/Stage';
 
@@ -72,6 +72,33 @@ export const Pairs: React.FC<{ style: FigureStyle }> = ({ style }) => {
         {f < play.lift.grab ? <group position={[3.2, 0.17, 0]}>{crate}</group>
           : f >= play.put.release ? <group position={[3.8, 0.17, 0]}>{crate}</group>
           : <Carried actor={play.mover} frame={f}>{crate}</Carried>}
+      </Stage>
+    </FigureSettings>
+  );
+};
+
+/** Loose clothes in motion: gown, capes, sari and robe while walking, running, sitting, bowing and falling. */
+export const Loose: React.FC<{ style: FigureStyle }> = ({ style }) => {
+  const f = useCurrentFrame();
+  const people = usePlay(() => {
+    const x = (i: number) => (i - 3) * 1.25;
+    const walk = role('princess', { at: [x(0) - 0.7, 0], facing: FACE.right, seed: 1 });
+    walk.walkTo([x(0) + 0.6, 0], 0);
+    const run = role('hero', { at: [x(1) - 1, 0], facing: FACE.right, seed: 2 });
+    run.walkTo([x(1) + 2, 0.5], 4, { style: 'run' });
+    const sit = role('grandmother', { at: [x(2) + 0.6, 0], facing: 0.7, seed: 3 }).sit(4, { height: 0.32, back: 0.28 });
+    const bow = role('monk', { at: [x(3) + 0.5, 0], facing: 0.9, seed: 4 }).bow(6, 40);
+    const fall = role('wizard', { at: [x(4) + 0.9, 0], facing: FACE.right, seed: 5 });
+    fall.fallOver(10);
+    const turn = role('knight', { at: [x(5) + 0.4, 0], facing: 0.3, seed: 6 }).jump(12, 0.3);
+    const back = role('mastermind', { at: [x(6), 0], facing: 0.3, seed: 7 });
+    back.turnTo(Math.PI * 0.85, 10);
+    return [walk, run, sit, bow, fall, turn, back];
+  });
+  return (
+    <FigureSettings style={style}>
+      <Stage shots={[{ f: 0, pos: [0, 1.5, 12], look: [0, 0.8, 0] }]} fov={15.5} span={6} fog={[14, 30]}>
+        {people.map((a, i) => <Figure key={i} actor={a} frame={f} />)}
       </Stage>
     </FigureSettings>
   );

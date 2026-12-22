@@ -98,6 +98,51 @@ export function torsoFrame(p: Pose): Frame {
   return { at: p.hips, x: turn([f[2], 0, -f[0]]), y, z: turn(f), fat: 1 / Math.sqrt(p.squash), tall: len(sub(p.torsoTop, p.hips)) / p.build.torso };
 }
 
+/**
+ * Cloth that hangs below the waist. Each level of a skirt is a ring round both legs: it bends over the lap
+ * when sitting, hangs straight when the body leans, stretches with a stride, and never goes through the floor.
+ */
+export function drape(p: Pose, F: Frame): (q: Vec3) => { at: Vec3; core: Vec3 } {
+  const curve = (l: { a: Vec3; mid: Vec3; end: Vec3 }) => (t: number): Vec3 => [0, 1, 2].map((i) => {
+    const c = l.mid[i] * 1.4 - (l.a[i] + l.end[i]) * 0.2;
+    return (1 - t) ** 2 * l.a[i] + 2 * t * (1 - t) * c + t * t * l.end[i];
+  }) as Vec3;
+  const [L, R] = [curve(p.legL), curve(p.legR)];
+  const floor = Math.min(p.footL.floor ?? p.root[1], p.footR.floor ?? p.root[1]) + 0.012;
+  const levels = new Map<number, { c: Vec3; x: Vec3; z: Vec3; half: Vec3; w: number }>();
+  const level = (y: number) => {
+    const key = Math.round(y * 2000);
+    let v = levels.get(key);
+    if (v) return v;
+    const t = clamp(-y / p.build.hip, 0, 1);
+    const w = clamp(-y / 0.14, 0, 1);
+    const [l, r] = [L(t), R(t)];
+    const mid = (k: number): Vec3 => { const [a, b] = [L(k), R(k)]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; };
+    const along = norm(sub(mid(Math.max(0, t - 0.12)), mid(Math.min(1, t + 0.12))));
+    const up = norm([0, 1, 2].map((i) => lerp(F.y[i], along[i], w * w * (3 - 2 * w))) as Vec3);
+    const flat = (a: Vec3, n: Vec3): Vec3 => { const d = dot(a, n); return norm([a[0] - n[0] * d, a[1] - n[1] * d, a[2] - n[2] * d]); };
+    const x = flat(F.x, up);
+    const z: Vec3 = [x[1] * up[2] - x[2] * up[1], x[2] * up[0] - x[0] * up[2], x[0] * up[1] - x[1] * up[0]];
+    const rigid: Vec3 = [0, 1, 2].map((i) => F.at[i] + F.y[i] * y * F.tall) as Vec3;
+    const m = mid(t);
+    v = { c: [0, 1, 2].map((i) => lerp(rigid[i], m[i], w)) as Vec3, x, z, half: [(l[0] - r[0]) / 2, (l[1] - r[1]) / 2, (l[2] - r[2]) / 2], w };
+    levels.set(key, v);
+    return v;
+  };
+  return (q) => {
+    const v = level(Math.min(0, q[1]));
+    const d = Math.hypot(q[0], q[2]);
+    const [ux, uz] = d > 1e-5 ? [q[0] / d, q[2] / d] : [0, 0];
+    const dir: Vec3 = [0, 1, 2].map((i) => v.x[i] * ux + v.z[i] * uz) as Vec3;
+    // Reach round whichever leg is on this side.
+    const reach = Math.max(d * F.fat, (Math.abs(dot(v.half, dir)) + 0.05) * v.w);
+    const at: Vec3 = [v.c[0] + dir[0] * reach, v.c[1] + dir[1] * reach, v.c[2] + dir[2] * reach];
+    if (q[1] > 0) for (let i = 0; i < 3; i++) at[i] += F.y[i] * q[1] * F.tall;
+    at[1] = Math.max(at[1], floor);
+    return { at, core: v.c };
+  };
+}
+
 /** The end of a limb: hands point along the forearm (-y), feet along the toes (+z). */
 export function limbFrame(p: Pose, on: 'hand' | 'foot', s: 'L' | 'R', hand?: Vec3): { at: Vec3; x: Vec3; y: Vec3; z: Vec3 } {
   const F = torsoFrame(p);
@@ -172,20 +217,24 @@ export function turn3(p: Vec3, r: Vec3): Vec3 {
  * Draw a sculpted part as ink art: soft flat colour with an outline round every piece.
  * This is how one 3D definition also appears on the 2D figure.
  */
-export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; eps?: number; /** Leave out faces on the far side: the inside of a belt or skirt behind the body. */ near?: boolean; flat?: boolean }): void {
+export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; /** For cloth that hangs: `z` measured from the middle of the skirt. */ hang?: (p: Vec3) => { x: number; y: number; z: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; eps?: number; /** Leave out faces on the far side: the inside of a belt or skirt behind the body. */ near?: boolean; flat?: boolean }): void {
   const { pos, idx, pieces } = s.mesh();
   const n = pos.length / 3;
   const q = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    const p = o.project([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]);
-    q[i * 3] = p.x;
-    q[i * 3 + 1] = p.y;
-    q[i * 3 + 2] = p.z;
+  for (const piece of pieces) {
+    const put = (piece.hang && o.hang) || o.project;
+    for (let i = piece.v0; i < piece.v1; i++) {
+      const p = put([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]);
+      q[i * 3] = p.x;
+      q[i * 3 + 1] = p.y;
+      q[i * 3 + 2] = p.z;
+    }
   }
   const order = pieces.map((p) => {
     let z = 0;
     for (let i = p.from; i < p.to; i++) z += q[idx[i] * 3 + 2];
-    return { p, z: z / Math.max(1, p.to - p.from) };
+    // A skirt always goes in front of the legs inside it.
+    return { p, z: p.hang && o.hang ? 0 : z / Math.max(1, p.to - p.from) };
   }).filter((e) => (o.half === 'behind' ? e.z < -(o.eps ?? 0) : e.z >= -(o.eps ?? 0))).sort((a, b) => a.z - b.z);
   ctx.lineJoin = 'round';
   for (const { p } of order) {

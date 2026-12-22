@@ -9,7 +9,7 @@ import { TwoStyles } from './examples/TwoStyles';
 import { Invented } from './examples/Invented';
 import { Actions, CastSheet, GALLERY_FRAMES, Turnaround } from './sheets/Sheets';
 import { Heads, Options, Poses, Talking, Wardrobe } from './sheets/Studio';
-import { Pairs, Solo } from './sheets/Acting';
+import { Loose, Pairs, Solo } from './sheets/Acting';
 
 export const RemotionRoot: React.FC = () => (
   <>
@@ -28,8 +28,8 @@ export const RemotionRoot: React.FC = () => (
       )))}
     </Folder>
     <Folder name="Sheets">
-      <Composition id="Cast" component={CastSheet} width={1920} height={1500} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: false }} />
-      <Composition id="Cast3D" component={CastSheet} width={1920} height={1500} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: true }} />
+      <Composition id="Cast" component={CastSheet} width={1920} height={1320} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: false }} />
+      <Composition id="Cast3D" component={CastSheet} width={1920} height={1320} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: true }} />
       <Composition id="Turnaround" component={Turnaround} width={1920} height={1080} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: false }} />
       <Composition id="Turnaround3D" component={Turnaround} width={1920} height={1080} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: true }} />
       <Composition id="Actions" component={Actions} width={1920} height={1080} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: false }} />
@@ -46,6 +46,7 @@ export const RemotionRoot: React.FC = () => (
           {(['hair', 'hat', 'outfit'] as const).map((part) => <Composition key={part} id={`${part}-${style}`} component={Options} width={1920} height={1000} fps={30} durationInFrames={60} defaultProps={{ style, part, facing: 0.5 }} />)}
           {(['hair', 'hat', 'outfit'] as const).map((part) => <Composition key={part} id={`${part}-back-${style}`} component={Options} width={1920} height={1000} fps={30} durationInFrames={60} defaultProps={{ style, part, facing: 2.5 }} />)}
           <Composition id={`WardrobeBack-${style}`} component={Wardrobe} width={1920} height={1320} fps={30} durationInFrames={60} defaultProps={{ style, page: 1, back: true }} />
+          <Composition id={`Loose-${style}`} component={Loose} width={1920} height={720} fps={30} durationInFrames={90} defaultProps={{ style }} />
           <Composition id={`Solo-${style}`} component={Solo} width={1920} height={720} fps={30} durationInFrames={120} defaultProps={{ style }} />
           <Composition id={`Pairs-${style}`} component={Pairs} width={1920} height={720} fps={30} durationInFrames={120} defaultProps={{ style }} />
         </React.Fragment>

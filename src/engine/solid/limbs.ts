@@ -253,7 +253,7 @@ export function poseLimbs(g: THREE.BufferGeometry, pose: Pose, art: Art = {}): v
 const COS = Array.from({ length: SIDES }, (_, i) => Math.cos((i / SIDES) * Math.PI * 2));
 const SIN = Array.from({ length: SIDES }, (_, i) => Math.sin((i / SIDES) * Math.PI * 2));
 
-function normals(p: Float32Array, n: Float32Array, idx: ArrayLike<number>): void {
+export function normals(p: Float32Array, n: Float32Array, idx: ArrayLike<number>): void {
   n.fill(0);
   for (let i = 0; i < idx.length; i += 3) {
     const a = idx[i] * 3;

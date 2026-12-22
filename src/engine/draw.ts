@@ -9,7 +9,7 @@ import { add, clamp, dot, lerp, mul, norm, sub, type Vec3 } from './math.ts';
 import type { Pose } from './actor.ts';
 import { clothPainters, dressedArt } from './wear.ts';
 import { custom, type Brush, type ClothBrush, type PartInfo } from './custom.ts';
-import { boxy, limbFrame, partSculpt, sketch, torsoFrame, turn3, wornParts, type WornPart } from './shape.ts';
+import { boxy, drape, limbFrame, partSculpt, sketch, torsoFrame, turn3, wornParts, type WornPart } from './shape.ts';
 
 export const HAIRS = ['none', 'short', 'bun', 'bald', 'curly', 'long', 'spiky', 'afro', 'ponytail'] as const;
 export const HATS = ['none', 'cap', 'beanie', 'bowler', 'tophat', 'police', 'turban', 'cowboy', 'hardhat', 'crown', 'chef', 'headband'] as const;
@@ -682,7 +682,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     }
   };
   /** One custom part: its own 2D drawing if it has one, or else its solid shape drawn as ink. */
-  const drawWorn = (w: WornPart, half: 'behind' | 'front', brush: Brush, project: (p: Vec3) => { x: number; y: number; z: number }) => {
+  const drawWorn = (w: WornPart, half: 'behind' | 'front', brush: Brush, project: (p: Vec3) => { x: number; y: number; z: number }, hang?: typeof project) => {
     ctx.save();
     if (w.def.draw || w.def.behind) (half === 'behind' ? w.def.behind : w.def.draw)?.(brush);
     else {
@@ -691,7 +691,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
         const size = w.on === 'head' ? b.head : 1;
         const spin = w.def.move?.({ frame: pose.frame, lag: pose.hairLag, pose });
         const c = spin && mul(w.def.pivot?.(w.info) ?? [0, 0, 0], size);
-        sketch(ctx, s, { half, eps: 0.02 * M, near: half === 'front', line, ink: INK, lit, flat: shading < 0.05, project: spin && c ? (p) => project(add(c, turn3(sub(p, c), spin))) : project });
+        sketch(ctx, s, { half, eps: 0.02 * M, near: half === 'front', hang, line, ink: INK, lit, flat: shading < 0.05, project: spin && c ? (p) => project(add(c, turn3(sub(p, c), spin))) : project });
       }
     }
     ctx.restore();
@@ -1493,6 +1493,12 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
   const arms: ('L' | 'R')[] = depth(pose.armL.end) < depth(pose.armR.end) ? ['L', 'R'] : ['R', 'L'];
   const F = torsoFrame(pose);
   const bodyPoint = (p: Vec3): Vec3 => add(F.at, add(mul(F.x, p[0] * F.fat), add(mul(F.y, p[1] * F.tall), mul(F.z, p[2] * F.fat))));
+  let hanging: ReturnType<typeof drape> | null = null;
+  const hang = (p: Vec3) => {
+    const q = (hanging ??= drape(pose, F))(p);
+    const s = px(q.at);
+    return { x: s.x, y: s.y, z: (depth(q.at) - depth(q.core)) * M };
+  };
   const bodyParts = (half: 'behind' | 'front') => {
     for (const w of worn) {
       if (w.on !== 'body') continue;
@@ -1501,7 +1507,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
         const s = px(q);
         return { x: s.x, y: s.y, z: depth(q) * M };
       };
-      drawWorn(w, half, brushFor(ctx, w, { R: M * scale, line, ink: INK, pose, look, turn: wrap(pose.torsoYaw - view.yaw), at: (az, h, off) => project(w.info.on(az, h, off)) }), project);
+      drawWorn(w, half, brushFor(ctx, w, { R: M * scale, line, ink: INK, pose, look, turn: wrap(pose.torsoYaw - view.yaw), at: (az, h, off) => project(w.info.on(az, h, off)) }), project, hang);
     }
   };
   bodyParts('behind');

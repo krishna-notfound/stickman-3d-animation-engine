@@ -7,9 +7,9 @@ import { brushFor, INK, paintFace, towardViewer, type Art, type Look } from './d
 import type { Build, Pose } from './actor';
 import { clamp, mul, wrapPi, type Vec3 } from './math';
 import { clothPainters, dressedArt, hatLine } from './wear';
-import { boxy, limbFrame, partSculpt, torsoFrame, wornParts, type Place, type WornPart } from './shape';
+import { boxy, drape, limbFrame, partSculpt, torsoFrame, wornParts, type Place, type WornPart } from './shape';
 import { buildGear, buildSkull, buildTail, FACE_SPAN, TAIL_AT } from './solid/head';
-import { limbColors, makeLimbs, poseLimbs, solidHand } from './solid/limbs';
+import { limbColors, makeLimbs, normals, poseLimbs, solidHand } from './solid/limbs';
 import { inkMaterial, solidMaterial } from './solid/materials';
 import { Sculpt } from './solid/sculpt';
 import { buildOutfit, buildTorso, paintOutfit } from './solid/torso';
@@ -143,10 +143,12 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
       cloth: solidMaterial({ map: D.cloth, gloss: 0.05, rim: 0.05 }),
       limb: solidMaterial({ vertexColors: true, gloss: 0.1, rim: 0.06 }),
       line: inkMaterial(),
+      skirts: new Map<object, THREE.BufferGeometry>(),
     };
   }, []);
   useEffect(() => () => {
     own.face.dispose();
+    for (const g of own.skirts.values()) g.dispose();
     for (const m of [own.skin, own.solid, own.cloth, own.limb, own.line]) m.material.dispose();
   }, [own]);
   own.cloth.material.map = D.cloth;
@@ -214,10 +216,37 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
     </>
   );
   /** Custom parts: a component, a sculpted shape, or a 2D drawing standing up as a card. */
+  const inv = new THREE.Matrix4().compose(V(pose.hips), body, new THREE.Vector3(F.fat, F.tall, F.fat)).invert();
+  const hanging = drape(pose, F);
+  /** This character's own copy of a skirt, laid over the legs for this frame. */
+  const draped = (w: WornPart): THREE.BufferGeometry | null => {
+    const s = partSculpt(w, b);
+    if (!s?.hangs) return null;
+    let g = own.skirts.get(s);
+    const { pos, idx, pieces } = s.mesh();
+    if (!g) {
+      g = partGeometry(w, b)!.clone();
+      own.skirts.set(s, g);
+    }
+    const P = g.getAttribute('position') as THREE.BufferAttribute;
+    const N = g.getAttribute('normal') as THREE.BufferAttribute;
+    const v = new THREE.Vector3();
+    for (const p of pieces) if (p.hang) for (let i = p.v0; i < p.v1; i++) {
+      v.fromArray(hanging([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]).at).applyMatrix4(inv);
+      P.setXYZ(i, v.x, v.y, v.z);
+    }
+    // The waist, buttons and trims keep their own normals.
+    const kept = Float32Array.from(N.array);
+    normals(P.array as Float32Array, N.array as Float32Array, idx);
+    for (const p of pieces) if (!p.hang) (N.array as Float32Array).set(kept.subarray(p.v0 * 3, p.v1 * 3), p.v0 * 3);
+    P.needsUpdate = N.needsUpdate = true;
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.6);
+    return g;
+  };
   const mine = (on: Place) => worn.filter((w) => w.on === on).map((w, i) => {
     const { Solid, move, pivot } = w.def;
     if (Solid) return <Solid key={i} frame={frame} pose={pose} part={w.info} size={b.head} />;
-    const g = partGeometry(w, b);
+    const g = (on === 'body' && draped(w)) || partGeometry(w, b);
     if (!g) return null;
     if (!move) return <React.Fragment key={i}>{part(g, own.solid.material)}</React.Fragment>;
     const c = mul(pivot?.(w.info) ?? [0, 0, 0], on === 'head' ? b.head : 1);

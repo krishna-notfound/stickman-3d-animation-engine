@@ -31,10 +31,12 @@ export class Sculpt {
   private shine: number[] = [];
   /** Scales the number of segments in every shape. */
   detail = 1;
+  /** Set while adding cloth that hangs below the waist: it follows the legs instead of the torso. */
+  hang = false;
   /** Pieces whose middle fails this test are left out. */
   keep?: (middle: Vec3) => boolean;
   private idx: number[] = [];
-  private pieces: { from: number; to: number; color: string; ink: number; shine: number }[] = [];
+  private pieces: { from: number; to: number; color: string; ink: number; shine: number; hang?: boolean; v0: number; v1: number }[] = [];
   private scale: number;
   private warp?: (p: Vec3) => Vec3;
   /** Outline settings of the character this is for. */
@@ -59,7 +61,7 @@ export class Sculpt {
     }
     const verts = this.warp ? points.map(this.warp) : points;
     if (this.keep && !this.keep(mul(verts.reduce((s, p) => add(s, p), [0, 0, 0] as Vec3), 1 / verts.length))) return this;
-    this.pieces.push({ from: this.idx.length, to: this.idx.length + tris.length, color: paint.color, ink: paint.ink ?? 1, shine: paint.shine ?? 0 });
+    this.pieces.push({ from: this.idx.length, to: this.idx.length + tris.length, color: paint.color, ink: paint.ink ?? 1, shine: paint.shine ?? 0, hang: this.hang, v0: this.pos.length / 3, v1: this.pos.length / 3 + verts.length });
     let volume = 0;
     for (let i = 0; i < tris.length; i += 3) volume += dot(verts[tris[i]], cross(verts[tris[i + 1]], verts[tris[i + 2]]));
     const n: Vec3[] = verts.map(() => [0, 0, 0]);
@@ -204,12 +206,15 @@ export class Sculpt {
     return this.piece(verts, tris, paint);
   }
 
-  private flat: { pos: Float32Array; idx: Uint32Array; pieces: { from: number; to: number; color: string; ink: number; shine: number }[] } | null = null;
+  private flat: { pos: Float32Array; idx: Uint32Array; pieces: { from: number; to: number; color: string; ink: number; shine: number; hang?: boolean; v0: number; v1: number }[] } | null = null;
   /** The raw shape in metres, for drawing it as 2D ink. */
   mesh() {
     return (this.flat ??= { pos: new Float32Array(this.pos), idx: new Uint32Array(this.idx), pieces: this.pieces });
   }
 
+  get hangs(): boolean {
+    return this.pieces.some((p) => p.hang);
+  }
   /** Distance to the furthest point, in metres. */
   reach(): number {
     let d = 0;

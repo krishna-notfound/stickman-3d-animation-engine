@@ -128,7 +128,7 @@ export function tailor(w: Work) {
       else if (kind === 'stand') s.tube(loop(40, (a) => body(a, 0.95, 0)), 0.014, { color, ink: 0.6 }, { loop: true });
       else for (const k of [-1, 1]) lay((u, v) => (kind === 'points'
         ? [k * lerp(0.09, reach, u), lerp(0.96, 0.94 - 0.13 * (1 - 0.75 * u), v)]
-        : [k * lerp(0.33 * (1 - v * 0.55), 0.33 * (1 - v * 0.55) + 0.5 * Math.sin(Math.PI * Math.min(1, 0.32 + v * 0.68)), u), lerp(0.96, 0.52, v)]), { color }, 0.011, 9, 22);
+        : [k * lerp(0.34 * (1 - v * 0.3), 0.34 * (1 - v * 0.3) + 0.5 * Math.sin(Math.PI * Math.min(1, 0.32 + v * 0.68)), u), lerp(0.96, 0.52, v)]), { color }, 0.011, 9, 22);
       return T;
     },
     buttons(color = info.accent, o: { az?: number; from?: number; to?: number; count?: number; size?: number } = {}) {
@@ -226,11 +226,12 @@ export function tailor(w: Work) {
         const out = r + flare * v ** 1.15 + fold + 0.002;
         return [p[0] * (1 + out / d), y, p[2] * (1 + out / d)];
       };
+      s.hang = to < 0;
       const cuts = o.stripes ? [0, 0.3, 0.45, 0.72, 0.87, 1] : o.hem ? [0, 0.88, 1] : [0, 1];
       for (let i = 0; i < cuts.length - 1; i++) {
         const [a, b] = [cuts[i], cuts[i + 1]];
         const paint = { color: i % 2 ? o.stripes ?? o.hem ?? color : color, ink: 0.8 };
-        const rows = Math.max(3, Math.round(10 * (b - a)));
+        const rows = Math.max(2, Math.round(Math.max(10, (from - to) * 15) * (b - a) * Math.max(0.7, s.detail)));
         if (open) s.slab((u, v) => at(0.008)(u, lerp(a, b, v)), (u, v) => at(-0.006)(u, lerp(a, b, v)), paint, n, rows);
         else {
           // All the way round: closed rings, so there is no seam down the front.
@@ -239,6 +240,7 @@ export function tailor(w: Work) {
           s.rings([...Array.from({ length: rows + 1 }, (_, j) => ring(0.008, j / rows)), ...Array.from({ length: rows + 1 }, (_, j) => ring(-0.006, 1 - j / rows))], paint, true);
         }
       }
+      s.hang = false;
       return T;
     },
     /** A cape or shawl hanging down the back from the shoulders. Give the wearable `move: sway()` to let it swing. */
