@@ -29,11 +29,11 @@ export interface SolidMaterial { material: THREE.MeshToonMaterial; fill: THREE.C
  * `gloss` adds a soft highlight and `rim` a light edge, which is what makes near-black limbs look round.
  * Bright scene lights are held just under white, so faces keep their shape in any scene.
  */
-export function solidMaterial(o: { map?: THREE.Texture; vertexColors?: boolean; color?: string; gloss?: number; rim?: number; shine?: boolean }): SolidMaterial {
+export function solidMaterial(o: { map?: THREE.Texture; vertexColors?: boolean; color?: string; gloss?: number; rim?: number; shine?: boolean; /** How much light still reaches a shadowed spot, 0 to 1. */ lift?: number }): SolidMaterial {
   const material = new THREE.MeshToonMaterial({ map: o.map ?? null, vertexColors: o.vertexColors ?? false, color: o.color ?? '#ffffff', gradientMap: lightRamp(), toneMapped: false });
   const fill = new THREE.Color('#ffffff');
   const shade = { value: 1 };
-  const uniforms = { uShade: shade, uFill: { value: fill }, uGloss: { value: o.gloss ?? 0.1 }, uRim: { value: o.rim ?? 0 } };
+  const uniforms = { uShade: shade, uFill: { value: fill }, uGloss: { value: o.gloss ?? 0.1 }, uRim: { value: o.rim ?? 0 }, uLift: { value: o.lift ?? 0 } };
   // Only sculpted pieces carry a shine value.
   if (o.shine) material.defines = { ...material.defines, HAS_SHINE: '' };
   material.onBeforeCompile = (s) => {
@@ -42,7 +42,9 @@ export function solidMaterial(o: { map?: THREE.Texture; vertexColors?: boolean; 
       .replace('#include <common>', '#include <common>\n#ifdef HAS_SHINE\nattribute float shine;\nvarying float vShine;\n#endif')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef HAS_SHINE\nvShine = shine;\n#endif');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uFill;\nuniform float uGloss;\nuniform float uRim;\nuniform float uShade;\n#ifdef HAS_SHINE\nvarying float vShine;\n#endif')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uFill;\nuniform float uGloss;\nuniform float uRim;\nuniform float uShade;\nuniform float uLift;\n#ifdef HAS_SHINE\nvarying float vShine;\n#endif')
+      // Shadows from hats and hands stay gentle on faces, so expressions can always be read.
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/\? (getShadow\([^;]*\)) : 1\.0;/g, '? mix(uLift, 1.0, $1) : 1.0;'))
       .replace('#include <opaque_fragment>', /* glsl */ `
         vec3 paint = max(diffuseColor.rgb, vec3(0.004));
         vec3 amount = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / paint;

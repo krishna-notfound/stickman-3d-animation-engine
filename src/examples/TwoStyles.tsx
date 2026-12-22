@@ -46,3 +46,5 @@ export const TwoStyles: React.FC = () => {
     </AbsoluteFill>
   );
 };
+
+export const demo = { id: 'TwoStyles', width: 1280, height: 720, frames: 150, component: TwoStyles };

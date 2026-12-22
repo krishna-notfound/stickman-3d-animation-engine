@@ -1,33 +1,61 @@
 {
   "name": "stickman-3d-animation-engine",
-  "version": "0.2.0",
-  "private": true,
+  "version": "0.3.0",
   "type": "module",
-  "description": "2D-feels-3D character engine: 3D skeleton, locked footsteps, ink renderer",
+  "description": "Cartoon stick characters for React Three Fiber: one performance, drawn as flat 2D ink or solid 3D figures",
+  "keywords": [
+    "stickman",
+    "character",
+    "animation",
+    "three",
+    "react-three-fiber",
+    "remotion",
+    "cartoon",
+    "toon",
+    "rig"
+  ],
+  "license": "MIT",
+  "author": "krishna-notfound",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/krishna-notfound/stickman-3d-animation-engine.git"
+  },
+  "sideEffects": true,
+  "exports": {
+    ".": "./src/engine/index.ts"
+  },
+  "files": [
+    "src/engine"
+  ],
   "scripts": {
     "dev": "remotion studio",
     "new": "node scripts/new.mjs",
     "look": "node scripts/look.mjs",
-    "final": "node scripts/final.mjs",
+    "shot": "node scripts/shot.mjs",
+    "preview": "node scripts/preview.mjs",
+    "speed": "node scripts/speed.mjs",
+    "catalogue": "node scripts/catalogue.ts",
     "check": "tsc --noEmit",
-    "test": "node scripts/test-engine.ts",
-    "sync-engine": "node scripts/sync-engine.mjs"
+    "test": "node scripts/test-engine.ts"
   },
-  "dependencies": {
+  "peerDependencies": {
+    "@react-three/fiber": ">=9",
+    "react": ">=19",
+    "three": ">=0.170"
+  },
+  "devDependencies": {
     "@react-three/fiber": "^9.1.2",
     "@remotion/bundler": "^4.0.400",
-    "@remotion/captions": "^4.0.400",
     "@remotion/cli": "^4.0.400",
     "@remotion/renderer": "^4.0.400",
     "@remotion/three": "^4.0.400",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.0.0",
+    "@types/three": "^0.175.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "remotion": "^4.0.400",
-    "three": "^0.175.0"
-  },
-  "devDependencies": {
-    "@types/react": "^19.0.0",
-    "@types/three": "^0.175.0",
+    "three": "^0.175.0",
     "typescript": "^5.8.0"
   },
   "engines": {

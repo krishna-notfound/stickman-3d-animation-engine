@@ -1,27 +1,21 @@
 /** Demos and reference sheets. Remotion is used only here, never inside src/engine. */
 import React from 'react';
 import { Composition, Folder } from 'remotion';
-import { Hello } from './examples/Hello';
-import { OwnCharacter } from './examples/OwnCharacter';
-import { Family } from './examples/Family';
-import { Friends } from './examples/Friends';
-import { Crowd } from './examples/Crowd';
-import { TwoStyles } from './examples/TwoStyles';
-import { Invented } from './examples/Invented';
 import { Actions, CastSheet, GALLERY_FRAMES, Turnaround } from './sheets/Sheets';
 import { Heads, Options, Poses, Talking, Wardrobe } from './sheets/Studio';
 import { Loose, Pairs, Solo } from './sheets/Acting';
+import { Crowd } from './examples/Crowd';
+import { Invented } from './examples/Invented';
+
+/** Every file in src/examples that exports a `demo` appears by itself. */
+type Demo = { id: string; width: number; height: number; frames: number; component: React.FC };
+const files = (require as unknown as { context: (dir: string, deep: boolean, match: RegExp) => { keys: () => string[]; (key: string): { demo?: Demo } } }).context('./examples', false, /\.tsx$/);
+const examples = files.keys().map((k) => files(k).demo).filter((d): d is Demo => !!d);
 
 export const RemotionRoot: React.FC = () => (
   <>
     <Folder name="Examples">
-      <Composition id="Hello" component={Hello} width={960} height={960} fps={30} durationInFrames={120} />
-      <Composition id="OwnCharacter" component={OwnCharacter} width={960} height={960} fps={30} durationInFrames={120} />
-      <Composition id="Family" component={Family} width={1280} height={960} fps={30} durationInFrames={170} />
-      <Composition id="Friends" component={Friends} width={960} height={960} fps={30} durationInFrames={120} />
-      <Composition id="Crowd" component={Crowd} width={1280} height={720} fps={30} durationInFrames={120} defaultProps={{ count: 30, style: '3d' as const }} />
-      <Composition id="TwoStyles" component={TwoStyles} width={1280} height={720} fps={30} durationInFrames={150} />
-      <Composition id="Invented" component={Invented} width={1280} height={960} fps={30} durationInFrames={150} defaultProps={{ style: '3d' as const }} />
+      {examples.map((d) => <Composition key={d.id} id={d.id} component={d.component} width={d.width} height={d.height} fps={30} durationInFrames={d.frames} />)}
       <Composition id="Invented2D" component={Invented} width={1280} height={960} fps={30} durationInFrames={150} defaultProps={{ style: '2d' as const }} />
     </Folder>
     <Folder name="Speed">
@@ -43,7 +37,7 @@ export const RemotionRoot: React.FC = () => (
       <Composition id="Heads" component={Heads} width={1600} height={900} fps={30} durationInFrames={90} defaultProps={{ solid: true, who: 'shopkeeper,king,student', angle: 0.4 }} />
       {(['2d', '3d'] as const).map((style) => (
         <React.Fragment key={style}>
-          {[0, 1, 2].map((page) => <Composition key={page} id={`Wardrobe-${page + 1}-${style}`} component={Wardrobe} width={1920} height={1320} fps={30} durationInFrames={60} defaultProps={{ style, page }} />)}
+          {[0, 1, 2, 3].map((page) => <Composition key={page} id={`Wardrobe-${page + 1}-${style}`} component={Wardrobe} width={1920} height={page === 3 ? 440 : 1320} fps={30} durationInFrames={60} defaultProps={{ style, page }} />)}
           <Composition id={`Talking-${style}`} component={Talking} width={1920} height={990} fps={30} durationInFrames={40} defaultProps={{ style }} />
           {(['hair', 'hat', 'outfit'] as const).map((part) => <Composition key={part} id={`${part}-${style}`} component={Options} width={1920} height={1000} fps={30} durationInFrames={60} defaultProps={{ style, part, facing: 0.5 }} />)}
           {(['hair', 'hat', 'outfit'] as const).map((part) => <Composition key={part} id={`${part}-back-${style}`} component={Options} width={1920} height={1000} fps={30} durationInFrames={60} defaultProps={{ style, part, facing: 2.5 }} />)}

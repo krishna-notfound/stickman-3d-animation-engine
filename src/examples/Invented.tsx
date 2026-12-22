@@ -186,3 +186,5 @@ export const Invented: React.FC<{ style?: FigureStyle }> = ({ style = '3d' }) =>
     </FigureSettings>
   );
 };
+
+export const demo = { id: 'Invented', width: 1280, height: 960, frames: 150, component: Invented };

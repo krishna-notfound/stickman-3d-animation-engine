@@ -75,3 +75,5 @@ export const Family: React.FC = () => {
     </FigureSettings>
   );
 };
+
+export const demo = { id: 'Family', width: 1280, height: 960, frames: 170, component: Family };

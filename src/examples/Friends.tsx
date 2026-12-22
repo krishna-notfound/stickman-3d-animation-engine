@@ -33,3 +33,5 @@ export const Friends: React.FC = () => {
     </FigureSettings>
   );
 };
+
+export const demo = { id: 'Friends', width: 960, height: 960, frames: 120, component: Friends };

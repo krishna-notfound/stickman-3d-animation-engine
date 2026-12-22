@@ -20,3 +20,5 @@ export const Hello: React.FC = () => {
     </Stage>
   );
 };
+
+export const demo = { id: 'Hello', width: 960, height: 960, frames: 120, component: Hello };

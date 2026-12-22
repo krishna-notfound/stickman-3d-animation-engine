@@ -61,3 +61,5 @@ export const OwnCharacter: React.FC = () => {
     </FigureSettings>
   );
 };
+
+export const demo = { id: 'OwnCharacter', width: 960, height: 960, frames: 120, component: OwnCharacter };

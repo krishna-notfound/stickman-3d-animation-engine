@@ -57,7 +57,7 @@ export const Talking: React.FC<{ style: FigureStyle }> = ({ style }) => {
   );
 };
 
-/** The whole wardrobe on one kind of figure, labelled. Pages of 24. */
+/** The whole wardrobe on one kind of figure, labelled. Pages of 24. Things worn on the back are shown from behind. */
 export const Wardrobe: React.FC<{ style: FigureStyle; page: number; back?: boolean }> = ({ style, page, back }) => {
   const f = useCurrentFrame();
   const items = wardrobeList().filter((w) => !w.tags.includes('built-in')).slice(page * 24, page * 24 + 24);
@@ -68,7 +68,7 @@ export const Wardrobe: React.FC<{ style: FigureStyle; page: number; back?: boole
       outfit: { style: 'plain', color: over ? '#f1ece2' : '#7f9bc4' },
       wear: [{ style: w.id }],
     });
-    return actor({ look, at: [((i % 8) - 3.5) * 1.02, 0], facing: back ? 2.6 : 0.42, seed: i + 1 });
+    return actor({ look, at: [((i % 8) - 3.5) * 1.02, 0], facing: back || w.slot === 'back' ? 2.6 : 0.42, seed: i + 1 });
   }));
   return (
     <>

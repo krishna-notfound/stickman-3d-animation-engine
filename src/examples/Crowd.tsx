@@ -30,3 +30,5 @@ export const Crowd: React.FC<{ count?: number; style?: FigureStyle }> = ({ count
     </FigureSettings>
   );
 };
+
+export const demo = { id: 'Crowd', width: 1280, height: 720, frames: 120, component: Crowd };
