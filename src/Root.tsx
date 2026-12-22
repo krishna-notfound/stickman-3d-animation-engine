@@ -6,9 +6,12 @@ import { Actions, CastSheet, GALLERY_FRAMES, Turnaround } from './sheets/Sheets'
 export const RemotionRoot: React.FC = () => (
   <>
     <Folder name="Sheets">
-      <Composition id="Cast" component={CastSheet} width={1920} height={1080} fps={30} durationInFrames={GALLERY_FRAMES} />
-      <Composition id="Turnaround" component={Turnaround} width={1920} height={1080} fps={30} durationInFrames={GALLERY_FRAMES} />
-      <Composition id="Actions" component={Actions} width={1920} height={1080} fps={30} durationInFrames={GALLERY_FRAMES} />
+      <Composition id="Cast" component={CastSheet} width={1920} height={1080} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: false }} />
+      <Composition id="Cast3D" component={CastSheet} width={1920} height={1080} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: true }} />
+      <Composition id="Turnaround" component={Turnaround} width={1920} height={1080} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: false }} />
+      <Composition id="Turnaround3D" component={Turnaround} width={1920} height={1080} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: true }} />
+      <Composition id="Actions" component={Actions} width={1920} height={1080} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: false }} />
+      <Composition id="Actions3D" component={Actions} width={1920} height={1080} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: true }} />
     </Folder>
   </>
 );

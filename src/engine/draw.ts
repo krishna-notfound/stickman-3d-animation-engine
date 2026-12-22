@@ -99,6 +99,237 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 type P2 = { x: number; y: number };
 
+type At = (az: number, el: number, r?: number) => { x: number; y: number; z: number };
+
+/**
+ * Eyes, brows, mouth, blush and tears, with glasses, beard and moustache in 2D.
+ * `at` places a spot on the head in pixels. The 3D style paints the same face on a real head,
+ * and passes `bare` because it builds glasses, beard and moustache as solid shapes.
+ */
+export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']; look: Look; at: At; R: number; line: number; lit: number; bare?: boolean }): void {
+  const { face: f, at, R, line, lit } = o;
+  const look: Look = o.bare ? { hair: o.look.hair, hat: o.look.hat, outfit: o.look.outfit, blush: o.look.blush } : o.look;
+  const gx = f.gazeX;
+  const gy = f.gazeY;
+  const eyes = [-0.33, 0.33].map((az) => ({ az, ...at(az, 0.06) })).filter((e) => e.z > 0.12);
+  const ink = (w: number) => {
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = line * w;
+  };
+  if (eyes.length) {
+    for (const e of eyes) {
+      const w = clamp(e.z * 1.15, 0.4, 1);
+      const sgn = Math.sign(e.az);
+      const arc = (up: boolean) => {
+        ink(0.72);
+        ctx.beginPath();
+        ctx.moveTo(e.x - R * 0.15 * w, e.y + (up ? R * 0.05 : -R * 0.02));
+        ctx.quadraticCurveTo(e.x, e.y + (up ? -R * 0.13 : R * 0.08), e.x + R * 0.15 * w, e.y + (up ? R * 0.05 : -R * 0.02));
+        ctx.stroke();
+      };
+      const mode = f.eyes === 'wink' ? (sgn > 0 ? 'happy' : 'wide') : f.eyes;
+      if (mode === 'happy') arc(true);
+      else if (mode === 'closed' || f.blink) arc(false);
+      else if (mode === 'wide') {
+        ctx.fillStyle = '#ffffff';
+        ink(0.6);
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y - R * 0.03, R * 0.2 * w, R * 0.22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = INK;
+        ctx.beginPath();
+        ctx.arc(e.x + gx * R * 0.09 * w, e.y - R * 0.03 + gy * R * 0.1, R * 0.052, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Dot eye with a lid. The lid lowers for squint and angry looks.
+        const lid = mode === 'squint' ? 0.02 : mode === 'angry' ? 0.035 : 0.085;
+        const cx = e.x + gx * R * 0.075 * w;
+        const cy = e.y + gy * R * 0.07;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(e.x - R, e.y - R * lid + gy * R * 0.03, R * 2, R);
+        ctx.clip();
+        ctx.fillStyle = INK;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, R * 0.078 * w, R * 0.115, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.beginPath();
+        ctx.arc(cx + lit * R * 0.028, cy - R * 0.03, R * 0.022, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        if (mode !== 'normal') {
+          ink(0.5);
+          const slope = mode === 'angry' ? R * 0.05 * sgn : 0;
+          ctx.beginPath();
+          ctx.moveTo(e.x - R * 0.15 * w, e.y - R * lid + gy * R * 0.03 - (sgn < 0 ? slope : -slope) * -1);
+          ctx.lineTo(e.x + R * 0.15 * w, e.y - R * lid + gy * R * 0.03);
+          ctx.stroke();
+        }
+      }
+      // Brow
+      const by = e.y - R * (0.27 + f.brow * 0.1);
+      const inner = e.x - sgn * R * 0.13 * w;
+      const outer = e.x + sgn * R * 0.15 * w;
+      ink(0.95);
+      ctx.beginPath();
+      ctx.moveTo(inner, by + f.browTilt * R * 0.08);
+      ctx.quadraticCurveTo(e.x, by - R * 0.045, outer, by - f.browTilt * R * 0.06);
+      ctx.stroke();
+    }
+    if (look.blush) {
+      ctx.fillStyle = 'rgba(240,110,120,0.3)';
+      for (const az of [-0.62, 0.62]) {
+        const p = at(az, -0.2);
+        if (p.z < 0.15) continue;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y, R * 0.13 * p.z, R * 0.075, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (look.sunglasses || look.eyepatch) {
+      ink(0.6);
+      for (const e of eyes) {
+        if (look.eyepatch && e.az < 0) continue;
+        ctx.beginPath();
+        ctx.roundRect(e.x - R * 0.24 * clamp(e.z * 1.1, 0.45, 1), e.y - R * 0.13, R * 0.48 * clamp(e.z * 1.1, 0.45, 1), R * 0.29, R * 0.1);
+        ctx.fillStyle = '#17131c';
+        ctx.fill();
+        ctx.stroke();
+        if (look.sunglasses) {
+          ctx.fillStyle = 'rgba(255,255,255,0.35)';
+          ctx.beginPath();
+          ctx.ellipse(e.x + lit * R * 0.08, e.y - R * 0.05, R * 0.075, R * 0.03, -0.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      const l = at(-1.45, 0.16);
+      const r = at(1.45, 0.16);
+      const m = at(0, 0.12);
+      ctx.beginPath();
+      if (l.z > 0) ctx.moveTo(l.x, l.y);
+      else ctx.moveTo(eyes[0].x, m.y);
+      ctx.quadraticCurveTo(m.x, m.y - R * 0.05, r.z > 0 ? r.x : eyes[eyes.length - 1].x, r.z > 0 ? r.y : m.y);
+      ctx.stroke();
+    }
+    if (look.glasses) {
+      ink(0.5);
+      for (const e of eyes) {
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, R * 0.225 * clamp(e.z * 1.1, 0.45, 1), R * 0.215, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (eyes.length === 2) {
+        ctx.beginPath();
+        ctx.moveTo(eyes[0].x + R * 0.225 * clamp(eyes[0].z * 1.1, 0.45, 1), eyes[0].y);
+        ctx.lineTo(eyes[1].x - R * 0.225 * clamp(eyes[1].z * 1.1, 0.45, 1), eyes[1].y);
+        ctx.stroke();
+      }
+      for (const s of [-1, 1]) {
+        const p = at(s * 0.62, 0.07);
+        const q = at(s * 1.45, 0.1);
+        if (q.z < 0.02) continue;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(q.x, q.y);
+        ctx.stroke();
+      }
+    }
+  }
+  if (look.beard) {
+    const p = at(0, -0.78);
+    if (p.z > -0.1) {
+      ctx.fillStyle = look.beard;
+      ctx.beginPath();
+      ctx.ellipse(p.x * 1.05, p.y + R * 0.2, R * 0.62, R * 0.42, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ink(0.6);
+      ctx.stroke();
+    }
+  }
+  const m = at(0, o.look.beard ? -0.33 : -0.4);
+  if (m.z > 0.02) {
+    const w = clamp(m.z * 1.15, 0.45, 1);
+    const open = f.mouthOpen;
+    const hole = (rw: number, rh: number, y = 0) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(m.x, m.y + y, R * rw * w, R * rh, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#4a1420';
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = '#e0566a';
+      ctx.beginPath();
+      ctx.ellipse(m.x, m.y + y + R * rh * 0.85, R * rw * 0.8 * w, R * rh * 0.62, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(m.x - R * rw * w, m.y + y - R * rh, R * rw * 2 * w, R * rh * 0.42);
+      ctx.restore();
+      ink(0.6);
+      ctx.stroke();
+      ctx.restore();
+    };
+    const curve = (bend: number, half = 0.16) => {
+      ink(0.75);
+      ctx.beginPath();
+      ctx.moveTo(m.x - R * half * w, m.y - R * bend * 0.5);
+      ctx.quadraticCurveTo(m.x, m.y + R * bend, m.x + R * half * w, m.y - R * bend * 0.5);
+      ctx.stroke();
+    };
+    const teeth = (half: number, h: number, smile: number) => {
+      ctx.beginPath();
+      ctx.moveTo(m.x - R * half * w, m.y - R * h * smile);
+      ctx.quadraticCurveTo(m.x, m.y - R * h * (1 - smile), m.x + R * half * w, m.y - R * h * smile);
+      ctx.quadraticCurveTo(m.x + R * half * 0.8 * w, m.y + R * h, m.x, m.y + R * h * (1 + smile * 0.4));
+      ctx.quadraticCurveTo(m.x - R * half * 0.8 * w, m.y + R * h, m.x - R * half * w, m.y - R * h * smile);
+      ctx.closePath();
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ink(0.6);
+      ctx.stroke();
+      ctx.save();
+      ctx.clip();
+      ink(0.24);
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(m.x + i * R * half * 0.36 * w, m.y - R);
+        ctx.lineTo(m.x + i * R * half * 0.36 * w, m.y + R);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+    if (open > 0.12 && f.mouth !== 'gasp') hole(0.1 + open * 0.07, 0.05 + open * 0.13, R * open * 0.03);
+    else if (f.mouth === 'grin') teeth(0.3, 0.12, 0.9);
+    else if (f.mouth === 'grit') teeth(0.2, 0.1, 0.12);
+    else if (f.mouth === 'gasp') hole(0.12, 0.17, R * 0.04);
+    else if (f.mouth === 'open') hole(0.24, 0.2, R * 0.02);
+    else if (f.mouth === 'smile') curve(0.14, 0.18);
+    else if (f.mouth === 'frown') curve(-0.13, 0.14);
+    else if (f.mouth === 'worry') {
+      ink(0.7);
+      ctx.beginPath();
+      ctx.moveTo(m.x - R * 0.15 * w, m.y + R * 0.03);
+      ctx.bezierCurveTo(m.x - R * 0.07 * w, m.y - R * 0.12, m.x + R * 0.03 * w, m.y + R * 0.13, m.x + R * 0.15 * w, m.y - R * 0.03);
+      ctx.stroke();
+    } else curve(0.012, 0.085);
+    if (look.moustache) {
+      const y = m.y - R * 0.13;
+      ctx.fillStyle = look.moustache;
+      ctx.beginPath();
+      ctx.moveTo(m.x, y - R * 0.05);
+      ctx.bezierCurveTo(m.x + R * 0.14 * w, y - R * 0.13, m.x + R * 0.28 * w, y + R * 0.02, m.x + R * 0.4 * w, y - R * 0.07);
+      ctx.bezierCurveTo(m.x + R * 0.34 * w, y + R * 0.14, m.x + R * 0.1 * w, y + R * 0.13, m.x, y + R * 0.04);
+      ctx.bezierCurveTo(m.x - R * 0.1 * w, y + R * 0.13, m.x - R * 0.34 * w, y + R * 0.14, m.x - R * 0.4 * w, y - R * 0.07);
+      ctx.bezierCurveTo(m.x - R * 0.28 * w, y + R * 0.02, m.x - R * 0.14 * w, y - R * 0.13, m.x, y - R * 0.05);
+      ctx.fill();
+      ink(0.4);
+      ctx.stroke();
+    }
+  }
+}
+
 export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: Look, view: View, area: Area, o: { lightFrom?: number } = {}): void {
   const H0 = ctx.canvas.height;
   const M = ctx.canvas.width / area.w; // pixels per metre
@@ -484,7 +715,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     g.addColorStop(1, 'rgba(110,80,140,0.5)');
     ctx.fillStyle = g;
     ctx.fillRect(-R * 1.1, -R * 1.1, R * 2.2, R * 2.2);
-    drawFace(at, R);
+    paintFace(ctx, { face: pose.face, look, at, R, line, lit });
     if (H.style !== 'none') {
       const wave = H.style === 'curly' ? (i: number) => Math.sin(i * 1.9) * 0.09 : (i: number) => Math.sin(i * 1.3) * 0.025;
       const front = H.style === 'bald' ? 1.25 : 0.62;
@@ -564,8 +795,6 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     ctx.restore();
   };
 
-  type At = (az: number, el: number, r?: number) => { x: number; y: number; z: number };
-
   const drawTail = (at: At, R: number, color: string, inked: (fill: string, w?: number) => void) => {
     const p = at(Math.PI, 0.35, 1.02);
     const swing = p.x + Math.sign(p.x || 1) * R * 0.22 + pose.hairLag * R * 0.5;
@@ -575,229 +804,6 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     ctx.quadraticCurveTo(swing - R * 0.32 * Math.sign(p.x || 1), p.y + R * 0.5, p.x - R * 0.12 * Math.sign(p.x || 1), p.y + R * 0.16);
     ctx.closePath();
     inked(color, 0.85);
-  };
-
-  const drawFace = (at: At, R: number) => {
-    const f = pose.face;
-    const gx = f.gazeX;
-    const gy = f.gazeY;
-    const eyes = [-0.33, 0.33].map((az) => ({ az, ...at(az, 0.06) })).filter((e) => e.z > 0.12);
-    const ink = (w: number) => {
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = line * w;
-    };
-    if (eyes.length) {
-      for (const e of eyes) {
-        const w = clamp(e.z * 1.15, 0.4, 1);
-        const sgn = Math.sign(e.az);
-        const arc = (up: boolean) => {
-          ink(0.72);
-          ctx.beginPath();
-          ctx.moveTo(e.x - R * 0.15 * w, e.y + (up ? R * 0.05 : -R * 0.02));
-          ctx.quadraticCurveTo(e.x, e.y + (up ? -R * 0.13 : R * 0.08), e.x + R * 0.15 * w, e.y + (up ? R * 0.05 : -R * 0.02));
-          ctx.stroke();
-        };
-        const mode = f.eyes === 'wink' ? (sgn > 0 ? 'happy' : 'wide') : f.eyes;
-        if (mode === 'happy') arc(true);
-        else if (mode === 'closed' || f.blink) arc(false);
-        else if (mode === 'wide') {
-          ctx.fillStyle = '#ffffff';
-          ink(0.6);
-          ctx.beginPath();
-          ctx.ellipse(e.x, e.y - R * 0.03, R * 0.2 * w, R * 0.22, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = INK;
-          ctx.beginPath();
-          ctx.arc(e.x + gx * R * 0.09 * w, e.y - R * 0.03 + gy * R * 0.1, R * 0.052, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          // Dot eye with a lid. The lid lowers for squint and angry looks.
-          const lid = mode === 'squint' ? 0.02 : mode === 'angry' ? 0.035 : 0.085;
-          const cx = e.x + gx * R * 0.075 * w;
-          const cy = e.y + gy * R * 0.07;
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(e.x - R, e.y - R * lid + gy * R * 0.03, R * 2, R);
-          ctx.clip();
-          ctx.fillStyle = INK;
-          ctx.beginPath();
-          ctx.ellipse(cx, cy, R * 0.078 * w, R * 0.115, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = 'rgba(255,255,255,0.92)';
-          ctx.beginPath();
-          ctx.arc(cx + lit * R * 0.028, cy - R * 0.03, R * 0.022, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-          if (mode !== 'normal') {
-            ink(0.5);
-            const slope = mode === 'angry' ? R * 0.05 * sgn : 0;
-            ctx.beginPath();
-            ctx.moveTo(e.x - R * 0.15 * w, e.y - R * lid + gy * R * 0.03 - (sgn < 0 ? slope : -slope) * -1);
-            ctx.lineTo(e.x + R * 0.15 * w, e.y - R * lid + gy * R * 0.03);
-            ctx.stroke();
-          }
-        }
-        // Brow
-        const by = e.y - R * (0.27 + f.brow * 0.1);
-        const inner = e.x - sgn * R * 0.13 * w;
-        const outer = e.x + sgn * R * 0.15 * w;
-        ink(0.95);
-        ctx.beginPath();
-        ctx.moveTo(inner, by + f.browTilt * R * 0.08);
-        ctx.quadraticCurveTo(e.x, by - R * 0.045, outer, by - f.browTilt * R * 0.06);
-        ctx.stroke();
-      }
-      if (look.blush) {
-        ctx.fillStyle = 'rgba(240,110,120,0.3)';
-        for (const az of [-0.62, 0.62]) {
-          const p = at(az, -0.2);
-          if (p.z < 0.15) continue;
-          ctx.beginPath();
-          ctx.ellipse(p.x, p.y, R * 0.13 * p.z, R * 0.075, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      if (look.sunglasses || look.eyepatch) {
-        ink(0.6);
-        for (const e of eyes) {
-          if (look.eyepatch && e.az < 0) continue;
-          ctx.beginPath();
-          ctx.roundRect(e.x - R * 0.24 * clamp(e.z * 1.1, 0.45, 1), e.y - R * 0.13, R * 0.48 * clamp(e.z * 1.1, 0.45, 1), R * 0.29, R * 0.1);
-          ctx.fillStyle = '#17131c';
-          ctx.fill();
-          ctx.stroke();
-          if (look.sunglasses) {
-            ctx.fillStyle = 'rgba(255,255,255,0.35)';
-            ctx.beginPath();
-            ctx.ellipse(e.x + lit * R * 0.08, e.y - R * 0.05, R * 0.075, R * 0.03, -0.5, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-        const l = at(-1.45, 0.16);
-        const r = at(1.45, 0.16);
-        const m = at(0, 0.12);
-        ctx.beginPath();
-        if (l.z > 0) ctx.moveTo(l.x, l.y);
-        else ctx.moveTo(eyes[0].x, m.y);
-        ctx.quadraticCurveTo(m.x, m.y - R * 0.05, r.z > 0 ? r.x : eyes[eyes.length - 1].x, r.z > 0 ? r.y : m.y);
-        ctx.stroke();
-      }
-      if (look.glasses) {
-        ink(0.5);
-        for (const e of eyes) {
-          ctx.beginPath();
-          ctx.ellipse(e.x, e.y, R * 0.225 * clamp(e.z * 1.1, 0.45, 1), R * 0.215, 0, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        if (eyes.length === 2) {
-          ctx.beginPath();
-          ctx.moveTo(eyes[0].x + R * 0.225 * clamp(eyes[0].z * 1.1, 0.45, 1), eyes[0].y);
-          ctx.lineTo(eyes[1].x - R * 0.225 * clamp(eyes[1].z * 1.1, 0.45, 1), eyes[1].y);
-          ctx.stroke();
-        }
-        for (const s of [-1, 1]) {
-          const p = at(s * 0.62, 0.07);
-          const q = at(s * 1.45, 0.1);
-          if (q.z < 0.02) continue;
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(q.x, q.y);
-          ctx.stroke();
-        }
-      }
-    }
-    if (look.beard) {
-      const p = at(0, -0.78);
-      if (p.z > -0.1) {
-        ctx.fillStyle = look.beard;
-        ctx.beginPath();
-        ctx.ellipse(p.x * 1.05, p.y + R * 0.2, R * 0.62, R * 0.42, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ink(0.6);
-        ctx.stroke();
-      }
-    }
-    const m = at(0, look.beard ? -0.33 : -0.4);
-    if (m.z > 0.02) {
-      const w = clamp(m.z * 1.15, 0.45, 1);
-      const open = f.mouthOpen;
-      const hole = (rw: number, rh: number, y = 0) => {
-        ctx.save();
-        ctx.beginPath();
-        ctx.ellipse(m.x, m.y + y, R * rw * w, R * rh, 0, 0, Math.PI * 2);
-        ctx.fillStyle = '#4a1420';
-        ctx.fill();
-        ctx.save();
-        ctx.clip();
-        ctx.fillStyle = '#e0566a';
-        ctx.beginPath();
-        ctx.ellipse(m.x, m.y + y + R * rh * 0.85, R * rw * 0.8 * w, R * rh * 0.62, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(m.x - R * rw * w, m.y + y - R * rh, R * rw * 2 * w, R * rh * 0.42);
-        ctx.restore();
-        ink(0.6);
-        ctx.stroke();
-        ctx.restore();
-      };
-      const curve = (bend: number, half = 0.16) => {
-        ink(0.75);
-        ctx.beginPath();
-        ctx.moveTo(m.x - R * half * w, m.y - R * bend * 0.5);
-        ctx.quadraticCurveTo(m.x, m.y + R * bend, m.x + R * half * w, m.y - R * bend * 0.5);
-        ctx.stroke();
-      };
-      const teeth = (half: number, h: number, smile: number) => {
-        ctx.beginPath();
-        ctx.moveTo(m.x - R * half * w, m.y - R * h * smile);
-        ctx.quadraticCurveTo(m.x, m.y - R * h * (1 - smile), m.x + R * half * w, m.y - R * h * smile);
-        ctx.quadraticCurveTo(m.x + R * half * 0.8 * w, m.y + R * h, m.x, m.y + R * h * (1 + smile * 0.4));
-        ctx.quadraticCurveTo(m.x - R * half * 0.8 * w, m.y + R * h, m.x - R * half * w, m.y - R * h * smile);
-        ctx.closePath();
-        ctx.fillStyle = '#ffffff';
-        ctx.fill();
-        ink(0.6);
-        ctx.stroke();
-        ctx.save();
-        ctx.clip();
-        ink(0.24);
-        for (let i = -2; i <= 2; i++) {
-          ctx.beginPath();
-          ctx.moveTo(m.x + i * R * half * 0.36 * w, m.y - R);
-          ctx.lineTo(m.x + i * R * half * 0.36 * w, m.y + R);
-          ctx.stroke();
-        }
-        ctx.restore();
-      };
-      if (open > 0.12 && f.mouth !== 'gasp') hole(0.1 + open * 0.07, 0.05 + open * 0.13, R * open * 0.03);
-      else if (f.mouth === 'grin') teeth(0.3, 0.12, 0.9);
-      else if (f.mouth === 'grit') teeth(0.2, 0.1, 0.12);
-      else if (f.mouth === 'gasp') hole(0.12, 0.17, R * 0.04);
-      else if (f.mouth === 'open') hole(0.24, 0.2, R * 0.02);
-      else if (f.mouth === 'smile') curve(0.14, 0.18);
-      else if (f.mouth === 'frown') curve(-0.13, 0.14);
-      else if (f.mouth === 'worry') {
-        ink(0.7);
-        ctx.beginPath();
-        ctx.moveTo(m.x - R * 0.15 * w, m.y + R * 0.03);
-        ctx.bezierCurveTo(m.x - R * 0.07 * w, m.y - R * 0.12, m.x + R * 0.03 * w, m.y + R * 0.13, m.x + R * 0.15 * w, m.y - R * 0.03);
-        ctx.stroke();
-      } else curve(0.012, 0.085);
-      if (look.moustache) {
-        const y = m.y - R * 0.13;
-        ctx.fillStyle = look.moustache;
-        ctx.beginPath();
-        ctx.moveTo(m.x, y - R * 0.05);
-        ctx.bezierCurveTo(m.x + R * 0.14 * w, y - R * 0.13, m.x + R * 0.28 * w, y + R * 0.02, m.x + R * 0.4 * w, y - R * 0.07);
-        ctx.bezierCurveTo(m.x + R * 0.34 * w, y + R * 0.14, m.x + R * 0.1 * w, y + R * 0.13, m.x, y + R * 0.04);
-        ctx.bezierCurveTo(m.x - R * 0.1 * w, y + R * 0.13, m.x - R * 0.34 * w, y + R * 0.14, m.x - R * 0.4 * w, y - R * 0.07);
-        ctx.bezierCurveTo(m.x - R * 0.28 * w, y + R * 0.02, m.x - R * 0.14 * w, y - R * 0.13, m.x, y - R * 0.05);
-        ctx.fill();
-        ink(0.4);
-        ctx.stroke();
-      }
-    }
   };
 
   const drawHat = (

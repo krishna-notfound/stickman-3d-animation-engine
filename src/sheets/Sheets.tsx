@@ -3,7 +3,7 @@ import React, { useMemo } from 'react';
 import * as THREE from 'three';
 import { AbsoluteFill, useCurrentFrame } from 'remotion';
 import { ThreeCanvas } from '@remotion/three';
-import { actor, CAST, Character, FACE, type Actor, type Look, type Vec3 } from '../engine';
+import { actor, CAST, Character, Character3D, FACE, type Actor, type Look, type Vec3 } from '../engine';
 import { Box, Camera, usePaint } from '../demo/kit';
 
 export const GALLERY_FRAMES = 90;
@@ -27,8 +27,9 @@ const ACTIONS: Item[] = [
   { name: 'talk', look: CAST.inspector, make: (x) => at(x, 0.4).talk(0, 90) },
 ];
 
-const Stage: React.FC<{ items: Item[]; perRow: number; frame: number }> = ({ items, perRow, frame }) => {
+const Stage: React.FC<{ items: Item[]; perRow: number; frame: number; solid?: boolean }> = ({ items, perRow, frame, solid }) => {
   const slot = (i: number) => ((i % perRow) - (perRow - 1) / 2) * (9 / perRow);
+  const Body = solid ? Character3D : Character;
   const actors = useMemo(() => items.map((it, i) => it.make(slot(i))), [items, perRow]);
   return (
     <AbsoluteFill style={{ backgroundColor: '#efe6da' }}>
@@ -42,7 +43,7 @@ const Stage: React.FC<{ items: Item[]; perRow: number; frame: number }> = ({ ite
               {items.map((it, i) => (Math.floor(i / perRow) === row ? (
                 <group key={it.name + i}>
                   {it.prop?.(slot(i))}
-                  <Character actor={actors[i]} look={it.look} frame={frame} camera={cam.pos} light={LIGHT} />
+                  <Body actor={actors[i]} look={it.look} frame={frame} camera={cam.pos} light={LIGHT} />
                 </group>
               ) : null))}
             </ThreeCanvas>
@@ -70,17 +71,17 @@ const Floor: React.FC = () => {
   );
 };
 
-export const Actions: React.FC = () => <Stage items={ACTIONS} perRow={6} frame={useCurrentFrame()} />;
+export const Actions: React.FC<{ solid?: boolean }> = ({ solid }) => <Stage solid={solid} items={ACTIONS} perRow={6} frame={useCurrentFrame()} />;
 
 const TURN: Item[] = [
   ...Array.from({ length: 8 }, (_, i): Item => ({ name: `raju ${i * 45}°`, look: CAST.raju, make: (x) => at(x, (i * Math.PI) / 4, i) })),
   ...Array.from({ length: 8 }, (_, i): Item => ({ name: `samurai ${i * 45}°`, look: CAST.samurai, make: (x) => at(x, (i * Math.PI) / 4, i, CAST.samurai) })),
 ];
-export const Turnaround: React.FC = () => {
+export const Turnaround: React.FC<{ solid?: boolean }> = ({ solid }) => {
   const items = useMemo(() => TURN, []);
-  return <Stage items={items} perRow={8} frame={useCurrentFrame()} />;
+  return <Stage solid={solid} items={items} perRow={8} frame={useCurrentFrame()} />;
 };
 
 const ALL: Item[] = (Object.keys(CAST) as (keyof typeof CAST)[]).map((k, i) => ({ name: k, look: CAST[k], make: (x) => at(x, 0.4 * (i % 2 ? 1 : -1), i, CAST[k]) }));
 /** The whole ready-made cast on one sheet. */
-export const CastSheet: React.FC = () => <Stage items={ALL} perRow={8} frame={useCurrentFrame()} />;
+export const CastSheet: React.FC<{ solid?: boolean }> = ({ solid }) => <Stage solid={solid} items={ALL} perRow={8} frame={useCurrentFrame()} />;

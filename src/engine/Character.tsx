@@ -29,7 +29,8 @@ function fitCard(card: Card, a: Area, perMetre: number) {
   card.ctx.canvas.height = h;
 }
 
-const contactTexture = (() => {
+/** Soft dark spot under a foot. */
+export const contactTexture = (() => {
   let t: THREE.CanvasTexture | null = null;
   return () => {
     if (t) return t;
@@ -65,8 +66,8 @@ export interface CharacterProps {
 }
 
 /** Scene camera and light, provided by `defineScene`. */
-export const StageContext = createContext<{ camera: Vec3; light: Vec3; tint: string } | null>(null);
-const useStage = () => useContext(StageContext) ?? { camera: [0, 1.2, 5] as Vec3, light: [-0.5, 1, 0.6] as Vec3, tint: '#ffffff' };
+export const StageContext = createContext<{ camera: Vec3; light: Vec3; tint: string; style?: '2d' | '3d' } | null>(null);
+export const useStage = () => useContext(StageContext) ?? { style: undefined, camera: [0, 1.2, 5] as Vec3, light: [-0.5, 1, 0.6] as Vec3, tint: '#ffffff' };
 
 
 export const Character: React.FC<CharacterProps> = (props) => {

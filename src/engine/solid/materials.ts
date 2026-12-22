@@ -1,0 +1,76 @@
+/** Materials of the 3D style: soft cartoon shading that follows the scene's lights, and the ink outline. */
+import * as THREE from 'three';
+import { INK } from '../draw.ts';
+
+let ramp: THREE.DataTexture | null = null;
+/** Light falls off in one soft step, like a painted cartoon, instead of a long gradient. */
+function lightRamp(): THREE.DataTexture {
+  if (ramp) return ramp;
+  const n = 256;
+  const d = new Uint8Array(n * 4);
+  const s = (x: number, a: number, b: number) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  for (let i = 0; i < n; i++) {
+    const x = i / (n - 1);
+    const v = 0.06 + 0.72 * s(x, 0.4, 0.62) + 0.22 * s(x, 0.6, 0.95);
+    d.set([v * 255, v * 255, v * 255, 255], i * 4);
+  }
+  ramp = new THREE.DataTexture(d, n, 1);
+  ramp.minFilter = ramp.magFilter = THREE.LinearFilter;
+  ramp.needsUpdate = true;
+  return ramp;
+}
+
+export interface SolidMaterial { material: THREE.MeshToonMaterial; fill: THREE.Color }
+
+/**
+ * `gloss` adds a soft highlight and `rim` a light edge, which is what makes near-black limbs look round.
+ * Bright scene lights are held just under white, so faces keep their shape in any scene.
+ */
+export function solidMaterial(o: { map?: THREE.Texture; vertexColors?: boolean; color?: string; gloss?: number; rim?: number }): SolidMaterial {
+  const material = new THREE.MeshToonMaterial({ map: o.map ?? null, vertexColors: o.vertexColors ?? false, color: o.color ?? '#ffffff', gradientMap: lightRamp(), toneMapped: false });
+  const fill = new THREE.Color('#ffffff');
+  const uniforms = { uFill: { value: fill }, uGloss: { value: o.gloss ?? 0.1 }, uRim: { value: o.rim ?? 0 } };
+  material.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uFill;\nuniform float uGloss;\nuniform float uRim;')
+      .replace('#include <opaque_fragment>', /* glsl */ `
+        vec3 paint = max(diffuseColor.rgb, vec3(0.004));
+        vec3 amount = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / paint;
+        // A little light of its own keeps the shaded side readable in dark scenes.
+        amount += uFill * vec3(0.075, 0.06, 0.1);
+        float peak = max(amount.r, max(amount.g, amount.b));
+        float held = peak < 0.7 ? peak : 0.7 + 0.32 * (1.0 - exp(-(peak - 0.7) / 0.32));
+        amount *= held / max(peak, 0.001);
+        outgoingLight = paint * amount;
+        vec3 eye = normalize(vViewPosition);
+        float edge = 1.0 - clamp(dot(normal, eye), 0.0, 1.0);
+        #if NUM_DIR_LIGHTS > 0
+          vec3 sun = directionalLights[0].direction;
+          float shine = smoothstep(0.9, 0.99, dot(normal, normalize(sun + eye * 1.4)));
+          float side = 0.35 + 0.65 * smoothstep(-0.3, 0.6, dot(normal, sun));
+        #else
+          float shine = 0.0;
+          float side = 0.6;
+        #endif
+        outgoingLight += amount * (shine * uGloss + smoothstep(0.35, 0.95, edge) * uRim * side);
+        #include <opaque_fragment>`);
+  };
+  return { material, fill };
+}
+
+let hull: THREE.MeshBasicMaterial | null = null;
+/** Outline: the back of the same shape, grown along its normals. About as wide as the 2D ink line. */
+export function inkMaterial(): THREE.MeshBasicMaterial {
+  if (hull) return hull;
+  hull = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide, toneMapped: false });
+  hull.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float ink;')
+      .replace('#include <begin_vertex>', 'vec3 transformed = position + normal * ink * 0.0155;');
+  };
+  return hull;
+}
