@@ -7,6 +7,7 @@
  *  - `pose()` is a pure function of the frame number, so Remotion can render frames in any order.
  *  - Eyes move first, the head follows, then the body.
  */
+import { custom, customNames, nearest } from './custom.ts';
 import type { Look } from './draw.ts';
 import {
   add, clamp, dist, dot, forwardOf, lerp, lerp3, monotone, mul, ramp, rightOf, sub, twoBone, wrapPi, EASE,
@@ -14,13 +15,17 @@ import {
 } from './math.ts';
 
 export type Side = 'L' | 'R';
-export type Eyes = 'normal' | 'wide' | 'happy' | 'closed' | 'squint' | 'wink' | 'angry';
-export type Mouth = 'flat' | 'smile' | 'grin' | 'open' | 'gasp' | 'worry' | 'grit' | 'frown';
+export type Eyes = 'normal' | 'wide' | 'happy' | 'closed' | 'squint' | 'wink' | 'angry' | (string & {});
+export type Mouth = 'flat' | 'smile' | 'grin' | 'open' | 'gasp' | 'worry' | 'grit' | 'frown' | (string & {});
 
 /** Body sizes in metres. Change these to get tall, short, wide or thin characters. */
 export interface Build {
   hip: number; leg: number; foot: number; torso: number; waist: number; chest: number; depth: number;
   head: number; arm: number; shoulder: number;
+  /** Head shape: width and height (1 is round), and 0 to 1 for how boxy it is. */
+  headWide?: number; headTall?: number; headSquare?: number;
+  /** 0 is the usual bean, 1 is a box. */
+  bodySquare?: number;
 }
 export const DEFAULT_BUILD: Build = {
   hip: 0.67, leg: 0.345, foot: 0.125, torso: 0.5, waist: 0.165, chest: 0.115, depth: 0.115,
@@ -32,23 +37,43 @@ export const CHANNELS = {
   yaw: 0, lean: 0, sway: 0, twist: 0, crouch: 0, lift: 0, shiftF: 0, shiftR: 0, squash: 1,
   headYaw: 0, headPitch: 0, headRoll: 0, headPop: 0,
   swingL: 0.05, swingR: 0.05, outL: 0.2, outR: 0.2, bendL: 0.3, bendR: 0.3,
-  gazeX: 0, gazeY: 0, brow: 0, browTilt: 0, mouthOpen: 0, sweat: 0,
+  gazeX: 0, gazeY: 0, brow: 0, browTilt: 0, mouthOpen: 0, sweat: 0, tears: 0,
+  /** Extra head pitch with no limit, for lying down. */
+  headTilt: 0,
 } as const;
 export type Channel = keyof typeof CHANNELS;
 
 /** World point, body-relative point ({right, up, forward} from the hips), or a function of the frame. */
 export type Target = Vec3 | { right: number; up: number; forward: number } | ((t: number) => Vec3);
 
-export interface FootPose { ankle: Vec3; toe: Vec3; planted: boolean }
+export interface FootPose { ankle: Vec3; toe: Vec3; planted: boolean; /** Height of the ground below. */ floor?: number }
 export interface LimbPose { a: Vec3; mid: Vec3; end: Vec3 }
 export interface Pose {
   frame: number; build: Build; root: Vec3; yaw: number; hips: Vec3; torsoTop: Vec3; torsoYaw: number; squash: number;
   headCenter: Vec3; headYaw: number; headPitch: number; headRoll: number; headPop: number; hairLag: number;
   armL: LimbPose; armR: LimbPose; legL: LimbPose; legR: LimbPose; footL: FootPose; footR: FootPose;
-  face: { eyes: Eyes; mouth: Mouth; brow: number; browTilt: number; gazeX: number; gazeY: number; mouthOpen: number; blink: boolean; sweat: number };
+  face: { eyes: Eyes; mouth: Mouth; brow: number; browTilt: number; gazeX: number; gazeY: number; mouthOpen: number; blink: boolean; sweat: number; tears?: number };
 }
 
 export interface Give { start: number; take: number; end: number; from: Side; side: Side }
+/** An object in flight. `at` gives its position on any frame. */
+export interface Throw { start: number; release: number; land: number; side: Side; target: Vec3; at: (f: number, from?: Vec3) => Vec3; /** Set by `receive()`. */ caught?: { by: Actor; side: Side } }
+/** A straight flight of stairs. Give `ground` to the actor and the treads to `climb()`. */
+export interface Stairs { ground: (x: number, z: number) => number; treads: Vec3[]; facing: number; rise: number; depth: number; top: number }
+export function stairs(o: { at: [number, number]; facing?: number; count?: number; rise?: number; depth?: number }): Stairs {
+  const facing = o.facing ?? Math.PI / 2;
+  const count = o.count ?? 5;
+  const rise = o.rise ?? 0.16;
+  const depth = o.depth ?? 0.32;
+  const f = forwardOf(facing);
+  const along = (x: number, z: number) => (x - o.at[0]) * f[0] + (z - o.at[1]) * f[2];
+  return {
+    facing, rise, depth, top: count * rise,
+    ground: (x, z) => clamp(Math.floor(along(x, z) / depth + 1 + 1e-6), 0, count) * rise,
+    treads: Array.from({ length: count }, (_, i) => [o.at[0] + f[0] * (i + 0.5) * depth, (i + 1) * rise, o.at[1] + f[2] * (i + 0.5) * depth]),
+  };
+}
+export type Dance = 'bounce' | 'disco' | 'twist' | 'bhangra';
 export interface Strike { start: number; hit: number; end: number; side: Side; tool: number }
 /** How far a tool leans forward from upright when it lands. */
 const TOOL_HIT = 1.3;
@@ -59,9 +84,18 @@ export function toolAngle(s: Strike, f: number): number {
   return lerp(hit, 0.35, ramp(f, s.end - 12, s.end));
 }
 
-export type WalkStyle = 'walk' | 'sneak' | 'run' | 'tired' | 'strut';
-interface Gait { step: number; frames: number; lift: number; lean: number; crouch: number; arms: number; width: number; air: number }
-export const GAITS: Record<WalkStyle, Gait> = {
+export type WalkStyle = 'walk' | 'sneak' | 'run' | 'tired' | 'strut' | (string & {});
+export interface Gait {
+  /** Step length in metres, and frames for each step. */
+  step: number; frames: number;
+  /** How high the feet lift, forward lean, how low the body sinks, and arm swing (1 is normal). */
+  lift: number; lean: number; crouch: number; arms: number;
+  /** Distance of each foot from the middle line, and frames off the ground between steps. */
+  width: number; air: number;
+  /** Body rock from side to side, extra hop, and head bob on every step. */
+  sway?: number; bounce?: number; nod?: number;
+}
+export const GAITS: Record<string, Gait> = {
   walk: { step: 0.62, frames: 12, lift: 0.075, lean: 0.07, crouch: 0, arms: 1, width: 0.055, air: 0 },
   sneak: { step: 0.44, frames: 17, lift: 0.17, lean: 0.3, crouch: 0.1, arms: 0.25, width: 0.07, air: 0 },
   run: { step: 0.8, frames: 7, lift: 0.2, lean: 0.27, crouch: 0.03, arms: 1.5, width: 0.04, air: 1.6 },
@@ -69,7 +103,13 @@ export const GAITS: Record<WalkStyle, Gait> = {
   strut: { step: 0.6, frames: 14, lift: 0.11, lean: -0.06, crouch: 0, arms: 1.35, width: 0.03, air: 0 },
 };
 
-export const EXPRESSIONS: Record<string, { eyes: Eyes; mouth: Mouth; brow: number; tilt: number; sweat?: number }> = {
+/** Name your own way of walking. Anything left out is taken from `from` (the normal walk). */
+export function defineWalk(name: string, gait: Partial<Gait>, from: WalkStyle = 'walk'): string {
+  GAITS[name] = { ...GAITS[from], ...gait };
+  return name;
+}
+
+export const EXPRESSIONS: Record<string, { eyes: Eyes; mouth: Mouth; brow: number; tilt: number; sweat?: number; tears?: number }> = {
   neutral: { eyes: 'normal', mouth: 'flat', brow: 0, tilt: 0 },
   happy: { eyes: 'happy', mouth: 'grin', brow: 0.5, tilt: 0 },
   smile: { eyes: 'normal', mouth: 'smile', brow: 0.3, tilt: 0 },
@@ -82,8 +122,21 @@ export const EXPRESSIONS: Record<string, { eyes: Eyes; mouth: Mouth; brow: numbe
   curious: { eyes: 'normal', mouth: 'flat', brow: 0.7, tilt: 0.2 },
   laugh: { eyes: 'closed', mouth: 'open', brow: 0.6, tilt: 0 },
   asleep: { eyes: 'closed', mouth: 'flat', brow: -0.1, tilt: -0.1 },
+  cry: { eyes: 'closed', mouth: 'frown', brow: 0.5, tilt: -1.1, tears: 1 },
+  love: { eyes: 'happy', mouth: 'smile', brow: 0.4, tilt: -0.2 },
+  dizzy: { eyes: 'squint', mouth: 'worry', brow: 0.6, tilt: -0.5 },
+  effort: { eyes: 'squint', mouth: 'grit', brow: 0, tilt: 0.5, sweat: 0.6 },
 };
 export type Expression = keyof typeof EXPRESSIONS;
+/** Name your own expression. `eyes` and `mouth` may be built-in shapes or ones from `defineEyes` and `defineMouth`. */
+export function defineExpression(name: string, e: { eyes?: Eyes; mouth?: Mouth; brow?: number; tilt?: number; sweat?: number; tears?: number }): string {
+  EXPRESSIONS[name] = { eyes: 'normal', mouth: 'flat', brow: 0, tilt: 0, ...e };
+  return name;
+}
+const unknown = (kind: string, name: string, options: string[], define: string) => {
+  const near = nearest(name, options);
+  return new Error(`Unknown ${kind} "${name}".${near ? ` Did you mean "${near}"?` : ''} Use one of: ${options.join(', ')}. Or make your own with ${define}('${name}', ...).`);
+};
 
 /** Frame offsets and weights used to smooth the arm swing. */
 const PENDULUM: [number, number][] = [[-5, 0.12], [-3.5, 0.2], [-2, 0.24], [-0.5, 0.2], [1, 0.14], [2.5, 0.1]];
@@ -94,7 +147,7 @@ interface FootEvent { lift: number; land: number; pos: Vec3; yaw: number; height
 interface HandMove { t: number; in: number; end: number; out: number; target: Target; ease: EaseName; arc: number }
 interface Gaze { t: number; target: Target | null }
 
-export interface ActorOptions { /** A character from CAST, character() or extra(). */ look?: Look & { build?: Partial<Build> }; at?: [number, number]; facing?: number; build?: Partial<Build>; seed?: number; ground?: (x: number, z: number) => number }
+export interface ActorOptions { /** A character from CAST, character() or extra(). */ look?: Look & { build?: Partial<Build> }; at?: [number, number]; facing?: number; build?: Partial<Build>; seed?: number; /** Draw this actor in 2D or 3D, whatever the scene uses. */ style?: '2d' | '3d'; ground?: (x: number, z: number) => number }
 
 /** Named directions for `facing` and `turnTo`, as seen by a camera on the +Z side. */
 export const FACE = { camera: 0, right: Math.PI / 2, left: -Math.PI / 2, away: Math.PI, cameraRight: 0.75, cameraLeft: -0.75 };
@@ -102,6 +155,7 @@ export const FACE = { camera: 0, right: Math.PI / 2, left: -Math.PI / 2, away: M
 export class Actor {
   readonly build: Build;
   readonly look: Look;
+  readonly style?: '2d' | '3d';
   /** What this actor does and when. The scene checker reads it. */
   readonly log: { t: number; kind: string; until: number }[] = [];
   /** Mistakes noticed while directing, in plain words. */
@@ -121,6 +175,7 @@ export class Actor {
   private armSwing: { t0: number; t1: number; amount: number }[] = [];
   private ground: (x: number, z: number) => number;
   private seed: number;
+  private flat: boolean;
   private busyUntil = -Infinity;
   private tips: { t0: number; t1: number; side: Side }[] = [];
   private coreCache = new Map<number, ReturnType<Actor['computeCore']>>();
@@ -129,7 +184,9 @@ export class Actor {
     this.build = { ...DEFAULT_BUILD, ...o.look?.build, ...o.build };
     this.look = o.look ?? { hair: { style: 'short', color: '#3a2620' }, hat: { style: 'none', color: '#000000' }, outfit: { style: 'plain', color: '#6d7a92' } };
     this.ground = o.ground ?? (() => 0);
+    this.flat = !o.ground;
     this.seed = o.seed ?? 1;
+    this.style = o.style;
     const [x, z] = o.at ?? [0, 0];
     const yaw = o.facing ?? 0;
     this.keys.yaw = [{ t: -1e6, v: yaw, ease: 'inOut' }];
@@ -193,6 +250,7 @@ export class Actor {
   /** Walk to [x, z], starting at `t`. Returns the frame of arrival. */
   walkTo(to: [number, number], t: number, o: { style?: WalkStyle; turn?: boolean; frames?: number; armSwing?: number } = {}): number {
     const g = GAITS[o.style ?? 'walk'];
+    if (!g) throw unknown('walk style', o.style!, Object.keys(GAITS), 'defineWalk');
     const from: Vec3 = [monotone(this.pathX, t), 0, monotone(this.pathZ, t)];
     const goal: Vec3 = [to[0], 0, to[1]];
     const D = dist(from, goal);
@@ -229,6 +287,9 @@ export class Actor {
       this.pathX.push({ t: t1, v: body[0] });
       this.pathZ.push({ t: t1, v: body[2] });
       if (g.air) this.pulse('lift', t1 - F * 0.75, 0.05, F * 0.35, 0, F * 0.4);
+      if (g.bounce) this.pulse('lift', t1 - F * 0.7, g.bounce, F * 0.35, 0, F * 0.35);
+      if (g.sway) this.pulse('sway', t1 - F * 0.9, side === 'R' ? g.sway : -g.sway, F * 0.5, F * 0.1, F * 0.6);
+      if (g.nod) this.pulse('headPitch', t1 - F * 0.5, g.nod, F * 0.4, 0, F * 0.5);
       prev = d;
       side = side === 'L' ? 'R' : 'L';
     }
@@ -280,7 +341,7 @@ export class Actor {
   }
   /** Change expression on one exact frame, with a small head accent. */
   face(e: Expression, t: number, accent = 1): this {
-    if (!EXPRESSIONS[e]) throw new Error(`Unknown expression "${e}". Use one of: ${Object.keys(EXPRESSIONS).join(', ')}`);
+    if (!EXPRESSIONS[e]) throw unknown('expression', e, Object.keys(EXPRESSIONS), 'defineExpression');
     this.faces.push({ t, e });
     if (accent) this.note(`face "${e}"`, t, t + 8);
     this.faces.sort((a, b) => a.t - b.t);
@@ -299,6 +360,15 @@ export class Actor {
     this.note('talk', t0, t1);
     for (let t = t0 + 2; t < t1 - 8; t += 19) this.pulse('headPitch', t, 0.07, 4, 0, 8);
     return this;
+  }
+
+  /** Play an action made with `defineAction`. Returns the frame when it ends. */
+  act(name: string, t: number, options: object = {}): number {
+    const run = custom('action', name);
+    if (!run) throw unknown('action', name, customNames('action'), 'defineAction');
+    const end = run(this, t, options as never);
+    this.note(name, t, end);
+    return end;
   }
 
   // ---------------------------------------------------------------- action presets
@@ -496,6 +566,364 @@ export class Actor {
     return this.pulse('lean', t, 0.34, 8, until - t - 8, 10).pulse('crouch', t, 0.05, 8, until - t - 8, 10);
   }
 
+  /**
+   * Fall flat and stay down. With `until`, get up again from that frame.
+   * Returns the frame of the hit, and the frame when standing again.
+   */
+  fallOver(t: number, o: { way?: 'back' | 'forward'; until?: number } = {}): { hit: number; end: number } {
+    const back = (o.way ?? 'back') === 'back';
+    this.face('shock', t, 1.2);
+    this.note('fallOver', t, t + 14);
+    const arms = (f: number, s: number): Vec3 => {
+      const c = this.core(f);
+      return add(add(c.hips, mul(c.axis, back ? 0.62 : 0.72)), add(mul(rightOf(c.yaw), s * (back ? 0.5 : 0.36)), [0, 0.03 - c.hips[1] + this.level(c.hips[0], c.hips[2]), 0]));
+    };
+    for (const s of ['L', 'R'] as const) {
+      const k = s === 'R' ? 1 : -1;
+      // Arms fly up on the way down, then flop on the floor.
+      this.hand(s, t, { right: 0.42 * k, up: 0.62, forward: back ? 0.25 : 0.3 }, { frames: 6, ease: 'out' });
+      this.hand(s, t + 9, (f) => arms(f, k), { frames: 6, ease: 'in', until: o.until });
+    }
+    const end = this.lay(t, 12, back, o.until, 'in');
+    this.pulse('squash', t + 12, -0.09, 1, 1, 7).pulse('headPop', t + 12, 0.07, 1, 0, 7);
+    this.pulse('crouch', t + 14, -0.05, 3, 0, 4);
+    return { hit: t + 12, end };
+  }
+  /** Lie down on the back without hurry. Returns the frame when lying, and when standing again. */
+  lieDown(t: number, o: { until?: number } = {}): { down: number; end: number } {
+    this.note('lieDown', t, t + 34);
+    for (const s of ['L', 'R'] as const) {
+      const k = s === 'R' ? 1 : -1;
+      this.hand(s, t + 6, (f) => { const p = this.bodyPoint(f, 0.3 * k, 0.1, 0); return [p[0], this.level(p[0], p[2]) + 0.04, p[2]]; }, { frames: 16, until: t + 26, out: 8 });
+      this.hand(s, t + 28, (f) => { const p = this.bodyPoint(f, 0.06 * k, 0.24, 0); return [p[0], p[1] + 0.17, p[2]]; }, { frames: 10, until: o.until });
+    }
+    return { down: t + 34, end: this.lay(t, 34, true, o.until, 'inOut') };
+  }
+  /** Shared by falls and lying down: takes the hips to the floor and the legs out straight. */
+  private lay(t: number, F: number, back: boolean, until: number | undefined, ease: EaseName): number {
+    const b = this.build;
+    const up = 26;
+    const stay = until === undefined ? 1e6 : until - t - F;
+    const floor = Math.max(0.1, (back ? b.depth * (b.waist / 0.165) * 1.12 : b.depth * (b.waist / 0.165) * 1.12) - 0.01);
+    this.pulse('crouch', t, b.hip - floor, F, stay, up, ease);
+    this.pulse('lean', t, back ? -1.5 : 1.5, F, stay, up, ease);
+    // Hips land where the legs can lie straight.
+    const reach = b.leg * 1.8;
+    this.pulse('shiftF', t, back ? -reach * 0.62 : reach * 0.9 + 0.14, F, stay, up);
+    this.pulse('headTilt', t, back ? -0.72 : 0.35, F, stay, up, ease);
+    const yaw = this.channel('yaw', t);
+    const root = this.core(t).root;
+    const fwd = forwardOf(yaw);
+    if (back) for (const [i, s] of (['L', 'R'] as const).entries()) {
+      const home = this.stancePoint(root, yaw, s);
+      const out = add(home, mul(fwd, reach * 0.36));
+      this.step(s, t + F * 0.1 + i, t + F + 1 + i, out, yaw, Math.min(0.3, 3.4 / F), 0.2);
+      if (until !== undefined) this.step(s, until + 3 + i * 7, until + 13 + i * 7, home, this.toeOut(yaw, s), 0.08, 0.3);
+    }
+    // Lying feet point up (on the back) or stand on the toes (on the front).
+    this.override(t, until === undefined ? Infinity : until + 14, (p, f) => {
+      const w = ramp(f, t + F * 0.4, t + F) * (until === undefined ? 1 : 1 - ramp(f, until, until + 13));
+      for (const foot of [p.footL, p.footR]) {
+        const d = sub(foot.toe, foot.ankle);
+        const l = dist(foot.toe, foot.ankle);
+        const to: Vec3 = back ? [d[0] * 0.25, l * 0.97, d[2] * 0.25] : [d[0] * 0.2, -l * 0.9, d[2] * 0.2];
+        if (!back) foot.ankle = add(foot.ankle, [0, l * 0.9 * w, 0]);
+        foot.toe = add(foot.ankle, lerp3(d, to, w));
+      }
+      for (const [leg, foot] of [[p.legL, p.footL], [p.legR, p.footR]] as const) {
+        const ik = twoBone(leg.a, foot.ankle, b.leg, b.leg, back ? add([0, 1, 0], mul(fwd, 0.3)) : add([0, -0.6, 0], fwd), 1.2);
+        // Knees may bend up, never into the floor.
+        leg.mid = lerp3(leg.mid, [ik.mid[0], Math.max(ik.mid[1], 0.03), ik.mid[2]], w);
+        leg.end = foot.ankle;
+      }
+    });
+    const end = until === undefined ? t + F : until + up + 2;
+    this.busyUntil = Math.max(this.busyUntil, end);
+    return end;
+  }
+
+  /** Go to sleep. Standing or sitting, the head sinks; after `lieDown` it keeps lying. */
+  sleep(t: number, until = Infinity): this {
+    this.note('sleep', t, Number.isFinite(until) ? until : t + 40);
+    const lying = Math.abs(this.channel('lean', t + 1)) > 1;
+    const n = Number.isFinite(until) ? until - t : 1e6;
+    this.face('asleep', t, 0);
+    if (!lying) this.pulse('headPitch', t, 0.42, 26, n - 30, 5).pulse('lean', t, 0.09, 26, n - 30, 5);
+    // Slow, deep breaths, and a head that nearly drops and catches itself.
+    for (let f = t; f < t + Math.min(n - 10, 900); f += 58) {
+      this.pulse('squash', f, 0.04, 26, 2, 28);
+      if (!lying) this.pulse('headPitch', f + 30, 0.13, 22, 0, 4);
+    }
+    if (Number.isFinite(until)) this.face('shock', until, 1);
+    return this;
+  }
+
+  /** Sob with running tears. */
+  cry(t: number, until: number): this {
+    this.note('cry', t, until);
+    this.face('cry', t, 0.6);
+    this.pulse('headPitch', t, 0.14, 8, until - t - 8, 10).pulse('lean', t, 0.08, 8, until - t - 8, 10);
+    for (let f = t + 4; f < until - 8; f += 11) this.pulse('squash', f, 0.05, 3, 0, 6).pulse('mouthOpen', f, 0.75, 3, 2, 5).pulse('headPitch', f, -0.09, 3, 0, 6);
+    // One hand wipes the cheek.
+    const wipe = (f: number): Vec3 => {
+      const c = this.core(f);
+      const fwd = forwardOf(c.torsoYaw);
+      const r = this.build.head;
+      return add(c.headBase, add(mul(fwd, r * 0.86), add(mul(rightOf(c.torsoYaw), r * (0.62 + 0.1 * Math.sin(f * 0.5))), [0, -r * (0.42 + 0.12 * Math.sin(f * 0.5 + 1)), 0])));
+    };
+    return this.hand('R', t + 8, wipe, { frames: 9, until });
+  }
+
+  /** Dance on the spot. `beat` is the number of frames in one beat. */
+  dance(t: number, until: number, o: { style?: Dance; beat?: number } = {}): this {
+    const style = o.style ?? 'bounce';
+    const B = o.beat ?? 14;
+    this.note('dance', t, until);
+    const yaw = this.channel('yaw', t);
+    const root = this.core(t).root;
+    const home = (s: Side) => this.stancePoint(root, yaw, s);
+    const n = Math.max(1, Math.floor((until - t) / B));
+    const wave = (f: number, k = 1) => Math.sin(((f - t) / B) * Math.PI * k);
+    for (let i = 0; i < n; i++) {
+      const f = t + i * B;
+      const side: Side = i % 2 ? 'L' : 'R';
+      const k = side === 'R' ? 1 : -1;
+      this.pulse('crouch', f, style === 'twist' ? 0.1 : 0.055, B * 0.4, 0, B * 0.55);
+      this.pulse('headPitch', f, 0.1, B * 0.4, 0, B * 0.5);
+      if (style === 'bounce' || style === 'disco') {
+        // Step out to one side, and close.
+        const out = add(home(side), mul(rightOf(yaw), 0.13 * k));
+        this.step(side, f + 1, f + B * 0.45, out, this.toeOut(yaw, side), 0.07, 0.2).step(side, f + B * 0.55, f + B * 0.98, home(side), this.toeOut(yaw, side), 0.04, 0.2);
+        this.pulse('shiftR', f, 0.06 * k, B * 0.45, 0, B * 0.55).pulse('sway', f, -0.13 * k, B * 0.45, 0, B * 0.55);
+      }
+      if (style === 'bhangra') {
+        this.step(side, f + 1, f + B * 0.9, home(side), this.toeOut(yaw, side), 0.26, 0.2);
+        this.pulse('lift', f + B * 0.15, 0.05, B * 0.3, 0, B * 0.35).pulse('sway', f, -0.1 * k, B * 0.45, 0, B * 0.5);
+      }
+      if (style === 'twist') this.pulse('twist', f, 0.5 * k, B * 0.5, 0, B * 0.5).pulse('shiftR', f, 0.05 * k, B * 0.5, 0, B * 0.5);
+      if (style === 'disco') this.pulse('twist', f, 0.22 * k, B * 0.4, 0, B * 0.55);
+    }
+    for (const s of ['L', 'R'] as const) {
+      const k = s === 'R' ? 1 : -1;
+      const path = (f: number): Vec3 => {
+        const w = wave(f);
+        if (style === 'bounce') return this.bodyPoint(f, 0.27 * k, 0.33 + 0.13 * w * k, 0.2 + 0.05 * w * k);
+        if (style === 'twist') return this.bodyPoint(f, 0.24 * k, 0.28, 0.22 + 0.12 * w * k);
+        if (style === 'bhangra') return this.bodyPoint(f, (0.4 + 0.04 * wave(f, 2)) * k, 0.86 + 0.07 * wave(f, 2), 0.08);
+        // Disco: one hand up to the sky, then down across the body. The other rests on the hip.
+        const u = 0.5 + 0.5 * Math.cos(((f - t) / B) * Math.PI);
+        return s === 'R' ? this.bodyPoint(f, lerp(0.42, -0.16, u), lerp(0.95, 0.06, u), 0.12 + 0.12 * Math.sin(u * Math.PI)) : this.bodyPoint(f, -0.19, 0.12, 0.05);
+      };
+      this.hand(s, t, path, { frames: 7, until });
+    }
+    this.busyUntil = Math.max(this.busyUntil, t + n * B);
+    return this;
+  }
+
+  /** Hold something in front with both hands. Draw it with `<Carried>`. Works while walking. */
+  carry(t: number, o: { width?: number; up?: number; forward?: number; until?: number; frames?: number } = {}): this {
+    const w = (o.width ?? 0.34) / 2 + 0.03;
+    const at = { up: o.up ?? 0.2, forward: o.forward ?? Math.max(0.3, this.build.depth * (this.build.waist / 0.165) + 0.17) };
+    const h = { frames: o.frames ?? 12, until: o.until };
+    this.hand('L', t, { right: -w, ...at }, h).hand('R', t, { right: w, ...at }, h);
+    const n = o.until === undefined ? 1e6 : o.until - t - 10;
+    return this.pulse('lean', t, -0.1, 10, n, 10);
+  }
+  /** Bend, take a box with both hands, and stand up holding it. `target` is the centre of the box. */
+  liftUp(target: Vec3, t: number, o: { width?: number; frames?: number } = {}): { grab: number; end: number } {
+    const F = o.frames ?? 16;
+    const w = (o.width ?? 0.34) / 2 + 0.03;
+    const need = this.reachFor(target, t, 'R', w - this.build.chest * 0.92);
+    const right = rightOf(this.channel('yaw', t));
+    const grab = t + F;
+    this.note('liftUp', t, grab + 6);
+    this.lookAt(target, t - 5);
+    this.pulse('lean', t, need.lean, F - 1, 5, 16).pulse('crouch', t, need.crouch, F - 1, 5, 16);
+    for (const s of ['L', 'R'] as const) this.hand(s, t + 1, add(target, mul(right, s === 'R' ? w : -w)), { frames: F - 1 });
+    this.carry(grab + 5, { width: o.width, frames: 15 });
+    this.lookAt(null, grab + 12);
+    return { grab, end: grab + 21 };
+  }
+  /** Put down what `liftUp` picked up. The object rests at `target` from the `release` frame. */
+  putDown(target: Vec3, t: number, o: { width?: number; frames?: number } = {}): { release: number; end: number } {
+    const F = o.frames ?? 16;
+    const w = (o.width ?? 0.34) / 2 + 0.03;
+    const need = this.reachFor(target, t, 'R', w - this.build.chest * 0.92);
+    const right = rightOf(this.channel('yaw', t));
+    this.note('putDown', t, t + F);
+    this.lookAt(target, t - 4);
+    this.pulse('lean', t, need.lean + 0.1, F - 1, 4, 14).pulse('crouch', t, need.crouch, F - 1, 4, 14);
+    for (const s of ['L', 'R'] as const) this.hand(s, t, add(target, mul(right, s === 'R' ? w : -w)), { frames: F, until: t + F + 2, out: 14 });
+    // End the backward balance of carrying.
+    this.pulse('lean', t + F + 4, 0.1, 14, 1e6, 1);
+    this.lookAt(null, t + F + 10);
+    return { release: t + F, end: t + F + 18 };
+  }
+
+  /** Throw something at a point or an actor. Draw the object with `<Thrown>`. */
+  throwAt(target: Vec3 | Actor, t: number, o: { side?: Side; speed?: number } = {}): Throw {
+    const release = t + 17;
+    const from = this.core(t).root;
+    const aim: Vec3 = target instanceof Actor
+      ? add(add(target.rootAt(release), [0, target.build.hip + target.build.torso * 0.62, 0]), mul(sub(from, target.rootAt(release)), 0.32 / Math.max(0.3, dist(from, target.rootAt(release)))))
+      : target;
+    const side = o.side ?? this.nearSide(aim, t);
+    const k = side === 'R' ? 1 : -1;
+    this.lookAt(target instanceof Actor ? target : aim, t - 3);
+    this.hand(side, t, { right: 0.26 * k, up: 0.74, forward: -0.26 }, { frames: 11, ease: 'out' });
+    this.hand(side, release - 4, { right: 0.12 * k, up: 0.8, forward: 0.4 }, { frames: 4, ease: 'in' });
+    this.hand(side, release, { right: -0.06 * k, up: 0.22, forward: 0.36 }, { frames: 7, ease: 'out', until: release + 10, out: 12 });
+    this.pulse('lean', t, -0.2, 11, 2, 4).pulse('twist', t, -0.45 * k, 11, 2, 4);
+    this.pulse('lean', release - 4, 0.28, 4, 5, 13).pulse('twist', release - 4, 0.4 * k, 4, 4, 13).pulse('crouch', release - 3, 0.05, 4, 4, 12);
+    const flat = Math.hypot(aim[0] - from[0], aim[2] - from[2]);
+    const land = release + Math.max(9, Math.round(flat / (o.speed ?? 0.17)));
+    const start = this.handPoint(release, side);
+    this.note('throwAt', t, release + 6);
+    const at = (f: number, a: Vec3 = start): Vec3 => {
+      const T = land - release;
+      const u = clamp(f - release, 0, T);
+      const p = lerp3(a, aim, u / T);
+      // A true arc under gravity, at 30 frames a second.
+      p[1] += (9.8 / 900 / 2) * u * (T - u);
+      return p;
+    };
+    return { start: t, release, land, side, target: aim, at };
+  }
+  /** Catch a throw made at this actor. `<Thrown>` then keeps the object in this hand. */
+  receive(toss: Throw): { catch: number; side: Side; end: number } {
+    const side = this.nearSide(toss.target, toss.land);
+    const k = side === 'R' ? 1 : -1;
+    this.lookAt((f) => toss.at(f), toss.release + 2);
+    this.hand(side, toss.land - 9, toss.target, { frames: 8, ease: 'back' });
+    this.hand(side, toss.land + 3, { right: 0.16 * k, up: 0.32, forward: 0.3 }, { frames: 9 });
+    this.pulse('lean', toss.land, -0.12, 3, 2, 10).pulse('crouch', toss.land, 0.04, 3, 1, 9);
+    this.note('receive', toss.land - 9, toss.land + 6);
+    toss.caught = { by: this, side };
+    return { catch: toss.land, side, end: toss.land + 12 };
+  }
+
+  /** Slap raised hands together. Both hands meet on the `hit` frame. Stand 0.7 to 1.1 m apart. */
+  highFive(other: Actor, t: number): { hit: number; end: number; at: Vec3 } {
+    const a = this.rootAt(t);
+    const b = other.rootAt(t);
+    const gap = Math.hypot(a[0] - b[0], a[2] - b[2]);
+    if (gap > 1.2) this.problems.push(`highFive at frame ${Math.round(t)}: the two are ${gap.toFixed(1)} m apart. Bring them within 1.1 m first.`);
+    const top = (x: Actor) => x.build.hip + x.build.shoulder + x.build.arm * 1.15;
+    const at: Vec3 = [(a[0] + b[0]) / 2, Math.min(top(this), top(other)), (a[2] + b[2]) / 2 + 0.05];
+    const hit = t + 14;
+    for (const [x, d] of [[this, 0], [other, 2]] as const) {
+      const s = x.nearSide(at, t);
+      const k = s === 'R' ? 1 : -1;
+      x.lookAt(at, t + d);
+      x.hand(s, t + d, { right: 0.3 * k, up: 0.82, forward: 0.02 }, { frames: 8 - d, ease: 'out' });
+      x.hand(s, hit - 4, at, { frames: 4, ease: 'in', until: hit + 3, out: 12 });
+      x.pulse('lean', hit - 4, clamp((gap - 0.6) * 0.3, 0.04, 0.2), 4, 3, 11).pulse('lift', hit - 4, 0.03, 4, 0, 6);
+      x.note('highFive', t + d, hit + 6);
+    }
+    return { hit, end: hit + 15, at };
+  }
+
+  /** Hug. Stand about half a metre apart and facing each other first. */
+  hug(other: Actor, t: number, hold = 40): { close: number; end: number } {
+    const gap = dist(this.rootAt(t), other.rootAt(t));
+    if (gap > 0.7) this.problems.push(`hug at frame ${Math.round(t)}: the two are ${gap.toFixed(1)} m apart. Walk to within 0.55 m first.`);
+    const close = t + 14;
+    for (const [me, you, late, hi] of [[this, other, 0, 1], [other, this, 4, 0]] as const) {
+      for (const s of ['L', 'R'] as const) {
+        const k = s === 'R' ? 1 : -1;
+        // One arm goes over the shoulder and one under the arm, so they do not cross.
+        const up = (k > 0 ? 0.42 : 0.24) - hi * 0.03;
+        const round = (f: number): Vec3 => {
+          const c = you.core(f);
+          const back = you.build.depth * (you.build.waist / 0.165) * 0.95 + 0.035;
+          return add(add(c.hips, mul(c.axis, up)), add(mul(rightOf(c.torsoYaw), -k * 0.07), mul(forwardOf(c.torsoYaw), -back)));
+        };
+        me.hand(s, t + late, { right: 0.4 * k, up: 0.42, forward: 0.3 }, { frames: 8, ease: 'out' });
+        me.hand(s, t + late + 6, round, { frames: 9, until: t + late + 15 + hold, out: 12 });
+      }
+      // Heads go to opposite sides.
+      me.pulse('sway', t + late, 0.24, 13, hold, 12).pulse('headRoll', t + late, 0.1, 13, hold, 12).pulse('lean', t + late, 0.1, 13, hold, 12);
+      me.face('love', t + late + 8, 0.5);
+      me.note('hug', t + late, close + hold);
+      for (let f = close + 6; f < close + hold - 6; f += 16) me.pulse('sway', f, 0.03, 8, 0, 8);
+    }
+    return { close, end: close + hold + 16 };
+  }
+
+  /** Tap on a keyboard. `at` is its centre; without it, the hands work in the air in front. */
+  type(t: number, until: number, o: { at?: Vec3 } = {}): this {
+    this.note('type', t, until);
+    for (const s of ['L', 'R'] as const) {
+      const k = s === 'R' ? 1 : -1;
+      const key = (f: number): Vec3 => {
+        const n = Math.floor((f - t) / 4) + (s === 'R' ? 0 : 50);
+        const r = Math.abs(Math.sin(n * 12.9898 + this.seed * 78.233) * 43758.5453) % 1;
+        const tap = Math.abs(Math.sin(((f - t) / 4) * Math.PI + (s === 'R' ? 0 : Math.PI / 2)));
+        const x = 0.075 * k + (r - 0.5) * 0.05;
+        const p = o.at ? add(o.at, mul(rightOf(this.channel('yaw', f)), x)) : this.bodyPoint(f, x, 0.16, 0.36);
+        return add(p, [0, 0.03 + 0.03 * tap, 0]);
+      };
+      this.hand(s, t + (k > 0 ? 0 : 2), key, { frames: 9, until });
+    }
+    const n = until - t - 12;
+    this.pulse('lean', t, 0.08, 10, n, 10);
+    for (let f = t + 20; f < until - 20; f += 47) this.pulse('headPitch', f, 0.16, 5, 8, 6);
+    return this;
+  }
+
+  /** Walk up (or down) a flight of stairs, one foot on each tread. Create the actor with `ground: stairs.ground`. */
+  climb(s: Stairs, t: number, o: { down?: boolean; frames?: number } = {}): number {
+    const F = o.frames ?? 13;
+    const f = forwardOf(s.facing);
+    const dir = o.down ? -1 : 1;
+    const yaw0 = this.channel('yaw', t);
+    const yaw = yaw0 + wrapPi((o.down ? s.facing + Math.PI : s.facing) - yaw0);
+    const start = this.core(t).root;
+    if (Math.abs(yaw - yaw0) > 0.02) this.move('yaw', t - 2, t + F * 0.7, yaw);
+    const first = o.down ? [...s.treads].reverse().slice(1) : s.treads;
+    const end = o.down ? add(s.treads[0], mul(f, -s.depth * 1.1)) : add(s.treads[s.treads.length - 1], mul(f, 0.02));
+    const spots = [...first, end];
+    if (o.down) spots.push(end);
+    this.pathX.push({ t, v: start[0] });
+    this.pathZ.push({ t, v: start[2] });
+    let side: Side = 'R';
+    let prev: Vec3 = start;
+    spots.forEach((p, i) => {
+      const t1 = t + (i + 1) * F;
+      const lat = mul(rightOf(yaw), side === 'R' ? 0.075 : -0.075);
+      this.step(side, t1 - F * 0.96, t1 - 0.5, add(p, add(lat, mul(f, -0.05 * dir))), yaw, 0.05, 0.4);
+      this.pathX.push({ t: t1, v: (prev[0] + p[0]) / 2 });
+      this.pathZ.push({ t: t1, v: (prev[2] + p[2]) / 2 });
+      prev = p;
+      side = side === 'R' ? 'L' : 'R';
+    });
+    const done = t + spots.length * F;
+    this.pathX.push({ t: done + 8, v: end[0] });
+    this.pathZ.push({ t: done + 8, v: end[2] });
+    this.pulse('lean', t, o.down ? -0.02 : 0.16, 8, done - t - 12, 10);
+    this.armSwing.push({ t0: t, t1: done, amount: 0.9 });
+    this.busyUntil = done + 8;
+    this.note('climb', t, done);
+    return this.touch(), done + 8;
+  }
+
+  /** Clap in front of the chest. */
+  clap(t: number, times = 4): this {
+    this.note('clap', t, t + times * 7 + 10);
+    const end = t + 8 + times * 7;
+    for (const s of ['L', 'R'] as const) {
+      const k = s === 'R' ? 1 : -1;
+      this.hand(s, t, (f) => this.bodyPoint(f, k * (0.034 + 0.11 * Math.abs(Math.sin(((f - t - 8) / 7) * Math.PI))), 0.42, 0.29), { frames: 8, until: end });
+    }
+    return this;
+  }
+  /** Bow with the palms together. */
+  bow(t: number, hold = 14): this {
+    this.note('bow', t, t + 24 + hold);
+    for (const s of ['L', 'R'] as const) this.hand(s, t, (f) => this.bodyPoint(f, s === 'R' ? 0.03 : -0.03, 0.4, 0.25), { frames: 9, until: t + hold + 24 });
+    return this.pulse('lean', t + 8, 0.42, 9, hold, 11).pulse('headPitch', t + 8, 0.2, 9, hold, 11);
+  }
+
   // ---------------------------------------------------------------- helpers for staging
 
   /** Where to stand so `target` is comfortably in reach, coming from the current side. */
@@ -543,7 +971,7 @@ export class Actor {
 
     const look = this.lookAngles(t, c);
     const headYaw = c.torsoYaw + look.headYaw + ch('headYaw');
-    const headPitch = clamp(look.headPitch + ch('headPitch') + c.lean * 0.45 - lagF * 2.2, -0.7, 0.8);
+    const headPitch = clamp(look.headPitch + ch('headPitch') + c.lean * 0.45 - lagF * 2.2, -0.7, 0.8) + ch('headTilt');
     const up: Vec3 = [0, 1, 0];
     const headCenter = add(c.headBase, add(mul(fwd, Math.sin(headPitch) * b.head * 0.35 - lagF * 0.5), mul(up, -lagU * 0.35)));
 
@@ -582,7 +1010,7 @@ export class Actor {
       face: {
         eyes: e.eyes, mouth: e.mouth, brow: eased((x) => x.brow) + ch('brow'), browTilt: eased((x) => x.tilt) + ch('browTilt'),
         gazeX: clamp(look.eyeX + ch('gazeX'), -1, 1), gazeY: clamp(look.eyeY + ch('gazeY'), -1, 1),
-        mouthOpen: clamp(open, 0, 1), blink: this.blink(t), sweat: Math.max(e.sweat ?? 0, ch('sweat')),
+        mouthOpen: clamp(open, 0, 1), blink: this.blink(t), sweat: Math.max(e.sweat ?? 0, ch('sweat')), tears: Math.max(e.tears ?? 0, ch('tears')),
       },
     };
     for (const o of this.overrides) if (t >= o.t0 && t <= o.t1) o.fn(pose, t);
@@ -662,6 +1090,9 @@ export class Actor {
       const m = u * u * (3 - 2 * u);
       const start = heelUp(prev, cur.heel * 0.85);
       const p = lerp3(start, cur.pos, m);
+      // On stairs the foot rises before it moves over the step, and drops only after it has cleared it.
+      const rise = cur.pos[1] - prev.pos[1];
+      if (Math.abs(rise) > 0.04) p[1] = lerp(start[1], cur.pos[1], rise > 0 ? ramp(u, 0, 0.6) : ramp(u, 0.4, 1));
       p[1] += Math.sin(Math.PI * u) * cur.height;
       const pitch = lerp(-cur.heel * 0.85, cur.heel * 0.34, ramp(u, 0.1, 0.85));
       out = place(p, prev.yaw + wrapPi(cur.yaw - prev.yaw) * m, pitch);
@@ -672,6 +1103,7 @@ export class Actor {
       const roll = next ? next.heel * 0.85 * ramp(t, next.lift - 5, next.lift, 'in') : 0;
       out = roll > 0.001 ? place(heelUp(cur, roll), cur.yaw, -roll) : place(cur.pos, cur.yaw, slap);
     }
+    out.floor = this.ground(out.ankle[0], out.ankle[2]);
     if (air > 0) {
       out.ankle = add(out.ankle, [0, air, 0]);
       out.toe = add(out.toe, [0, air - Math.min(0.05, air * 0.3), 0]);
@@ -695,7 +1127,7 @@ export class Actor {
     const z = monotone(this.pathZ, t);
     const fl = this.foot(t, 'L', 0);
     const fr = this.foot(t, 'R', 0);
-    const gy = lerp(this.ground(x, z), (fl.ankle[1] + fr.ankle[1]) / 2 - 0.022, 0.15);
+    const gy = lerp(this.level(x, z), (fl.ankle[1] + fr.ankle[1]) / 2 - 0.022, 0.15);
     const root: Vec3 = [x, gy, z];
     const lean = this.channel('lean', t);
     const sway = this.channel('sway', t);
@@ -721,6 +1153,13 @@ export class Actor {
     const torsoTop = add(hips, mul(axis, b.torso * squash));
     const headAxis = this.axis(lean * 0.55, sway * 0.6, fwd, right);
     return { root, yaw, hips, torsoTop, torsoYaw, squash, lean, sway, axis, air, relL, relR, headBase: add(torsoTop, mul(headAxis, b.head * 0.84)) };
+  }
+  /** Ground height under the body, smoothed so stairs do not make it jump. */
+  private level(x: number, z: number): number {
+    if (this.flat) return 0;
+    let sum = 0;
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) sum += this.ground(x + i * 0.11, z + j * 0.11);
+    return sum / 25;
   }
   private axis(lean: number, sway: number, fwd: Vec3, right: Vec3): Vec3 {
     const cl = Math.cos(lean);
@@ -778,11 +1217,13 @@ export class Actor {
     return dot(sub(target, c.root), rightOf(c.yaw)) >= -0.001 ? 'R' : 'L';
   }
   /** Smallest lean and crouch that let the hand touch the target. */
-  private reachFor(target: Vec3, t: number, s: Side): { lean: number; crouch: number } {
+  private reachFor(target: Vec3, t: number, s: Side, aside = 0): { lean: number; crouch: number } {
     const b = this.build;
     const c = this.core(t);
     const fwd = forwardOf(c.yaw);
     const right = rightOf(c.yaw);
+    // Two hands on a box: each needs to reach only its own side of it.
+    if (aside) target = add(target, mul(right, aside));
     let best = { lean: 0, crouch: 0 };
     let bestCost = Infinity;
     for (let lean = 0; lean <= 1.25; lean += 0.05) {

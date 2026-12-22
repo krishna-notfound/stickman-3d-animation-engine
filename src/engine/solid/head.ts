@@ -4,23 +4,25 @@
  * in units of the head radius, so hats and hair always sit on the head.
  */
 import type * as THREE from 'three';
-import { INK, type Look } from '../draw.ts';
+import type { Build } from '../actor.ts';
+import { faceSpots, INK, type Art, type Look } from '../draw.ts';
 import { add, clamp, lerp, mul, norm, sub, type Vec3 } from '../math.ts';
-import { cross, curve, Sculpt, smooth, spread, tone } from './sculpt.ts';
+import { custom } from '../custom.ts';
+import { headWarp, skull } from '../shape.ts';
+import { cross, curve, LINE_PAINT, Sculpt, smooth, spread, tone } from './sculpt.ts';
 
-/** A point on the head. `r` is 1 on the skin. */
-export function skull(az: number, el: number, r = 1): Vec3 {
-  const s = Math.sin(el);
-  // Slightly narrower at the chin than at the brow.
-  const w = Math.cos(el) * (0.985 + 0.045 * s - 0.03 * s * s) * r;
-  return [Math.sin(az) * w, s * r, Math.cos(az) * w];
-}
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Half-width of the square of face that the texture covers, in head radii. */
 export const FACE_SPAN = 0.8;
 
-export function buildSkull(size: number): THREE.BufferGeometry {
-  const s = new Sculpt(size);
+/** Width of the ink line in head radii. */
+const LINE = 0.05;
+
+export function buildSkull(b: Build): THREE.BufferGeometry {
+  const size = b.head;
+  const s = new Sculpt(size, headWarp(b));
+  const wide = size * (b.headWide ?? 1);
+  const tall = size * (b.headTall ?? 1);
   const rows = 44;
   const rings: Vec3[][] = [];
   for (let j = 0; j <= rows; j++) {
@@ -33,8 +35,8 @@ export function buildSkull(size: number): THREE.BufferGeometry {
   const p = g.getAttribute('position');
   const uv = new Float32Array(p.count * 2);
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i) / size;
-    const y = p.getY(i) / size;
+    const x = p.getX(i) / wide;
+    const y = p.getY(i) / tall;
     const d = Math.hypot(x, y);
     const k = p.getZ(i) >= 0 ? 1 : d < 1e-3 ? 0 : (2 - d) / d;
     uv[i * 2] = k ? (x * k) / FACE_SPAN / 2 + 0.5 : 2;
@@ -45,13 +47,13 @@ export function buildSkull(size: number): THREE.BufferGeometry {
 }
 
 /** Lowest edge of each hat, as an elevation on the skull. Hair above it is kept thin. */
-const HAT_LINE: Partial<Record<Look['hat']['style'], number>> = {
+const HAT_LINE: Record<string, number | undefined> = {
   cap: 0.5, beanie: 0.4, bowler: 0.5, tophat: 0.55, police: 0.46, turban: 0.42, cowboy: 0.52, hardhat: 0.46, crown: 0.6, chef: 0.52,
 };
 
 /** Hair, hat and everything else that is fixed to the head. */
-export function buildGear(look: Look, size: number): THREE.BufferGeometry | null {
-  const s = new Sculpt(size);
+export function buildGear(look: Look, b: Build, art: Art = {}): THREE.BufferGeometry | null {
+  const s = new Sculpt(b.head, headWarp(b), art);
   hair(s, look);
   hat(s, look);
   extras(s, look);
@@ -62,8 +64,9 @@ export function buildGear(look: Look, size: number): THREE.BufferGeometry | null
 
 function hair(s: Sculpt, look: Look): void {
   const H = look.hair;
-  if (H.style === 'none') return;
-  const line = HAT_LINE[look.hat.style] ?? 9;
+  if (H.style === 'none' || custom('hair', H.style)) return;
+  const own = custom('hat', look.hat.style);
+  const line = own ? own.line ?? 0.5 : HAT_LINE[look.hat.style] ?? 9;
   const paint = { color: H.color };
   const covered = line < 2;
 
@@ -91,11 +94,14 @@ function hair(s: Sculpt, look: Look): void {
     return a < 0.7 ? front : a < 1.3 ? lerp(front, low, smooth(a, 0.7, 1.3)) : lerp(low, nape, smooth(a, 1.4, 2.1));
   };
   const thick = H.style === 'afro' ? 0.05 : H.style === 'curly' ? 0.05 : H.style === 'long' ? 0.085 : 0.08;
+  const tuftAt = (az: number) => (H.style === 'short' || H.style === 'spiky' ? 0.045 * Math.abs(Math.sin(az * 5.5 + 0.7)) : 0.02 * Math.sin(az * 9)) * (Math.abs(az) > 1.35 ? 0.7 : 1);
+  const skirt = (u: number, v: number, r: number) => {
+    const az = wrap(u * Math.PI * 2);
+    return skull(az, edge(az) - tuftAt(az) + lerp(0.1, -LINE * s.inkScale, v), r);
+  };
   const shell = (outer: boolean) => (u: number, v: number) => {
     const az = wrap(u * Math.PI * 2);
-    const a = Math.abs(az);
-    const tuft = H.style === 'short' || H.style === 'spiky' ? 0.045 * Math.abs(Math.sin(az * 5.5 + 0.7)) : 0.02 * Math.sin(az * 9);
-    const bottom = edge(az) - tuft * (a > 1.35 ? 0.7 : 1);
+    const bottom = edge(az) - tuftAt(az);
     const el = lerp(Math.PI / 2, bottom, v);
     if (!outer) return skull(az, el, 0.97);
     // Combed grooves, and a rounded lip where the hair ends.
@@ -106,6 +112,8 @@ function hair(s: Sculpt, look: Look): void {
     return skull(az, el, 1 + t);
   };
   s.slab(shell(true), shell(false), paint, 88, 18);
+  // Ink on the skin along the hairline. An outline alone would leave a gap where hair lies flat on the head.
+  s.slab((u, v) => skirt(u, v, 1.008), (u, v) => skirt(u, v, 0.98), LINE_PAINT, 88, 2);
 
   if (H.style === 'curly' || H.style === 'afro') {
     const big = H.style === 'afro';
@@ -116,7 +124,7 @@ function hair(s: Sculpt, look: Look): void {
       for (const d of spread(120)) {
         const p = add(c, [d[0] * 1.2, d[1] * 1.16, d[2] * 1.14]);
         if (p[2] > 0.72 || (p[2] > 0.42 && p[1] < 0.62 && Math.abs(p[0]) < 0.75)) continue;
-        s.ball(p, 0.2, { color: H.color, ink: 0.8 }, { detail: 9 });
+        s.ball(p, 0.2, { color: H.color, ink: 0.8 }, { detail: 12 });
       }
     } else {
       for (const d of spread(big ? 130 : 105)) {
@@ -124,7 +132,7 @@ function hair(s: Sculpt, look: Look): void {
         const el = Math.asin(d[1]);
         if (el < edge(az) + 0.02 || el > line - 0.2) continue;
         const wob = 0.02 * Math.sin(az * 7 + el * 11);
-        s.ball(skull(az, el, big ? 1.12 : 1.05 + wob), big ? 0.24 : 0.185 + wob, { color: H.color, ink: 0.8 }, { detail: 9 });
+        s.ball(skull(az, el, big ? 1.12 : 1.05 + wob), big ? 0.24 : 0.185 + wob, { color: H.color, ink: 0.8 }, { detail: 12 });
       }
     }
   }
@@ -174,8 +182,8 @@ function ringAround(dir: Vec3, t: number, r: number): Vec3 {
 /** Where loose hair and headband ends hang from. They swing around this point. */
 export const TAIL_AT = skull(Math.PI, 0.45, 1.02);
 /** Ponytail and headband ends, as a separate piece that swings. Null when the character has neither. */
-export function buildTail(look: Look, size: number): THREE.BufferGeometry | null {
-  const s = new Sculpt(size);
+export function buildTail(look: Look, b: Build): THREE.BufferGeometry | null {
+  const s = new Sculpt(b.head);
   if (look.hair.style === 'ponytail') {
     const root = sub(skull(Math.PI, 0.42, 1.0), TAIL_AT);
     const path = curve(16, (t) => add(root, [0.03 * Math.sin(t * 5), 0.16 * Math.sin(t * 2.4) - 1.12 * t ** 1.5, -0.1 - 0.52 * Math.sin(t * 2.3) + 0.12 * t]));
@@ -219,7 +227,13 @@ function bandProfile(e0: number, e1: number, r: number, inner = 0.98): P2[] {
 
 function hat(s: Sculpt, look: Look): void {
   const T = look.hat;
-  if (T.style === 'none') return;
+  if (T.style === 'none' || custom('hat', T.style)) return;
+  // Ink under the edge of the hat, where it meets the forehead and hair.
+  const low = HAT_LINE[T.style] ?? (T.style === 'headband' ? 0.36 : undefined);
+  if (low !== undefined) {
+    const e = T.style === 'beanie' ? 0.34 : T.style === 'police' ? 0.42 : T.style === 'crown' ? 0.47 : T.style === 'chef' ? 0.47 : T.style === 'turban' ? undefined : low;
+    if (e !== undefined) s.lathe(bandProfile(e - LINE * 0.85 * s.inkScale, e + 0.05, 1.036, 0.97), LINE_PAINT, { loop: true, sides: 48 });
+  }
   const accent = T.accent ?? tone(T.color, -0.35);
   const main = { color: T.color };
   const band = (e0: number, e1: number, r: number, color: string, ink = 0.7) => s.lathe(bandProfile(e0, e1, r), { color, ink }, { loop: true, sides: 48 });
@@ -274,7 +288,7 @@ function hat(s: Sculpt, look: Look): void {
       const path = curve(47, (t) => {
         const az = (t * Math.PI * 2 * 47) / 48;
         const e = el + 0.13 * Math.cos(az) + k * 0.13 * Math.sin(az) * (1 - i * 0.12);
-        return skull(az, Math.min(1.5, e), 1.12 + 0.02 * k * Math.sin(az * 0.5 + i));
+        return skull(az, Math.min(1.5, e), 1.12 + 0.02 * k * Math.sin(az + i));
       });
       s.tube(path, 0.135 - i * 0.008, { color: k > 0 ? T.color : tone(T.color, 0.1), ink: 0.75 }, { loop: true, sides: 10 });
     }
@@ -345,13 +359,16 @@ function brim(s: Sculpt, y: number, r: number, color: string, rise: (az: number)
 
 // ------------------------------------------------------------------ glasses, moustache, beard, headset
 
-const EYE_AZ = 0.33;
-const EYE_EL = 0.06;
-
 function extras(s: Sculpt, look: Look): void {
   const wire = { color: INK, ink: 0 };
+  const spots = faceSpots(look);
+  const EYE_AZ = spots.eye;
+  const EYE_EL = spots.eyeUp;
+  /** Glasses grow with the eyes. */
+  const Z = look.face?.size ?? 1;
+  const inner = Math.max(0.03, Math.sin(EYE_AZ) - 0.22 * Z);
   const temples = (r: number, y: number) => {
-    for (const k of [-1, 1]) s.tube(curve(12, (t) => add(skull(k * lerp(0.6, 1.62, t), lerp(EYE_EL + y, 0.12, t), lerp(1.07, 1.025, smooth(t, 0, 0.6))), [0, 0, 0])), r, wire, { sides: 6 });
+    for (const k of [-1, 1]) s.tube(curve(12, (t) => add(skull(k * lerp(EYE_AZ + 0.27 * Z, 1.62, t), lerp(EYE_EL + y, 0.12, t), lerp(1.07, 1.025, smooth(t, 0, 0.6))), [0, 0, 0])), r, wire, { sides: 6 });
   };
   if (look.glasses && !look.sunglasses) {
     for (const k of [-1, 1]) {
@@ -359,29 +376,29 @@ function extras(s: Sculpt, look: Look): void {
       const yaw = k * 0.26;
       s.tube(curve(31, (t) => {
         const a = (t * Math.PI * 2 * 31) / 32;
-        const x = Math.cos(a) * 0.228;
-        return [c[0] + x * Math.cos(yaw), c[1] + Math.sin(a) * 0.22, c[2] - x * Math.sin(yaw)];
+        const x = Math.cos(a) * 0.228 * Z;
+        return [c[0] + x * Math.cos(yaw), c[1] + Math.sin(a) * 0.22 * Z, c[2] - x * Math.sin(yaw)];
       }), 0.024, wire, { loop: true, sides: 8 });
     }
-    s.tube(curve(6, (t) => [lerp(-0.11, 0.11, t), EYE_EL + 0.02 + 0.035 * Math.sin(Math.PI * t), 1.045]), 0.022, wire, { sides: 6 });
+    s.tube(curve(6, (t) => [lerp(-inner, inner, t), EYE_EL + 0.02 + 0.035 * Math.sin(Math.PI * t), 1.045]), 0.022, wire, { sides: 6 });
     temples(0.02, 0.03);
   }
   if (look.sunglasses) {
     for (const k of [-1, 1]) {
-      s.ball(skull(k * 0.335, EYE_EL - 0.015, 1.05), [0.245, 0.155, 0.055], { color: '#17131c', ink: 0.45 }, { square: 0.45, yaw: k * 0.3, detail: 28 });
+      s.ball(skull(k * (EYE_AZ + 0.005), EYE_EL - 0.015, 1.05), [0.245 * Z, 0.155 * Z, 0.055], { color: '#17131c', ink: 0.45 }, { square: 0.45, yaw: k * 0.3, detail: 28 });
       // A painted streak of light on each lens.
-      s.ball(skull(k * 0.335 - 0.07, EYE_EL + 0.05, 1.105), [0.075, 0.018, 0.008], { color: '#8d8a99', ink: 0 }, { yaw: k * 0.3 - 0.05, roll: 0.45, detail: 10 });
+      s.ball(skull(k * (EYE_AZ + 0.005) - 0.07, EYE_EL + 0.05, 1.105), [0.075, 0.018, 0.008], { color: '#8d8a99', ink: 0 }, { yaw: k * 0.3 - 0.05, roll: 0.45, detail: 10 });
     }
-    s.tube(curve(6, (t) => [lerp(-0.12, 0.12, t), EYE_EL + 0.07, 1.06]), 0.03, wire, { sides: 6 });
+    s.tube(curve(6, (t) => [lerp(-inner - 0.01, inner + 0.01, t), EYE_EL + 0.07, 1.06]), 0.03, wire, { sides: 6 });
     temples(0.028, 0.05);
   }
   if (look.eyepatch) {
-    s.ball(skull(EYE_AZ, EYE_EL, 1.03), [0.25, 0.22, 0.06], { color: '#17131c', ink: 0.4 }, { square: 0.2, yaw: 0.33, detail: 20 });
+    s.ball(skull(EYE_AZ, EYE_EL, 1.03), [0.25 * Z, 0.22 * Z, 0.06], { color: '#17131c', ink: 0.4 }, { square: 0.2, yaw: 0.33, detail: 20 });
     const over = look.hair.style === 'none' || look.hair.style === 'bald' ? 1.02 : 1.1;
     s.tube(curve(47, (t) => {
       const az = (t * Math.PI * 2 * 47) / 48;
       const face = smooth(Math.cos(az), -0.2, 0.5);
-      return skull(az, 0.12 - 0.42 * Math.sin(az - EYE_AZ) * 0.9 + 0.0 * face, lerp(over, 1.02, face));
+      return skull(az, 0.12 - 0.42 * Math.sin(az - EYE_AZ) * 0.9, lerp(over, 1.02, face));
     }), 0.03, wire, { loop: true, sides: 6 });
   }
   if (look.headset) {
@@ -398,10 +415,12 @@ function extras(s: Sculpt, look: Look): void {
     s.ball(skull(0.36, -0.53, 1.1), [0.075, 0.055, 0.055], { color: INK, ink: 0.3 }, { detail: 12 });
   }
   if (look.moustache) {
-    const el = look.beard ? -0.19 : -0.265;
+    const el = spots.mouth + 0.137;
     for (const k of [-1, 1]) {
-      const path = curve(14, (t) => skull(k * lerp(0.015, 0.47, t), el - 0.055 * Math.sin(t * Math.PI * 0.95) + 0.12 * smooth(t, 0.65, 1), 1.035));
-      s.tube(path, (t) => 0.055 + 0.045 * Math.sin(Math.PI * Math.min(1, t * 1.25 + 0.12)) - 0.045 * smooth(t, 0.55, 1), { color: look.moustache, ink: 0.7 }, { sides: 12 });
+      const path = (r: number) => curve(14, (t) => skull(k * lerp(0.015, 0.47, t), el - 0.055 * Math.sin(t * Math.PI * 0.95) + 0.12 * smooth(t, 0.65, 1), r));
+      const wide = (t: number) => 0.055 + 0.045 * Math.sin(Math.PI * Math.min(1, t * 1.25 + 0.12)) - 0.045 * smooth(t, 0.55, 1);
+      s.tube(path(1.035), wide, { color: look.moustache, ink: 0.6 }, { sides: 12 });
+      s.tube(path(1.0), (t) => wide(t) + 0.036 * s.inkScale, LINE_PAINT, { sides: 12, flat: 0.25, up: [0, 0, 1] });
     }
   }
   if (look.beard) {
@@ -420,5 +439,10 @@ function extras(s: Sculpt, look: Look): void {
       return outer ? [p[0], p[1] - 0.16 * hang, p[2] + 0.1 * hang] : p;
     };
     s.slab(f(true), f(false), { color: look.beard }, 60, 14);
+    const line = (r: number) => (u: number, v: number) => {
+      const a = Math.abs(lerp(-1, 1, u));
+      return skull(lerp(-A - 0.05, A + 0.05, u), lerp(-0.6, 0.02, smooth(a, 0.3, 1)) + 0.02 * Math.sin(u * 40) + lerp(LINE * s.inkScale, -0.12, v), r);
+    };
+    s.slab(line(1.008), line(0.98), LINE_PAINT, 60, 2);
   }
 }

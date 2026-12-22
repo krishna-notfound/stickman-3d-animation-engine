@@ -2,9 +2,10 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
-import { toolAngle, type Actor, type Give, type Side, type Strike } from './actor';
-import { cameraView, drawCharacter, lightView, poseArea, type Area, type Look, type View } from './draw';
+import type { Actor } from './actor';
+import { cameraView, drawCharacter, lightView, poseArea, type Area, type Art, type Look, type View } from './draw';
 import type { Vec3 } from './math';
+import { wornParts } from './shape';
 
 function makeCard(size: number) {
   const canvas = document.createElement('canvas');
@@ -66,8 +67,8 @@ export interface CharacterProps {
 }
 
 /** Scene camera and light, provided by `defineScene`. */
-export const StageContext = createContext<{ camera: Vec3; light: Vec3; tint: string; style?: '2d' | '3d' } | null>(null);
-export const useStage = () => useContext(StageContext) ?? { style: undefined, camera: [0, 1.2, 5] as Vec3, light: [-0.5, 1, 0.6] as Vec3, tint: '#ffffff' };
+export const StageContext = createContext<{ camera: Vec3; light: Vec3; tint: string; style?: '2d' | '3d'; art?: Art } | null>(null);
+export const useStage = () => useContext(StageContext) ?? { style: undefined, art: undefined, camera: [0, 1.2, 5] as Vec3, light: [-0.5, 1, 0.6] as Vec3, tint: '#ffffff' };
 
 
 export const Character: React.FC<CharacterProps> = (props) => {
@@ -116,23 +117,23 @@ export const Character: React.FC<CharacterProps> = (props) => {
   // The card stays on the ground while the body jumps, so shadows and contact stay right.
   const view = cameraView(pose.root, camera);
   const side = light[0] * view.u[0] + light[2] * view.u[2];
-  const area = poseArea(pose, view);
+  const area = poseArea(pose, view, look);
   const key = `${frame}|${camera.join()}|${light.join()}|${sharpness}|${visible}`;
   const fresh = drawn.current !== key;
   drawn.current = key;
   if (visible && fresh) {
     fitCard(parts.art, area, sharpness);
-    drawCharacter(parts.art.ctx, pose, look, view, area, { lightFrom: side });
+    drawCharacter(parts.art.ctx, pose, look, view, area, { lightFrom: side, art: stage.art });
     parts.art.texture.needsUpdate = true;
   }
   parts.material.color.set(tint);
 
   // A character just out of view can still throw a visible shadow.
   const sun = lightView(pose.root, light);
-  const sunArea = poseArea(pose, sun);
+  const sunArea = poseArea(pose, sun, look);
   if (shadow && fresh) {
     fitCard(parts.cast, sunArea, Math.min(170, sharpness * 0.6));
-    drawCharacter(parts.cast.ctx, pose, look, sun, sunArea);
+    drawCharacter(parts.cast.ctx, pose, look, sun, sunArea, { art: stage.art });
     parts.cast.texture.needsUpdate = true;
   }
 
@@ -146,59 +147,30 @@ export const Character: React.FC<CharacterProps> = (props) => {
           <planeGeometry args={[sunArea.w, sunArea.h]} />
         </mesh>
       )}
+      {visible && wornParts(look, pose.build).map((w, i) => {
+        // A part that exists only as a 3D component stands just in front of the card, like an object in a hand.
+        if (!w.def.Solid || w.def.sculpt || w.def.draw || w.def.behind) return null;
+        const head = w.on === 'head';
+        return (
+          <group key={i} {...onCard(actor, frame, camera, head ? pose.headCenter : pose.hips)}>
+            <group rotation={head ? new THREE.Euler(pose.headPitch, pose.headYaw, pose.headRoll, 'YXZ') : [0, pose.torsoYaw, 0]}>
+              <w.def.Solid frame={frame} pose={pose} part={w.info} size={pose.build.head} />
+            </group>
+          </group>
+        );
+      })}
       {[pose.footL, pose.footR].map((f, i) => {
-        const high = Math.max(0, f.ankle[1] - pose.root[1] - 0.022);
+        const floor = f.floor ?? pose.root[1];
+        const high = Math.max(0, f.ankle[1] - floor - 0.022);
         const fade = Math.max(0, 1 - high * 5);
         return (
-          <mesh key={i} position={[(f.ankle[0] + f.toe[0]) / 2, pose.root[1] + 0.006, (f.ankle[2] + f.toe[2]) / 2]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+          <mesh key={i} position={[(f.ankle[0] + f.toe[0]) / 2, floor + 0.006, (f.ankle[2] + f.toe[2]) / 2]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
             <planeGeometry args={[0.36, 0.24]} />
             <meshBasicMaterial map={contactTexture()} transparent opacity={0.9 * fade} depthWrite={false} toneMapped={false} />
           </mesh>
         );
       })}
     </group>
-  );
-};
-
-/**
- * Attach any 3D object to a hand. It is placed where the hand appears on screen and
- * slightly in front of the card, so it is never hidden by the artwork.
- */
-export const InHand: React.FC<{ actor: Actor; frame: number; side: Side; camera?: Vec3; offset?: Vec3; children: React.ReactNode }> = ({ actor, frame, side, camera: own, offset = [0, 0, 0], children }) => {
-  const stage = useStage();
-  const camera = own ?? stage.camera;
-  const p = actor.handPoint(frame, side);
-  const root = actor.rootAt(frame);
-  const view = Math.atan2(camera[0] - root[0], camera[2] - root[2]);
-  // When drinking, the top of the object tips back toward the mouth.
-  const tip = actor.tipAt(frame, side) * (Math.sin(actor.pose(frame).torsoYaw - view) < 0 ? -1.75 : 1.75);
-  return (
-    <group {...onCard(actor, frame, camera, [p[0] + offset[0], p[1] + offset[1], p[2] + offset[2]])}>
-      <group rotation={[0, view, 0]}><group rotation={[0, 0, tip]}>{children}</group></group>
-    </group>
-  );
-};
-
-/** An object passed with `give()`: in the giver's hand first, in the taker's hand after. */
-export const Handed: React.FC<{ from: Actor; to: Actor; frame: number; give: Give; children: React.ReactNode }> = ({ from, to, frame, give, children }) =>
-  frame < give.take
-    ? <InHand actor={from} frame={frame} side={give.from}>{children}</InHand>
-    : <InHand actor={to} frame={frame} side={give.side}>{children}</InHand>;
-
-/**
- * A tool for `strike()`. Draw it standing upright with the grip at the origin; it follows the
- * hand and swings by itself. Visible for the whole scene unless `from` is given.
- */
-export const HeldTool: React.FC<{ actor: Actor; frame: number; strike: Strike; children: React.ReactNode }> = ({ actor, frame, strike, children }) => {
-  const stage = useStage();
-  const yaw = actor.pose(frame).yaw;
-  const view = Math.atan2(stage.camera[0] - actor.rootAt(frame)[0], stage.camera[2] - actor.rootAt(frame)[2]);
-  // Lean toward wherever the character faces, as seen by the camera.
-  const side = Math.sin(yaw - view);
-  return (
-    <InHand actor={actor} frame={frame} side={strike.side}>
-      <group rotation={[0, 0, -toolAngle(strike, frame) * side]}>{children}</group>
-    </InHand>
   );
 };
 

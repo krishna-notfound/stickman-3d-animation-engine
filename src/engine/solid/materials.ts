@@ -23,7 +23,7 @@ function lightRamp(): THREE.DataTexture {
   return ramp;
 }
 
-export interface SolidMaterial { material: THREE.MeshToonMaterial; fill: THREE.Color }
+export interface SolidMaterial { material: THREE.MeshToonMaterial; fill: THREE.Color; shade: { value: number } }
 
 /**
  * `gloss` adds a soft highlight and `rim` a light edge, which is what makes near-black limbs look round.
@@ -32,11 +32,12 @@ export interface SolidMaterial { material: THREE.MeshToonMaterial; fill: THREE.C
 export function solidMaterial(o: { map?: THREE.Texture; vertexColors?: boolean; color?: string; gloss?: number; rim?: number }): SolidMaterial {
   const material = new THREE.MeshToonMaterial({ map: o.map ?? null, vertexColors: o.vertexColors ?? false, color: o.color ?? '#ffffff', gradientMap: lightRamp(), toneMapped: false });
   const fill = new THREE.Color('#ffffff');
-  const uniforms = { uFill: { value: fill }, uGloss: { value: o.gloss ?? 0.1 }, uRim: { value: o.rim ?? 0 } };
+  const shade = { value: 1 };
+  const uniforms = { uShade: shade, uFill: { value: fill }, uGloss: { value: o.gloss ?? 0.1 }, uRim: { value: o.rim ?? 0 } };
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uFill;\nuniform float uGloss;\nuniform float uRim;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uFill;\nuniform float uGloss;\nuniform float uRim;\nuniform float uShade;')
       .replace('#include <opaque_fragment>', /* glsl */ `
         vec3 paint = max(diffuseColor.rgb, vec3(0.004));
         vec3 amount = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / paint;
@@ -57,20 +58,21 @@ export function solidMaterial(o: { map?: THREE.Texture; vertexColors?: boolean; 
           float side = 0.6;
         #endif
         outgoingLight += amount * (shine * uGloss + smoothstep(0.35, 0.95, edge) * uRim * side);
+        outgoingLight = mix(paint * mix(vec3(0.95), uFill, 0.5), outgoingLight, uShade);
         #include <opaque_fragment>`);
   };
-  return { material, fill };
+  return { material, fill, shade };
 }
 
-let hull: THREE.MeshBasicMaterial | null = null;
 /** Outline: the back of the same shape, grown along its normals. About as wide as the 2D ink line. */
-export function inkMaterial(): THREE.MeshBasicMaterial {
-  if (hull) return hull;
-  hull = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide, toneMapped: false });
-  hull.onBeforeCompile = (s) => {
+export function inkMaterial(): { material: THREE.MeshBasicMaterial; width: { value: number } } {
+  const material = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide, toneMapped: false });
+  const width = { value: 1 };
+  material.onBeforeCompile = (s) => {
+    s.uniforms.uInk = width;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float ink;')
-      .replace('#include <begin_vertex>', 'vec3 transformed = position + normal * ink * 0.0155;');
+      .replace('#include <common>', '#include <common>\nattribute float ink;\nuniform float uInk;')
+      .replace('#include <begin_vertex>', 'vec3 transformed = position + normal * ink * uInk * 0.0155;');
   };
-  return hull;
+  return { material, width };
 }

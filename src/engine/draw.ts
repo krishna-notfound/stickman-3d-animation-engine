@@ -7,16 +7,54 @@
  */
 import { add, clamp, dot, lerp, mul, norm, sub, type Vec3 } from './math.ts';
 import type { Pose } from './actor.ts';
+import { custom, type Brush, type ClothBrush, type PartInfo } from './custom.ts';
+import { boxy, partSculpt, sketch, torsoFrame, turn3, wornParts, type WornPart } from './shape.ts';
 
 export const HAIRS = ['none', 'short', 'bun', 'bald', 'curly', 'long', 'spiky', 'afro', 'ponytail'] as const;
 export const HATS = ['none', 'cap', 'beanie', 'bowler', 'tophat', 'police', 'turban', 'cowboy', 'hardhat', 'crown', 'chef', 'headband'] as const;
 export const OUTFITS = ['plain', 'hoodie', 'polo', 'shirt', 'suit', 'vest', 'stripes', 'apron', 'kurta', 'labcoat', 'armor', 'uniform', 'overalls', 'jacket', 'sash'] as const;
-export type Hair = { style: (typeof HAIRS)[number]; color: string };
-export type Hat = { style: (typeof HATS)[number]; color: string; accent?: string };
-export type Outfit = { style: (typeof OUTFITS)[number]; color: string; accent?: string; pants?: string };
-export interface Look { skin?: string; hair: Hair; hat: Hat; outfit: Outfit; glasses?: boolean; sunglasses?: boolean; eyepatch?: boolean; headset?: boolean; blush?: boolean; moustache?: string; beard?: string }
+/** A built-in name, or the name of a part you defined yourself. */
+export type Name<T extends string> = T | (string & {});
+export type Hair = { style: Name<(typeof HAIRS)[number]>; color: string; [option: string]: unknown };
+export type Hat = { style: Name<(typeof HATS)[number]>; color: string; accent?: string; [option: string]: unknown };
+export type Outfit = { style: Name<(typeof OUTFITS)[number]>; color: string; accent?: string; pants?: string; [option: string]: unknown };
+/** A custom part from `definePart`, on the head (default) or the body. */
+export type Worn = { style: string; on?: 'head' | 'body'; color?: string; accent?: string; [option: string]: unknown };
+
+/** How the character is drawn. Everything is optional, and works in both styles. */
+export interface Art {
+  /** Outline width: 1 is normal, 0 is none. */
+  ink?: number;
+  inkColor?: string;
+  /** Strength of the shading: 1 is normal, 0 is flat colour. */
+  shading?: number;
+  /** Arm and leg thickness: 1 is normal. */
+  limb?: number;
+  /** Colours of arms and legs. The default is ink. `false` leaves them out, for ghosts and floating robots. */
+  arms?: string | false;
+  legs?: string | false;
+  hands?: string;
+  feet?: string;
+  handSize?: number;
+  footSize?: number;
+}
+/** Where the face sits and which shapes it uses. */
+export interface FaceLayout {
+  /** Distance between the eyes, eye size, and brow visibility. 1 is normal. */
+  gap?: number;
+  size?: number;
+  brows?: boolean;
+  /** Move the eyes or mouth up (positive) or down, in head radii. */
+  eyesUp?: number;
+  mouthUp?: number;
+  /** A shape from `defineEyes` / `defineMouth` for every expression, or only for some: `{ happy: 'hearts' }`. */
+  eyes?: string | Record<string, string>;
+  mouth?: string | Record<string, string>;
+}
+export interface Look { skin?: string; hair: Hair; hat: Hat; outfit: Outfit; glasses?: boolean; sunglasses?: boolean; eyepatch?: boolean; headset?: boolean; blush?: boolean; moustache?: string; beard?: string; parts?: Worn[]; face?: FaceLayout; art?: Art }
 
 export const INK = '#20161a';
+const INK_COLOR = INK;
 const FAR_INK = '#53423f';
 
 /** The card a character is drawn on, in world space. */
@@ -60,7 +98,7 @@ export function lightView(root: Vec3, toLight: Vec3, offset = 0.4): View {
 
 /** The part of the card a pose needs, in metres. Drawing only this keeps crowds fast. */
 export interface Area { x: number; y: number; w: number; h: number }
-export function poseArea(pose: Pose, view: View): Area {
+export function poseArea(pose: Pose, view: View, look?: Look): Area {
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;
@@ -72,10 +110,20 @@ export function poseArea(pose: Pose, view: View): Area {
     y0 = Math.min(y0, q.y - down * q.k);
     y1 = Math.max(y1, q.y + up * q.k);
   };
-  const R = pose.build.head * (1 + Math.max(0, pose.headPop));
+  const R = pose.build.head * (1 + Math.max(0, pose.headPop)) * Math.max(pose.build.headWide ?? 1, pose.build.headTall ?? 1);
   // Room for the widest hats, hair and brims.
   grow(pose.headCenter, R * 2, R * 2.35, R * 1.5);
   grow(pose.hips, pose.build.waist * 1.5 + 0.05, 0.1, 0.12);
+  // Sculpted parts are measured. Parts drawn by hand get a generous margin.
+  if (look) {
+    for (const w of wornParts(look, pose.build)) {
+      const head = w.on === 'head';
+      const reach = partSculpt(w, pose.build)?.reach() ?? (head ? R * 2.4 : 0.6);
+      grow(head ? pose.headCenter : pose.hips, reach + 0.05, reach + 0.05, reach + 0.05);
+    }
+    const big = 0.06 * Math.max(0, (look.art?.limb ?? 1) - 1) + 0.05 * Math.max(0, (look.art?.handSize ?? 1) - 1, (look.art?.footSize ?? 1) - 1);
+    if (big) for (const p of [pose.armL.end, pose.armR.end, pose.footL.toe, pose.footR.toe]) grow(p, 0.08 + big, 0.08 + big, 0.08 + big);
+  }
   for (const l of [pose.armL, pose.armR, pose.legL, pose.legR]) {
     grow(l.a, 0.09, 0.09, 0.09);
     grow(l.mid, 0.09, 0.09, 0.09);
@@ -89,6 +137,13 @@ export function poseArea(pose: Pose, view: View): Area {
   const y = Math.floor(y0 / g) * g;
   return { x, y, w: Math.ceil(x1 / g) * g - x, h: Math.ceil(y1 / g) * g - y };
 }
+
+/** Azimuth and elevation of each eye, and the height of the mouth. */
+export const faceSpots = (look: Look) => ({
+  eye: 0.33 * (look.face?.gap ?? 1),
+  eyeUp: 0.06 + (look.face?.eyesUp ?? 0),
+  mouth: (look.beard ? -0.33 : -0.4) + (look.face?.mouthUp ?? 0),
+});
 
 const shade = (hex: string, f: number): string => {
   const v = parseInt(hex.slice(1), 16);
@@ -106,12 +161,17 @@ type At = (az: number, el: number, r?: number) => { x: number; y: number; z: num
  * `at` places a spot on the head in pixels. The 3D style paints the same face on a real head,
  * and passes `bare` because it builds glasses, beard and moustache as solid shapes.
  */
-export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']; look: Look; at: At; R: number; line: number; lit: number; bare?: boolean }): void {
+export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']; look: Look; at: At; R: number; line: number; lit: number; bare?: boolean; frame?: number }): void {
+  const L = o.look.face ?? {};
+  const spots = faceSpots(o.look);
+  /** Eye size. */
+  const S = o.R * (L.size ?? 1);
+  const chosen = (m: string | Record<string, string> | undefined, k: string) => (typeof m === 'string' ? m : m?.[k] ?? k);
   const { face: f, at, R, line, lit } = o;
   const look: Look = o.bare ? { hair: o.look.hair, hat: o.look.hat, outfit: o.look.outfit, blush: o.look.blush } : o.look;
   const gx = f.gazeX;
   const gy = f.gazeY;
-  const eyes = [-0.33, 0.33].map((az) => ({ az, ...at(az, 0.06) })).filter((e) => e.z > 0.12);
+  const eyes = [-spots.eye, spots.eye].map((az) => ({ az, ...at(az, spots.eyeUp) })).filter((e) => e.z > 0.12);
   const ink = (w: number) => {
     ctx.strokeStyle = INK;
     ctx.lineWidth = line * w;
@@ -123,60 +183,88 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
       const arc = (up: boolean) => {
         ink(0.72);
         ctx.beginPath();
-        ctx.moveTo(e.x - R * 0.15 * w, e.y + (up ? R * 0.05 : -R * 0.02));
-        ctx.quadraticCurveTo(e.x, e.y + (up ? -R * 0.13 : R * 0.08), e.x + R * 0.15 * w, e.y + (up ? R * 0.05 : -R * 0.02));
+        ctx.moveTo(e.x - S * 0.15 * w, e.y + (up ? S * 0.05 : -S * 0.02));
+        ctx.quadraticCurveTo(e.x, e.y + (up ? -S * 0.13 : S * 0.08), e.x + S * 0.15 * w, e.y + (up ? S * 0.05 : -S * 0.02));
         ctx.stroke();
       };
       const mode = f.eyes === 'wink' ? (sgn > 0 ? 'happy' : 'wide') : f.eyes;
-      if (mode === 'happy') arc(true);
+      const shape = chosen(L.eyes, mode);
+      const mine = custom('eyes', shape);
+      if (mine && !f.blink) {
+        ctx.save();
+        mine({ ctx, x: e.x, y: e.y, R: S, w, line, ink: INK, side: sgn, gazeX: gx, gazeY: gy, open: f.mouthOpen, look: o.look, mode });
+        ctx.restore();
+      } else if (mode === 'happy') arc(true);
       else if (mode === 'closed' || f.blink) arc(false);
       else if (mode === 'wide') {
         ctx.fillStyle = '#ffffff';
         ink(0.6);
         ctx.beginPath();
-        ctx.ellipse(e.x, e.y - R * 0.03, R * 0.2 * w, R * 0.22, 0, 0, Math.PI * 2);
+        ctx.ellipse(e.x, e.y - S * 0.03, S * 0.2 * w, S * 0.22, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = INK;
         ctx.beginPath();
-        ctx.arc(e.x + gx * R * 0.09 * w, e.y - R * 0.03 + gy * R * 0.1, R * 0.052, 0, Math.PI * 2);
+        ctx.arc(e.x + gx * S * 0.09 * w, e.y - S * 0.03 + gy * S * 0.1, S * 0.052, 0, Math.PI * 2);
         ctx.fill();
       } else {
         // Dot eye with a lid. The lid lowers for squint and angry looks.
         const lid = mode === 'squint' ? 0.02 : mode === 'angry' ? 0.035 : 0.085;
-        const cx = e.x + gx * R * 0.075 * w;
-        const cy = e.y + gy * R * 0.07;
+        const cx = e.x + gx * S * 0.075 * w;
+        const cy = e.y + gy * S * 0.07;
         ctx.save();
         ctx.beginPath();
-        ctx.rect(e.x - R, e.y - R * lid + gy * R * 0.03, R * 2, R);
+        ctx.rect(e.x - S, e.y - S * lid + gy * S * 0.03, S * 2, S);
         ctx.clip();
         ctx.fillStyle = INK;
         ctx.beginPath();
-        ctx.ellipse(cx, cy, R * 0.078 * w, R * 0.115, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy, S * 0.078 * w, S * 0.115, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = 'rgba(255,255,255,0.92)';
         ctx.beginPath();
-        ctx.arc(cx + lit * R * 0.028, cy - R * 0.03, R * 0.022, 0, Math.PI * 2);
+        ctx.arc(cx + lit * S * 0.028, cy - S * 0.03, S * 0.022, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
         if (mode !== 'normal') {
           ink(0.5);
-          const slope = mode === 'angry' ? R * 0.05 * sgn : 0;
+          const slope = mode === 'angry' ? S * 0.05 * sgn : 0;
           ctx.beginPath();
-          ctx.moveTo(e.x - R * 0.15 * w, e.y - R * lid + gy * R * 0.03 - (sgn < 0 ? slope : -slope) * -1);
-          ctx.lineTo(e.x + R * 0.15 * w, e.y - R * lid + gy * R * 0.03);
+          ctx.moveTo(e.x - S * 0.15 * w, e.y - S * lid + gy * S * 0.03 - (sgn < 0 ? slope : -slope) * -1);
+          ctx.lineTo(e.x + S * 0.15 * w, e.y - S * lid + gy * S * 0.03);
           ctx.stroke();
         }
       }
+      if (L.brows === false) continue;
       // Brow
-      const by = e.y - R * (0.27 + f.brow * 0.1);
-      const inner = e.x - sgn * R * 0.13 * w;
-      const outer = e.x + sgn * R * 0.15 * w;
+      const by = e.y - S * (0.27 + f.brow * 0.1);
+      const inner = e.x - sgn * S * 0.13 * w;
+      const outer = e.x + sgn * S * 0.15 * w;
       ink(0.95);
       ctx.beginPath();
-      ctx.moveTo(inner, by + f.browTilt * R * 0.08);
-      ctx.quadraticCurveTo(e.x, by - R * 0.045, outer, by - f.browTilt * R * 0.06);
+      ctx.moveTo(inner, by + f.browTilt * S * 0.08);
+      ctx.quadraticCurveTo(e.x, by - S * 0.045, outer, by - f.browTilt * S * 0.06);
       ctx.stroke();
+    }
+    const tears = clamp(f.tears ?? 0, 0, 1);
+    if (tears > 0.05) {
+      for (const e of eyes) {
+        // Two running streams, with drops that fall off the cheek.
+        const w = clamp(e.z * 1.15, 0.4, 1);
+        const top = e.y + S * 0.1;
+        const end = top + S * 0.62 * tears;
+        const x = e.x + Math.sign(e.az) * S * 0.04;
+        const wob = (y: number) => Math.sin(y / (S * 0.09) - (o.frame ?? 0) * 0.55) * S * 0.014;
+        ctx.beginPath();
+        for (let i = 0; i <= 12; i++) { const y = lerp(top, end, i / 12); ctx.lineTo(x - S * (0.055 + 0.025 * (i / 12)) * w + wob(y), y); }
+        for (let i = 12; i >= 0; i--) { const y = lerp(top, end, i / 12); ctx.lineTo(x + S * (0.055 + 0.025 * (i / 12)) * w + wob(y), y); }
+        ctx.closePath();
+        ctx.fillStyle = '#8fd4ff';
+        ctx.fill();
+        ink(0.32);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.75)';
+        ctx.fillRect(x - S * 0.02 * w, top + S * 0.06, S * 0.022 * w, (end - top) * 0.55);
+      }
     }
     if (look.blush) {
       ctx.fillStyle = 'rgba(240,110,120,0.3)';
@@ -184,7 +272,7 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
         const p = at(az, -0.2);
         if (p.z < 0.15) continue;
         ctx.beginPath();
-        ctx.ellipse(p.x, p.y, R * 0.13 * p.z, R * 0.075, 0, 0, Math.PI * 2);
+        ctx.ellipse(p.x, p.y, S * 0.13 * p.z, S * 0.075, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -193,14 +281,14 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
       for (const e of eyes) {
         if (look.eyepatch && e.az < 0) continue;
         ctx.beginPath();
-        ctx.roundRect(e.x - R * 0.24 * clamp(e.z * 1.1, 0.45, 1), e.y - R * 0.13, R * 0.48 * clamp(e.z * 1.1, 0.45, 1), R * 0.29, R * 0.1);
+        ctx.roundRect(e.x - S * 0.24 * clamp(e.z * 1.1, 0.45, 1), e.y - S * 0.13, S * 0.48 * clamp(e.z * 1.1, 0.45, 1), S * 0.29, S * 0.1);
         ctx.fillStyle = '#17131c';
         ctx.fill();
         ctx.stroke();
         if (look.sunglasses) {
           ctx.fillStyle = 'rgba(255,255,255,0.35)';
           ctx.beginPath();
-          ctx.ellipse(e.x + lit * R * 0.08, e.y - R * 0.05, R * 0.075, R * 0.03, -0.5, 0, Math.PI * 2);
+          ctx.ellipse(e.x + lit * S * 0.08, e.y - S * 0.05, S * 0.075, S * 0.03, -0.5, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -210,20 +298,20 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
       ctx.beginPath();
       if (l.z > 0) ctx.moveTo(l.x, l.y);
       else ctx.moveTo(eyes[0].x, m.y);
-      ctx.quadraticCurveTo(m.x, m.y - R * 0.05, r.z > 0 ? r.x : eyes[eyes.length - 1].x, r.z > 0 ? r.y : m.y);
+      ctx.quadraticCurveTo(m.x, m.y - S * 0.05, r.z > 0 ? r.x : eyes[eyes.length - 1].x, r.z > 0 ? r.y : m.y);
       ctx.stroke();
     }
     if (look.glasses) {
       ink(0.5);
       for (const e of eyes) {
         ctx.beginPath();
-        ctx.ellipse(e.x, e.y, R * 0.225 * clamp(e.z * 1.1, 0.45, 1), R * 0.215, 0, 0, Math.PI * 2);
+        ctx.ellipse(e.x, e.y, S * 0.225 * clamp(e.z * 1.1, 0.45, 1), S * 0.215, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
       if (eyes.length === 2) {
         ctx.beginPath();
-        ctx.moveTo(eyes[0].x + R * 0.225 * clamp(eyes[0].z * 1.1, 0.45, 1), eyes[0].y);
-        ctx.lineTo(eyes[1].x - R * 0.225 * clamp(eyes[1].z * 1.1, 0.45, 1), eyes[1].y);
+        ctx.moveTo(eyes[0].x + S * 0.225 * clamp(eyes[0].z * 1.1, 0.45, 1), eyes[0].y);
+        ctx.lineTo(eyes[1].x - S * 0.225 * clamp(eyes[1].z * 1.1, 0.45, 1), eyes[1].y);
         ctx.stroke();
       }
       for (const s of [-1, 1]) {
@@ -248,7 +336,7 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
       ctx.stroke();
     }
   }
-  const m = at(0, o.look.beard ? -0.33 : -0.4);
+  const m = at(0, spots.mouth);
   if (m.z > 0.02) {
     const w = clamp(m.z * 1.15, 0.45, 1);
     const open = f.mouthOpen;
@@ -300,7 +388,12 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
       }
       ctx.restore();
     };
-    if (open > 0.12 && f.mouth !== 'gasp') hole(0.1 + open * 0.07, 0.05 + open * 0.13, R * open * 0.03);
+    const mine = custom('mouth', chosen(L.mouth, f.mouth));
+    if (mine) {
+      ctx.save();
+      mine({ ctx, x: m.x, y: m.y, R, w, line, ink: INK, side: 0, gazeX: gx, gazeY: gy, open, look: o.look, mode: f.mouth });
+      ctx.restore();
+    } else if (open > 0.12 && f.mouth !== 'gasp') hole(0.1 + open * 0.07, 0.05 + open * 0.13, R * open * 0.03);
     else if (f.mouth === 'grin') teeth(0.3, 0.12, 0.9);
     else if (f.mouth === 'grit') teeth(0.2, 0.1, 0.12);
     else if (f.mouth === 'gasp') hole(0.12, 0.17, R * 0.04);
@@ -330,7 +423,53 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
   }
 }
 
-export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: Look, view: View, area: Area, o: { lightFrom?: number } = {}): void {
+/** The drawing tools handed to a custom part. */
+export function brushFor(ctx: CanvasRenderingContext2D, w: { info: PartInfo }, o: { R: number; line: number; ink: string; pose: Pose; look: Look; turn: number; at: (az: number, h: number, off?: number) => { x: number; y: number; z: number } }): Brush {
+  const edge = (k: number) => {
+    if (k <= 0) return;
+    ctx.strokeStyle = o.ink;
+    ctx.lineWidth = o.line * k;
+    ctx.stroke();
+  };
+  const path = (pts: [number, number, number?][]) => {
+    ctx.beginPath();
+    for (const p of pts) {
+      const q = o.at(...p);
+      ctx.lineTo(q.x, q.y);
+    }
+  };
+  return {
+    ctx, R: o.R, line: o.line, color: w.info.color, accent: w.info.accent, look: o.look, pose: o.pose, options: w.info.options, turn: o.turn, lag: o.pose.hairLag, at: o.at,
+    blob: (pts, fill, k = 0.85) => {
+      path(pts);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      edge(k);
+    },
+    disc: (az, h, r, fill, k = 0.7, off) => {
+      const q = o.at(az, h, off);
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, r * o.R, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      edge(k);
+    },
+    stroke: (pts, color, k = 1) => {
+      path(pts);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = o.line * k;
+      ctx.stroke();
+    },
+  };
+}
+
+export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: Look, view: View, area: Area, o: { lightFrom?: number; art?: Art } = {}): void {
+  const art: Art = { ...o.art, ...look.art };
+  const INK = art.inkColor ?? INK_COLOR;
+  const FAR = art.inkColor ? shade(art.inkColor, 0.25) : FAR_INK;
+  const shading = clamp(art.shading ?? 1, 0, 1);
+  const thick = art.limb ?? 1;
   const H0 = ctx.canvas.height;
   const M = ctx.canvas.width / area.w; // pixels per metre
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -345,8 +484,11 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
   const skin = look.skin ?? '#fffaf6';
   const lit = (o.lightFrom ?? -1) < 0 ? -1 : 1;
   const depth = (p: Vec3) => dot(sub(p, pose.hips), view.n);
-  const inkFor = (d: number) => (d < -0.035 ? FAR_INK : INK);
-  const line = 0.0225 * M;
+  const inkFor = (d: number) => (d < -0.035 ? FAR : INK);
+  // A width of 0 would be ignored by canvas, so "no outline" is a line too thin to see.
+  const line = Math.max(1e-4, 0.0225 * M * (art.ink ?? 1));
+  const faceLine = 0.0225 * M;
+  const worn = wornParts(look, b);
   const scale = px(pose.torsoTop).k;
 
   /** A limb is one smooth curve through its joint, ending exactly on the hand or foot. */
@@ -368,10 +510,36 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     const l = s === 'L' ? pose.legL : pose.legR;
     const f = s === 'L' ? pose.footL : pose.footR;
     const color = inkFor(depth(l.a) * 1.4 + depth(f.ankle) * 0.25);
-    limb(l.a, l.mid, l.end, 0.042, color);
-    const t = px(f.toe);
-    ctx.lineTo(t.x, t.y);
-    ctx.stroke();
+    if (art.legs === false) return;
+    const far = color !== INK;
+    const paints = (fill: string | undefined, w: number, foot: boolean) => {
+      if (!fill) return;
+      // Coloured limbs get their own outline; ink limbs are the outline.
+      for (const edge of [true, false]) {
+        ctx.beginPath();
+        const c = edge ? INK : far ? shade(fill, -0.18) : fill;
+        const W = w + (edge ? line / M * 1.6 : 0);
+        if (foot) {
+          const a = px(f.ankle);
+          ctx.strokeStyle = c;
+          ctx.lineWidth = W * M * a.k;
+          ctx.moveTo(a.x, a.y);
+          const t = px(f.toe);
+          ctx.lineTo(t.x, t.y);
+        } else limb(l.a, l.mid, l.end, W, c);
+        ctx.stroke();
+      }
+    };
+    if (!art.legs) {
+      limb(l.a, l.mid, l.end, 0.042 * thick, color);
+      const t = px(f.toe);
+      ctx.lineTo(t.x, t.y);
+      ctx.stroke();
+    } else {
+      paints(art.legs, 0.042 * thick, false);
+      paints(art.legs, 0.042 * thick, true);
+    }
+    if (art.feet || (art.footSize ?? 1) !== 1) paints(art.feet ?? color, 0.05 * (art.footSize ?? 1) * Math.max(1, thick * 0.8), true);
   };
   const handFront = (s: 'L' | 'R') => {
     const a = s === 'L' ? pose.armL : pose.armR;
@@ -380,12 +548,41 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
   const drawArm = (s: 'L' | 'R') => {
     const a = s === 'L' ? pose.armL : pose.armR;
     const color = handFront(s) ? INK : inkFor(depth(a.a) - 0.02);
-    const h = limb(a.a, a.mid, a.end, 0.04, color);
+    if (art.arms === false) return;
+    const far = color !== INK;
+    const w = 0.04 * thick;
+    if (art.arms) {
+      limb(a.a, a.mid, a.end, w + (line / M) * 1.6, INK);
+      ctx.stroke();
+    }
+    const h = limb(a.a, a.mid, a.end, w, art.arms ? (far ? shade(art.arms, -0.18) : art.arms) : color);
     ctx.stroke();
-    ctx.fillStyle = color;
+    const hand = art.hands ?? (art.arms || undefined);
+    ctx.fillStyle = hand ? (far ? shade(hand, -0.18) : hand) : color;
     ctx.beginPath();
-    ctx.arc(h.x, h.y, 0.036 * M * h.k, 0, Math.PI * 2);
+    ctx.arc(h.x, h.y, 0.036 * M * h.k * (art.handSize ?? 1) * Math.max(1, thick * 0.85), 0, Math.PI * 2);
     ctx.fill();
+    if (hand) {
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = line * 0.8;
+      ctx.stroke();
+    }
+  };
+
+  /** One custom part: its own 2D drawing if it has one, or else its solid shape drawn as ink. */
+  const drawWorn = (w: WornPart, half: 'behind' | 'front', brush: Brush, project: (p: Vec3) => { x: number; y: number; z: number }) => {
+    ctx.save();
+    if (w.def.draw || w.def.behind) (half === 'behind' ? w.def.behind : w.def.draw)?.(brush);
+    else {
+      const s = partSculpt(w, b);
+      if (s) {
+        const size = w.on === 'head' ? b.head : 1;
+        const spin = w.def.move?.({ frame: pose.frame, lag: pose.hairLag, pose });
+        const c = spin && mul(w.def.pivot?.(w.info) ?? [0, 0, 0], size);
+        sketch(ctx, s, { half, line, ink: INK, lit, flat: shading < 0.05, project: spin && c ? (p) => project(add(c, turn3(sub(p, c), spin))) : project });
+      }
+    }
+    ctx.restore();
   };
 
   // ------------------------------------------------------------ torso
@@ -405,17 +602,20 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     ctx.rotate(Math.atan2(top.x - hip.x, hip.y - top.y));
     const y0 = 0.035 * M;
     const y1 = -H - 0.02 * M;
+    const box = clamp(b.bodySquare ?? 0, 0, 1);
+    const soft = 1 - box * 0.7;
     const path = () => {
-      const r = wb * 0.62;
+      const r = Math.min(wb * 0.62 * (1 - box * 0.75), H * 0.45);
       ctx.beginPath();
-      ctx.moveTo(-wt, y1 + wt * 0.6);
-      ctx.quadraticCurveTo(-wt * 0.95, y1, 0, y1);
-      ctx.quadraticCurveTo(wt * 0.95, y1, wt, y1 + wt * 0.6);
+      ctx.moveTo(-wt, y1 + wt * 0.6 * soft);
+      ctx.quadraticCurveTo(-wt * lerp(0.95, 1, box), y1, -wt * box * 0.7, y1);
+      if (box) ctx.lineTo(wt * box * 0.7, y1);
+      ctx.quadraticCurveTo(wt * lerp(0.95, 1, box), y1, wt, y1 + wt * 0.6 * soft);
       ctx.bezierCurveTo(wb * 0.92, y1 + H * 0.5, wb, -H * 0.3, wb, y0 - r);
       ctx.quadraticCurveTo(wb, y0, wb - r, y0);
       ctx.lineTo(-wb + r, y0);
       ctx.quadraticCurveTo(-wb, y0, -wb, y0 - r);
-      ctx.bezierCurveTo(-wb, -H * 0.3, -wb * 0.92, y1 + H * 0.5, -wt, y1 + wt * 0.6);
+      ctx.bezierCurveTo(-wb, -H * 0.3, -wb * 0.92, y1 + H * 0.5, -wt, y1 + wt * 0.6 * soft);
       ctx.closePath();
     };
     /** A spot on the clothing: angle around the body, and height from waist (0) to neck (1). */
@@ -437,7 +637,8 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       ctx.closePath();
       return true;
     };
-    const O = look.outfit;
+    const mine = custom('outfit', look.outfit.style);
+    const O = mine ? { ...look.outfit, style: mine.base ?? 'none' } : look.outfit;
     const base = O.color;
     const accent = O.accent ?? shade(base, -0.4);
     path();
@@ -614,6 +815,57 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       seam(0.8, 0.72, 1);
       if (strip(-0.42, 0.42, 0.18, 0.4)) ctx.stroke();
     }
+    if (mine?.paint) {
+      /** Walk round the body in small steps, and stop at the edge of what can be seen. */
+      const walk = (pts: [number, number][]) => {
+        const out: { x: number; y: number; z: number }[] = [];
+        pts.forEach((p, i) => {
+          const q = pts[i - 1];
+          const n = q ? Math.max(1, Math.ceil(Math.abs(p[0] - q[0]) / 0.12)) : 1;
+          for (let k = q ? 1 : n; k <= n; k++) out.push(q ? at(lerp(q[0], p[0], k / n), lerp(q[1], p[1], k / n)) : at(p[0], p[1]));
+        });
+        return out;
+      };
+      const cloth: ClothBrush = {
+        color: base, accent, options: look.outfit,
+        band: (h0, h1, color) => {
+          ctx.fillStyle = color;
+          ctx.fillRect(-wb * 1.3, y0 + (y1 - y0) * h1, wb * 2.6, (y1 - y0) * (h0 - h1));
+        },
+        patch: (pts, color, w = 0.8) => {
+          const ring = walk([...pts, pts[0]]);
+          if (!ring.some((p) => p.z > 0.02)) return;
+          ctx.beginPath();
+          // Points round the back are pushed out to the nearer edge.
+          for (const p of ring) ctx.lineTo(p.z >= 0 ? p.x : Math.sign(p.x || 1) * wb * 1.25, p.y);
+          ctx.closePath();
+          ctx.fillStyle = color;
+          ctx.fill();
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = line * 0.62 * w || 1e-4;
+          ctx.stroke();
+        },
+        line: (pts, color = INK, w = 0.8) => {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = line * 0.62 * w || 1e-4;
+          ctx.beginPath();
+          let on = false;
+          for (const p of walk(pts)) {
+            if (p.z < 0) { on = false; continue; }
+            if (on) ctx.lineTo(p.x, p.y);
+            else ctx.moveTo(p.x, p.y);
+            on = true;
+          }
+          ctx.stroke();
+        },
+        dot: (az, h, r, color, w = 0) => {
+          dotAt(az, h, r, color);
+          if (w > 0 && at(az, h).z >= 0.1) ctx.strokeStyle = INK, ctx.lineWidth = line * 0.62 * w, ctx.stroke();
+        },
+      };
+      mine.paint(cloth);
+    }
+    ctx.globalAlpha = shading;
     ctx.fillStyle = g;
     ctx.fillRect(-wb * 1.3, y1 - 20, wb * 2.6, H * 1.3);
     ctx.fillStyle = 'rgba(15,8,30,0.26)';
@@ -637,6 +889,9 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     const phi = Math.sign(real) * (mag < 1.9 ? mag * 0.7 : 1.33 + ((mag - 1.9) * (Math.PI - 1.33)) / (Math.PI - 1.9));
     const pop = 1 + pose.headPop;
     const R = b.head * M * scale * pop;
+    const wideR = b.headWide ?? 1;
+    const tallR = b.headTall ?? 1;
+    const square = clamp(b.headSquare ?? 0, 0, 1);
     const rx = R * 0.985;
     const ry = R;
     const pitch = pose.headPitch;
@@ -648,11 +903,40 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     const at = (az: number, el: number, r = 1) => {
       const a = phi + az;
       const e = el - nod * Math.cos(az);
-      return { x: rx * r * Math.cos(e) * Math.sin(a), y: -ry * r * Math.sin(e), z: Math.cos(e) * Math.cos(a) };
+      const k = square ? r * boxy([Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)], square) : r;
+      return { x: rx * k * Math.cos(e) * Math.sin(a), y: -ry * k * Math.sin(e), z: Math.cos(e) * Math.cos(a) };
+    };
+    // A boxy head looks wider when seen from its corner.
+    let W = rx;
+    if (square) for (let i = 0; i < 48; i++) W = Math.max(W, at((i / 48) * Math.PI * 2, 0).x);
+    const bow = 1 - square * 0.82;
+    const rim = (t: number, r = 1): P2 => {
+      const [c, s] = [Math.cos(t), Math.sin(t)];
+      return { x: Math.sign(c) * Math.abs(c) ** bow * W * r, y: Math.sign(s) * Math.abs(s) ** bow * ry * r };
     };
     const oval = () => {
       ctx.beginPath();
-      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      if (!square) return ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      for (let i = 0; i < 72; i++) {
+        const p = rim((i / 72) * Math.PI * 2);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.closePath();
+    };
+    /** Built-in hair and hats are drawn on a round head, then stretched to this one. */
+    const stretch = (on: boolean) => {
+      if (wideR !== 1 || tallR !== 1) ctx.scale(on ? wideR : 1 / wideR, on ? tallR : 1 / tallR);
+    };
+    const own = worn.filter((w) => w.on === 'head').map((w) => ({
+      w,
+      brush: brushFor(ctx, w, { R, line, ink: INK, pose, look, turn: phi, at: (az, el, r = 1) => { const p = at(az, el, r); return { x: p.x * wideR, y: p.y * tallR, z: p.z }; } }),
+      project: (p: Vec3) => {
+        const n = turn3(turn3(p, [nod, 0, 0]), [0, phi, 0]);
+        return { x: (n[0] / b.head) * R, y: (-n[1] / b.head) * R, z: n[2] };
+      },
+    }));
+    const drawOwn = (half: 'behind' | 'front', hair: boolean) => {
+      for (const o of own) if ((o.w.info.options === look.hair) === hair) drawWorn(o.w, half, o.brush, o.project);
     };
     /** Everything above a line around the head, as the viewer sees it. */
     const above = (edge: (az: number) => number, r: number, wobble?: (i: number) => number) => {
@@ -669,7 +953,16 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       }
       const a1 = Math.atan2(last.y / ry, last.x / rx);
       const a0 = Math.atan2(first!.y / ry, first!.x / rx);
-      ctx.ellipse(0, 0, rx * r, ry * r, 0, a1, a0 <= a1 ? a0 : a0 - Math.PI * 2, true);
+      if (!square) ctx.ellipse(0, 0, rx * r, ry * r, 0, a1, a0 <= a1 ? a0 : a0 - Math.PI * 2, true);
+      else {
+        const un = (p: P2) => Math.atan2(Math.sign(p.y) * Math.abs(p.y / ry) ** (1 / bow), Math.sign(p.x) * Math.abs(p.x / W) ** (1 / bow));
+        const [t1, t0] = [un(last), un(first!)];
+        const end = t0 <= t1 ? t0 : t0 - Math.PI * 2;
+        for (let i = 0; i <= 30; i++) {
+          const p = rim(lerp(t1, end, i / 30), r);
+          ctx.lineTo(p.x, p.y);
+        }
+      }
       ctx.closePath();
     };
     const inked = (fill: string, w = 0.85) => {
@@ -682,6 +975,9 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     const H = look.hair;
     const back = Math.cos(phi) < 0;
 
+    drawOwn('behind', false);
+    drawOwn('behind', true);
+    stretch(true);
     // Hair and hat parts behind the head
     if (H.style === 'afro') {
       ctx.beginPath();
@@ -714,9 +1010,13 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     g.addColorStop(0.66, 'rgba(160,125,165,0.07)');
     g.addColorStop(1, 'rgba(110,80,140,0.5)');
     ctx.fillStyle = g;
-    ctx.fillRect(-R * 1.1, -R * 1.1, R * 2.2, R * 2.2);
-    paintFace(ctx, { face: pose.face, look, at, R, line, lit });
-    if (H.style !== 'none') {
+    ctx.globalAlpha = shading;
+    ctx.fillRect(-R * 1.5, -R * 1.5, R * 3, R * 3);
+    ctx.globalAlpha = 1;
+    stretch(false);
+    paintFace(ctx, { face: pose.face, look, R, line: faceLine, lit, frame: pose.frame, at: (az, el, r) => { const p = at(az, el, r); return { x: p.x * wideR, y: p.y * tallR, z: p.z }; } });
+    stretch(true);
+    if (H.style !== 'none' && !custom('hair', H.style)) {
       const wave = H.style === 'curly' ? (i: number) => Math.sin(i * 1.9) * 0.09 : (i: number) => Math.sin(i * 1.3) * 0.025;
       const front = H.style === 'bald' ? 1.25 : 0.62;
       const edge = (az: number) => {
@@ -776,7 +1076,12 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       inked(H.color, 0.8);
     }
     if (H.style === 'ponytail' && back) drawTail(at, R, H.color, inked);
-    drawHat(at, above, inked, R, phi);
+    if (own.length) {
+      stretch(false);
+      drawOwn('front', true);
+      stretch(true);
+    }
+    if (!custom('hat', look.hat.style)) drawHat(at, above, inked, R, phi);
     if (look.headset) {
       ctx.beginPath();
       ctx.ellipse(0, 0, R * 1.05, R * 1.07, 0, Math.PI * 1.05, Math.PI * 1.95);
@@ -792,6 +1097,8 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       }
     }
     drawSweat(R);
+    stretch(false);
+    drawOwn('front', false);
     ctx.restore();
   };
 
@@ -1063,9 +1370,24 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
   // ------------------------------------------------------------ back to front
   const legs: ('L' | 'R')[] = depth(pose.legL.a) + depth(pose.footL.ankle) * 0.2 < depth(pose.legR.a) + depth(pose.footR.ankle) * 0.2 ? ['L', 'R'] : ['R', 'L'];
   const arms: ('L' | 'R')[] = depth(pose.armL.end) < depth(pose.armR.end) ? ['L', 'R'] : ['R', 'L'];
+  const F = torsoFrame(pose);
+  const bodyPoint = (p: Vec3): Vec3 => add(F.at, add(mul(F.x, p[0] * F.fat), add(mul(F.y, p[1] * F.tall), mul(F.z, p[2] * F.fat))));
+  const bodyParts = (half: 'behind' | 'front') => {
+    for (const w of worn) {
+      if (w.on !== 'body') continue;
+      const project = (p: Vec3) => {
+        const q = bodyPoint(p);
+        const s = px(q);
+        return { x: s.x, y: s.y, z: depth(q) * M };
+      };
+      drawWorn(w, half, brushFor(ctx, w, { R: M * scale, line, ink: INK, pose, look, turn: wrap(pose.torsoYaw - view.yaw), at: (az, h, off) => project(w.info.on(az, h, off)) }), project);
+    }
+  };
+  bodyParts('behind');
   for (const s of arms) if (!handFront(s)) drawArm(s);
   for (const s of legs) drawLeg(s);
   drawTorso();
+  bodyParts('front');
   drawHead();
   for (const s of arms) if (handFront(s)) drawArm(s);
 }

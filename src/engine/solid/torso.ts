@@ -4,50 +4,13 @@
  */
 import * as THREE from 'three';
 import type { Build } from '../actor.ts';
-import { INK, type Look } from '../draw.ts';
+import { INK, type Art, type Look } from '../draw.ts';
 import { add, lerp, mul, norm, sub, type Vec3 } from '../math.ts';
-import { curve, Sculpt, smooth, tone } from './sculpt.ts';
+import { custom, type ClothBrush } from '../custom.ts';
+import { bean, type Bean } from '../shape.ts';
+import { curve, LINE_PAINT, Sculpt, smooth, tone } from './sculpt.ts';
 
-/** The bean: half-width, half-depth and height at `h`, from waist (0) to neck (1). Heights are for squash 1. */
-export function bean(b: Build) {
-  const wide = [b.waist, b.chest];
-  const deep = [b.depth * (b.waist / 0.165) * 1.12, b.depth * 0.86];
-  const y0 = -0.035;
-  const y1 = b.torso + 0.02;
-  const outline: [number, number, number][] = [];
-  const quad = (a: number, c: number, d: number, t: number) => (1 - t) ** 2 * a + 2 * t * (1 - t) * c + t * t * d;
-  const cubic = (a: number, c: number, d: number, e: number, t: number) => (1 - t) ** 3 * a + 3 * t * (1 - t) ** 2 * c + 3 * t * t * (1 - t) * d + t ** 3 * e;
-  const r = 0.62;
-  const [wb, wt] = [1, 1];
-  // Kept as blend weights of the waist and chest sizes, so width and depth share one outline.
-  const yr = b.waist * r;
-  for (let i = 0; i <= 8; i++) outline.push([quad(wb - r, wb, wb, i / 8), 0, quad(y0, y0, y0 + yr, i / 8)]);
-  const neck = b.chest * 0.6;
-  for (let i = 1; i <= 16; i++) {
-    const t = i / 16;
-    outline.push([cubic(wb, wb, 0.92 * wb, 0, t), cubic(0, 0, 0, wt, t), cubic(y0 + yr, Math.max(y0 + yr, b.torso * 0.3), y1 - b.torso * 0.5, y1 - neck, t)]);
-  }
-  for (let i = 1; i <= 8; i++) outline.push([0, quad(wt, wt * 0.95, 0.02, i / 8), quad(y1 - neck, y1, y1, i / 8)]);
-  const at = (y: number): [number, number] => {
-    let i = 0;
-    while (i < outline.length - 2 && outline[i + 1][2] < y) i++;
-    const p = outline[i];
-    const q = outline[i + 1];
-    const t = Math.min(1, Math.max(0, (y - p[2]) / Math.max(1e-6, q[2] - p[2])));
-    const k0 = lerp(p[0], q[0], t);
-    const k1 = lerp(p[1], q[1], t);
-    return [k0 * wide[0] + k1 * wide[1], k0 * deep[0] + k1 * deep[1]];
-  };
-  return { outline, y0, y1, wide, deep, at };
-}
-export type Bean = ReturnType<typeof bean>;
-
-/** A point on the clothes. `off` lifts it from the surface, in metres. */
-const spot = (B: Bean, az: number, h: number, off = 0): Vec3 => {
-  const y = lerp(B.y0, B.y1, h);
-  const [w, d] = B.at(y);
-  return [Math.sin(az) * (w + off), y, Math.cos(az) * (d + off)];
-};
+const spot = (B: Bean, az: number, h: number, off = 0): Vec3 => B.spot(az, h, off);
 
 export function buildTorso(b: Build): THREE.BufferGeometry {
   const B = bean(b);
@@ -60,7 +23,8 @@ export function buildTorso(b: Build): THREE.BufferGeometry {
     const d = k0 * B.deep[0] + k1 * B.deep[1];
     for (let i = 0; i <= n; i++) {
       const az = (i / n) * Math.PI * 2 - Math.PI;
-      pos.push(Math.sin(az) * w, y, Math.cos(az) * d);
+      const k = B.side(az);
+      pos.push(Math.sin(az) * w * k, y, Math.cos(az) * d * k);
       uv.push(i / n, (y - B.y0) / (B.y1 - B.y0));
     }
     if (!j) return;
@@ -94,8 +58,12 @@ export function buildTorso(b: Build): THREE.BufferGeometry {
 }
 
 /** Clothes as one picture that wraps round the body: left edge and right edge meet at the back. */
-export function paintOutfit(ctx: CanvasRenderingContext2D, look: Look, b: Build): void {
-  const O = look.outfit;
+export function paintOutfit(ctx: CanvasRenderingContext2D, look: Look, b: Build, art: Art = {}): void {
+  const INK = art.inkColor ?? '#20161a';
+  const shading = art.shading ?? 1;
+  const mine = custom('outfit', look.outfit.style);
+  // A custom outfit can start from a built-in one.
+  const O = mine ? { ...look.outfit, style: mine.base ?? 'none' } : look.outfit;
   const base = O.color;
   const accent = O.accent ?? tone(base, -0.4);
   const W = ctx.canvas.width;
@@ -106,7 +74,7 @@ export function paintOutfit(ctx: CanvasRenderingContext2D, look: Look, b: Build)
   const my = H / (B.y1 - B.y0);
   const X = (az: number) => (az / (Math.PI * 2) + 0.5) * W;
   const Y = (h: number) => H * (1 - h);
-  const line = 0.0095;
+  const line = Math.max(1e-6, 0.0095 * (art.ink ?? 1));
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, W, H);
@@ -135,6 +103,19 @@ export function paintOutfit(ctx: CanvasRenderingContext2D, look: Look, b: Build)
     ctx.setLineDash([0.012 * mx, 0.009 * mx]);
     seam(-Math.PI, h, Math.PI, h, 0.45, color);
     ctx.setLineDash([]);
+  };
+  const cloth: ClothBrush = {
+    color: base, accent, options: look.outfit,
+    band,
+    patch: (pts, color, w = 0.8) => { poly(pts, color, w > 0, w); },
+    line: (pts, color = INK, w = 0.8) => { for (let i = 1; i < pts.length; i++) seam(...pts[i - 1], ...pts[i], w, color); },
+    dot: (az, h, r, color, w = 0) => {
+      ctx.beginPath();
+      ctx.ellipse(X(az), Y(h), r * mx, r * my, 0, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      if (w > 0) ctx.strokeStyle = INK, ctx.lineWidth = line * w * mx, ctx.stroke();
+    },
   };
   const front = (w: number, h0: number, h1: number): [number, number][] => [[-w, h0], [w, h0], [w, h1], [-w, h1]];
 
@@ -220,6 +201,7 @@ export function paintOutfit(ctx: CanvasRenderingContext2D, look: Look, b: Build)
     band(0, 0.17, O.pants);
     seam(-Math.PI, 0.17, Math.PI, 0.17);
   }
+  if (mine?.paint) mine.paint(cloth);
   // Shade under the head, and a little toward the bottom.
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, 'rgba(20,8,34,0.5)');
@@ -227,27 +209,43 @@ export function paintOutfit(ctx: CanvasRenderingContext2D, look: Look, b: Build)
   g.addColorStop(0.3, 'rgba(20,8,34,0)');
   g.addColorStop(0.8, 'rgba(20,8,34,0)');
   g.addColorStop(1, 'rgba(20,8,34,0.16)');
+  ctx.globalAlpha = Math.min(1, shading);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = 1;
 }
 
 /** Raised details of the outfit. Null for the simplest clothes. */
-export function buildOutfit(look: Look, b: Build): THREE.BufferGeometry | null {
-  const O = look.outfit;
+export function buildOutfit(look: Look, b: Build, art: Art = {}): THREE.BufferGeometry | null {
+  const mine = custom('outfit', look.outfit.style);
+  // A custom outfit can start from a built-in one.
+  const O = mine ? { ...look.outfit, style: mine.base ?? 'none' } : look.outfit;
   const base = O.color;
   const accent = O.accent ?? tone(base, -0.4);
   const B = bean(b);
-  const s = new Sculpt(1);
+  const s = new Sculpt(1, undefined, art);
   const P = (az: number, h: number, off = 0) => spot(B, az, h, off);
   /** A patch of cloth lying on the body. */
-  const patch = (corner: (u: number, v: number) => [number, number], color: string, t = 0.009, ink = 0.55, nu = 14, nv = 10) => {
+  const patch = (corner: (u: number, v: number) => [number, number], color: string, t = 0.009, ink = 0.55, nu = 14, nv = 10, below = 0) => {
     const edge = (u: number, v: number) => Math.min(1, Math.min(u, 1 - u, v, 1 - v) * 9);
     s.slab((u, v) => P(...corner(u, v), t * (0.45 + 0.55 * Math.sqrt(edge(u, v)))), (u, v) => P(...corner(u, v), -0.006), { color, ink }, nu, nv);
+    // Ink around the patch, on the cloth below it.
+    const grow = (off: number) => (u: number, v: number): Vec3 => {
+      const e = 0.02;
+      const at = (a: number, c: number) => P(...corner(a, c), off);
+      const p = at(u, v);
+      const du = norm(sub(at(Math.min(1, u + e), v), at(Math.max(0, u - e), v)));
+      const dv = norm(sub(at(u, Math.min(1, v + e)), at(u, Math.max(0, v - e))));
+      const w = 0.0155 * ink * s.inkScale;
+      return add(p, add(mul(du, u === 0 ? -w : u === 1 ? w : 0), mul(dv, v === 0 ? -w : v === 1 ? w : 0)));
+    };
+    s.slab(grow(below + 0.0025), grow(-0.006), LINE_PAINT, nu, nv);
   };
-  const box = (az0: number, az1: number, h0: number, h1: number, color: string, t?: number, ink?: number) => patch((u, v) => [lerp(az0, az1, u), lerp(h0, h1, v)], color, t, ink);
+  const box = (az0: number, az1: number, h0: number, h1: number, color: string, t?: number, ink?: number, below = 0) => patch((u, v) => [lerp(az0, az1, u), lerp(h0, h1, v)], color, t, ink, 14, 10, below);
   const button = (az: number, h: number, r: number, color: string, ink = 0.3) => {
     const p = P(az, h, 0.004);
     s.ball(p, [r, r, r * 0.6], { color, ink }, { yaw: az, detail: 12 });
+    s.ball(P(az, h, 0), [r + 0.0045, r + 0.0045, 0.003], LINE_PAINT, { yaw: az, detail: 12 });
   };
   const ring = (h: number, r: number, color: string, o: { flat?: number; ink?: number; off?: number } = {}) =>
     s.tube(curve(55, (t) => P((t * Math.PI * 2 * 55) / 56, h, o.off ?? 0)), r, { color, ink: o.ink ?? 0.6 }, { loop: true, sides: 10, flat: o.flat ?? 1 });
@@ -320,7 +318,7 @@ export function buildOutfit(look: Look, b: Build): THREE.BufferGeometry | null {
   }
   if (O.style === 'overalls') {
     patch((u, v) => { const w = lerp(0.78, 0.6, v); return [lerp(-w, w, u), lerp(0.33, 0.72, v)]; }, base, 0.011, 0.65);
-    patch((u, v) => { const w = 0.36; return [lerp(-w, w, u), lerp(0.42, 0.6, v)]; }, tone(base, -0.12), 0.019, 0.4);
+    patch((u, v) => { const w = 0.36; return [lerp(-w, w, u), lerp(0.42, 0.6, v)]; }, tone(base, -0.12), 0.019, 0.4, 14, 10, 0.011);
     for (const k of [-1, 1]) {
       s.tube(curve(22, (t) => {
         // Over the shoulder, from the bib to the back of the waist.
@@ -333,7 +331,7 @@ export function buildOutfit(look: Look, b: Build): THREE.BufferGeometry | null {
   }
   if (O.style === 'apron') {
     patch((u, v) => { const w = lerp(1.05, 0.8, smooth(v, 0.5, 1)); return [lerp(-w, w, u), lerp(0.0, 0.72, v)]; }, accent, 0.012, 0.7, 20, 14);
-    box(-0.45, 0.45, 0.2, 0.4, tone(accent, -0.07), 0.02, 0.45);
+    box(-0.45, 0.45, 0.2, 0.4, tone(accent, -0.07), 0.02, 0.45, 0.012);
     for (const k of [-1, 1]) s.tube(curve(8, (t) => P(k * lerp(0.72, 1.0, t), lerp(0.7, 0.96, t), 0.004)), 0.0095, { color: tone(accent, -0.1), ink: 0.5 }, { sides: 8 });
   }
   if (O.style === 'sash') {
@@ -372,4 +370,3 @@ export function buildOutfit(look: Look, b: Build): THREE.BufferGeometry | null {
   if (O.style === 'stripes' || O.style === 'plain') ring(0.925, 0.011, tone(base, -0.14), { ink: 0.5 });
   return s.empty ? null : s.build();
 }
-export { sub };

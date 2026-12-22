@@ -3,7 +3,7 @@
  * Every vertex has a colour and an `ink` value, which scales its outline (0 is no outline).
  */
 import * as THREE from 'three';
-import { add, clamp, dot, lerp, mul, norm, sub, type Vec3 } from '../math.ts';
+import { add, clamp, dot, mul, norm, sub, type Vec3 } from '../math.ts';
 
 export const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export const smooth = (x: number, a: number, b: number) => {
@@ -17,7 +17,10 @@ export const tone = (hex: string, f: number): string => {
   return `#${c.map((x) => x.toString(16).padStart(2, '0')).join('')}`;
 };
 
+/** `ink` scales the outline of a piece: 1 normal, 0 none. */
 export type Paint = { color: string; ink?: number };
+/** Paint for lines drawn on a surface. They take the character's own ink colour, and vanish with it. */
+export const LINE_PAINT: Paint = { color: 'ink', ink: 0 };
 type P2 = [number, number];
 
 export class Sculpt {
@@ -26,17 +29,31 @@ export class Sculpt {
   private col: number[] = [];
   private ink: number[] = [];
   private idx: number[] = [];
+  private pieces: { from: number; to: number; color: string; ink: number }[] = [];
   private scale: number;
-  /** All shapes are written in units of `scale` metres. */
-  constructor(scale = 1) {
+  private warp?: (p: Vec3) => Vec3;
+  /** Outline settings of the character this is for. */
+  inkColor = '#20161a';
+  inkScale = 1;
+  /** Shapes are written in units of `scale` metres. `warp` bends every point, to follow an unusual head. */
+  constructor(scale = 1, warp?: (p: Vec3) => Vec3, ink?: { ink?: number; inkColor?: string }) {
     this.scale = scale;
+    this.warp = warp;
+    this.inkScale = ink?.ink ?? 1;
+    this.inkColor = ink?.inkColor ?? this.inkColor;
   }
   get empty(): boolean {
     return this.idx.length === 0;
   }
 
   /** Add one closed piece. Normals are smoothed inside the piece, and it is turned the right way out. */
-  piece(verts: Vec3[], tris: number[], paint: Paint): this {
+  piece(points: Vec3[], tris: number[], paint: Paint): this {
+    if (paint.color === 'ink') {
+      if (this.inkScale <= 0) return this;
+      paint = { ...paint, color: this.inkColor };
+    }
+    const verts = this.warp ? points.map(this.warp) : points;
+    this.pieces.push({ from: this.idx.length, to: this.idx.length + tris.length, color: paint.color, ink: paint.ink ?? 1 });
     let volume = 0;
     for (let i = 0; i < tris.length; i += 3) volume += dot(verts[tris[i]], cross(verts[tris[i + 1]], verts[tris[i + 2]]));
     const n: Vec3[] = verts.map(() => [0, 0, 0]);
@@ -178,6 +195,19 @@ export class Sculpt {
     return this.piece(verts, tris, paint);
   }
 
+  private flat: { pos: Float32Array; idx: Uint32Array; pieces: { from: number; to: number; color: string; ink: number }[] } | null = null;
+  /** The raw shape in metres, for drawing it as 2D ink. */
+  mesh() {
+    return (this.flat ??= { pos: new Float32Array(this.pos), idx: new Uint32Array(this.idx), pieces: this.pieces });
+  }
+
+  /** Distance to the furthest point, in metres. */
+  reach(): number {
+    let d = 0;
+    for (let i = 0; i < this.pos.length; i += 3) d = Math.max(d, Math.hypot(this.pos[i], this.pos[i + 1], this.pos[i + 2]));
+    return d;
+  }
+
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
@@ -199,4 +229,3 @@ export const spread = (n: number): Vec3[] => Array.from({ length: n }, (_, i) =>
   const r = Math.sqrt(1 - y * y);
   return [Math.sin(a) * r, y, Math.cos(a) * r];
 });
-export { lerp };

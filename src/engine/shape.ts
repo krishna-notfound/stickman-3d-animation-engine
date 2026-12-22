@@ -1,0 +1,212 @@
+/** Head and body shapes shared by both styles, and drawing solid parts as 2D ink. */
+import type { Build, Pose } from './actor.ts';
+import { custom, type PartDef, type PartInfo } from './custom.ts';
+import type { Look } from './draw.ts';
+import { clamp, forwardOf, lerp, len, norm, sub, type Vec3 } from './math.ts';
+import { Sculpt, tone } from './solid/sculpt.ts';
+
+/** A point on the round head. `r` is 1 on the skin. */
+export function skull(az: number, el: number, r = 1): Vec3 {
+  const s = Math.sin(el);
+  // Slightly narrower at the chin than at the brow.
+  const w = Math.cos(el) * (0.985 + 0.045 * s - 0.03 * s * s) * r;
+  return [Math.sin(az) * w, s * r, Math.cos(az) * w];
+}
+
+/** How far a direction must move out to turn a ball into a rounded box. */
+export function boxy(d: Vec3, square: number): number {
+  if (square <= 0) return 1;
+  const n = 2 / (1 - clamp(square, 0, 1) * 0.82);
+  const u = norm(d);
+  return Math.min(1.45, (Math.abs(u[0]) ** n + Math.abs(u[1]) ** n + Math.abs(u[2]) ** n) ** (-1 / n));
+}
+/** Bends anything built on the round head onto this character's own head shape. */
+export const headWarp = (b: Build) => {
+  const [w, t, q] = [b.headWide ?? 1, b.headTall ?? 1, b.headSquare ?? 0];
+  if (w === 1 && t === 1 && q === 0) return undefined;
+  return (p: Vec3): Vec3 => {
+    const k = boxy(p, q);
+    return [p[0] * k * w, p[1] * k * t, p[2] * k * w];
+  };
+};
+
+/** The bean: half-width, half-depth and height, from waist (0) to neck (1). Heights are for squash 1. */
+export function bean(b: Build) {
+  const wide = [b.waist, b.chest];
+  const deep = [b.depth * (b.waist / 0.165) * 1.12, b.depth * 0.86];
+  const y0 = -0.035;
+  const y1 = b.torso + 0.02;
+  const q = clamp(b.bodySquare ?? 0, 0, 1);
+  const outline: [number, number, number][] = [];
+  const quad = (a: number, c: number, d: number, t: number) => (1 - t) ** 2 * a + 2 * t * (1 - t) * c + t * t * d;
+  const cubic = (a: number, c: number, d: number, e: number, t: number) => (1 - t) ** 3 * a + 3 * t * (1 - t) ** 2 * c + 3 * t * t * (1 - t) * d + t ** 3 * e;
+  const r = 0.62 * (1 - q * 0.75);
+  const yr = Math.min(b.waist * r, b.torso * 0.4);
+  // Blend weights of the waist and chest sizes, so width and depth share one outline.
+  for (let i = 0; i <= 8; i++) outline.push([quad(1 - r, 1, 1, i / 8), 0, quad(y0, y0, y0 + yr, i / 8)]);
+  const neck = Math.min(b.chest * 0.6, b.torso * 0.3) * (1 - q * 0.7);
+  for (let i = 1; i <= 16; i++) {
+    const t = i / 16;
+    outline.push([cubic(1, 1, 0.92, 0, t), cubic(0, 0, 0, 1, t), cubic(y0 + yr, Math.max(y0 + yr, b.torso * 0.3), y1 - b.torso * 0.5, y1 - neck, t)]);
+  }
+  for (let i = 1; i <= 8; i++) outline.push([0, quad(1, lerp(0.95, 1, q), 0.02, i / 8), quad(y1 - neck, y1, y1, i / 8)]);
+  const at = (y: number): [number, number] => {
+    let i = 0;
+    while (i < outline.length - 2 && outline[i + 1][2] < y) i++;
+    const p = outline[i];
+    const n = outline[i + 1];
+    const t = clamp((y - p[2]) / Math.max(1e-6, n[2] - p[2]), 0, 1);
+    const k0 = lerp(p[0], n[0], t);
+    const k1 = lerp(p[1], n[1], t);
+    return [k0 * wide[0] + k1 * wide[1], k0 * deep[0] + k1 * deep[1]];
+  };
+  /** How much a body with flat sides sticks out at an angle. */
+  const side = (az: number) => boxy([Math.sin(az), 0, Math.cos(az)], q * 0.8);
+  /** A point on the clothes. `off` lifts it from the surface, in metres. */
+  const spot = (az: number, h: number, off = 0): Vec3 => {
+    const y = lerp(y0, y1, h);
+    const [w, d] = at(y);
+    const k = side(az);
+    return [Math.sin(az) * (w * k + off), y, Math.cos(az) * (d * k + off)];
+  };
+  return { outline, y0, y1, wide, deep, at, side, spot };
+}
+export type Bean = ReturnType<typeof bean>;
+
+const beans = new Map<string, Bean>();
+export function beanOf(b: Build): Bean {
+  const k = `${b.waist},${b.chest},${b.depth},${b.torso},${b.bodySquare ?? 0}`;
+  let v = beans.get(k);
+  if (!v) beans.set(k, (v = bean(b)));
+  return v;
+}
+
+/** Where the torso is and how it is turned. */
+export interface Frame { at: Vec3; x: Vec3; y: Vec3; z: Vec3; fat: number; tall: number }
+export function torsoFrame(p: Pose): Frame {
+  const y = norm(sub(p.torsoTop, p.hips));
+  // Turn first, then tip over the shortest way, so a body lying flat still knows where its chest points.
+  const c = y[1];
+  const k = 1 / Math.max(1e-4, 1 + c);
+  const turn = (v: Vec3): Vec3 => {
+    // Rotation that takes straight up to `y`, applied to a flat vector.
+    const d = y[0] * v[0] + y[2] * v[2];
+    return [v[0] - k * d * y[0], -d, v[2] - k * d * y[2]];
+  };
+  const f = forwardOf(p.torsoYaw);
+  return { at: p.hips, x: turn([f[2], 0, -f[0]]), y, z: turn(f), fat: 1 / Math.sqrt(p.squash), tall: len(sub(p.torsoTop, p.hips)) / p.build.torso };
+}
+
+// ------------------------------------------------------------------ custom parts
+
+export type WornPart = { name: string; def: PartDef; on: 'head' | 'body'; info: PartInfo };
+/** Every custom part a character wears, with its options. */
+export function wornParts(look: Look, b: Build): WornPart[] {
+  const out: WornPart[] = [];
+  const add = (def: PartDef | undefined, name: string, on: 'head' | 'body', o: Record<string, unknown>) => {
+    if (!def) return;
+    const color = (o.color as string | undefined) ?? '#c9ccd6';
+    const B = beanOf(b);
+    out.push({ name, def, on, info: { color, accent: (o.accent as string | undefined) ?? tone(color, -0.35), look, options: o, on: on === 'head' ? skull : B.spot } });
+  };
+  add(custom('hair', look.hair.style), look.hair.style, 'head', look.hair);
+  add(custom('hat', look.hat.style), look.hat.style, 'head', look.hat);
+  for (const p of look.parts ?? []) add(custom('part', p.style), p.style, p.on ?? 'head', p);
+  const outfit = custom('outfit', look.outfit.style);
+  if (outfit?.sculpt) add({ sculpt: outfit.sculpt }, look.outfit.style, 'body', look.outfit);
+  return out;
+}
+
+const meshes = new WeakMap<object, Map<string, Sculpt>>();
+/** The sculpted shape of a part, built once for each design. Head parts are in head radii, body parts in metres. */
+export function partSculpt(p: WornPart, b: Build): Sculpt | null {
+  if (!p.def.sculpt) return null;
+  const key = JSON.stringify([p.info.options, p.info.color, p.info.accent, p.on, b.head, b.headWide, b.headTall, b.headSquare, b.waist, b.chest, b.depth, b.torso, b.bodySquare]);
+  let m = meshes.get(p.def.sculpt);
+  if (!m) meshes.set(p.def.sculpt, (m = new Map()));
+  let s = m.get(key);
+  if (!s) {
+    s = new Sculpt(p.on === 'head' ? b.head : 1, p.on === 'head' ? headWarp(b) : undefined);
+    p.def.sculpt(s, p.info);
+    m.set(key, s);
+  }
+  return s;
+}
+
+/** Turn a point by x, then y, then z. */
+export function turn3(p: Vec3, r: Vec3): Vec3 {
+  let [x, y, z] = p;
+  const [cx, sx, cy, sy, cz, sz] = [Math.cos(r[0]), Math.sin(r[0]), Math.cos(r[1]), Math.sin(r[1]), Math.cos(r[2]), Math.sin(r[2])];
+  [x, y] = [x * cz - y * sz, x * sz + y * cz];
+  [x, z] = [x * cy + z * sy, -x * sy + z * cy];
+  [y, z] = [y * cx - z * sx, y * sx + z * cx];
+  return [x, y, z];
+}
+
+/**
+ * Draw a sculpted part as ink art: flat colour in three tones with an outline round every piece.
+ * This is how one 3D definition also appears on the 2D figure.
+ */
+export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; flat?: boolean }): void {
+  const { pos, idx, pieces } = s.mesh();
+  const n = pos.length / 3;
+  const q = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const p = o.project([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]);
+    q[i * 3] = p.x;
+    q[i * 3 + 1] = p.y;
+    q[i * 3 + 2] = p.z;
+  }
+  const order = pieces.map((p) => {
+    let z = 0;
+    for (let i = p.from; i < p.to; i++) z += q[idx[i] * 3 + 2];
+    return { p, z: z / Math.max(1, p.to - p.from) };
+  }).filter((e) => (o.half === 'behind' ? e.z < 0 : e.z >= 0)).sort((a, b) => a.z - b.z);
+  ctx.lineJoin = 'round';
+  for (const { p } of order) {
+    const tri: { i: number; z: number; tone: number }[] = [];
+    ctx.beginPath();
+    for (let i = p.from; i < p.to; i += 3) {
+      const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3];
+      const ux = q[b] - q[a];
+      const uy = q[b + 1] - q[a + 1];
+      const uz = q[b + 2] - q[a + 2];
+      const vx = q[c] - q[a];
+      const vy = q[c + 1] - q[a + 1];
+      const vz = q[c + 2] - q[a + 2];
+      // Canvas y runs down, so the sign is flipped for faces that look at us.
+      const nz = -(ux * vy - uy * vx);
+      if (nz <= 0) continue;
+      const nx = -(uy * vz - uz * vy);
+      const ny = -(uz * vx - ux * vz);
+      const l = Math.hypot(nx, ny, nz) || 1;
+      const light = (nx * o.lit * 0.6 - ny * 0.55 + nz * 0.5) / l;
+      tri.push({ i, z: q[a + 2] + q[b + 2] + q[c + 2], tone: o.flat ? 1 : light > 0.62 ? 2 : light > 0.12 ? 1 : 0 });
+      ctx.moveTo(q[a], q[a + 1]);
+      ctx.lineTo(q[b], q[b + 1]);
+      ctx.lineTo(q[c], q[c + 1]);
+      ctx.closePath();
+    }
+    if (p.ink > 0 && o.line > 0.01) {
+      ctx.strokeStyle = o.ink;
+      ctx.lineWidth = o.line * 1.5 * p.ink;
+      ctx.stroke();
+    }
+    tri.sort((a, b) => a.z - b.z);
+    const tones = [tone(p.color, -0.24), p.color, tone(p.color, 0.14)];
+    ctx.lineWidth = 0.9;
+    for (const t of tri) {
+      ctx.fillStyle = ctx.strokeStyle = tones[t.tone];
+      ctx.beginPath();
+      for (let k = 0; k < 3; k++) {
+        const v = idx[t.i + k] * 3;
+        if (k) ctx.lineTo(q[v], q[v + 1]);
+        else ctx.moveTo(q[v], q[v + 1]);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+}
+

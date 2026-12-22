@@ -1,5 +1,6 @@
 /** Characters: a ready-made cast, body types, and tools to make new ones. */
 import { DEFAULT_BUILD, type Build } from './actor.ts';
+import { custom, customNames, nearest } from './custom.ts';
 import { HAIRS, HATS, OUTFITS, type Look } from './draw.ts';
 import { seeded } from './math.ts';
 
@@ -13,10 +14,15 @@ export const BUILDS = {
   kid: { hip: 0.4, leg: 0.215, torso: 0.36, waist: 0.14, chest: 0.1, shoulder: 0.29, arm: 0.195, head: 0.24, foot: 0.105 },
   boss: { waist: 0.22, chest: 0.17, depth: 0.14, hip: 0.72, leg: 0.37, torso: 0.6, shoulder: 0.5, arm: 0.31, head: 0.28 },
 } satisfies Record<string, Partial<Build>>;
-export type BuildName = keyof typeof BUILDS;
+export type BuildName = keyof typeof BUILDS | (string & {});
+const builds: Record<string, Partial<Build>> = { ...BUILDS };
+/** Name your own body proportions. Anything left out stays as in the normal build. */
+export const defineBuild = (name: string, sizes: Partial<Build>): string => ((builds[name] = sizes), name);
 
 export type CharacterDesign = Look & { build: Partial<Build> };
 const HEX = /^#[0-9a-f]{6}$/i;
+const SHAPE = ['headWide', 'headTall', 'headSquare', 'bodySquare'];
+const SHAPES = { eyes: ['normal', 'wide', 'happy', 'closed', 'squint', 'wink', 'angry'], mouth: ['flat', 'smile', 'grin', 'open', 'gasp', 'worry', 'grit', 'frown'] };
 
 /**
  * Make a character. Only `outfit` is needed; anything left out gets a sensible default.
@@ -25,26 +31,38 @@ const HEX = /^#[0-9a-f]{6}$/i;
 export function character(c: { build?: BuildName | Partial<Build>; hair?: Look['hair']; hat?: Look['hat']; outfit: Look['outfit'] } & Omit<Partial<Look>, 'hair' | 'hat' | 'outfit'>): CharacterDesign {
   const { build = 'normal', ...rest } = c;
   const bad: string[] = [];
-  const one = (part: string, value: string, options: readonly string[]) => {
-    if (!options.includes(value)) bad.push(`${part} "${value}" does not exist. Use one of: ${options.join(', ')}`);
+  const one = (part: string, value: string, options: readonly string[], define: string) => {
+    if (options.includes(value)) return;
+    const near = nearest(value, options);
+    bad.push(`${part} "${value}" does not exist.${near ? ` Did you mean "${near}"?` : ''} Use one of: ${options.join(', ')}. Or make your own with ${define}('${value}', ...) before this`);
   };
   const color = (part: string, value?: string) => {
     if (value !== undefined && !HEX.test(value)) bad.push(`${part} "${value}" must be a six-digit colour like "#e4573f"`);
   };
-  if (typeof build === 'string') one('build', build, Object.keys(BUILDS));
-  if (c.hair) one('hair.style', c.hair.style, HAIRS), color('hair.color', c.hair.color);
-  if (c.hat) one('hat.style', c.hat.style, HATS), color('hat.color', c.hat.color), color('hat.accent', c.hat.accent);
-  one('outfit.style', c.outfit.style, OUTFITS);
+  if (typeof build === 'string') one('build', build, Object.keys(builds), 'defineBuild');
+  else for (const [k, v] of Object.entries(build)) {
+    if (!(k in DEFAULT_BUILD) && !SHAPE.includes(k)) bad.push(`build.${k} does not exist. Use: ${[...Object.keys(DEFAULT_BUILD), ...SHAPE].join(', ')}`);
+    else if (typeof v !== 'number' || !(v >= 0)) bad.push(`build.${k} must be a number of metres`);
+  }
+  if (c.hair) one('hair.style', c.hair.style, [...HAIRS, ...customNames('hair')], 'defineHair'), color('hair.color', c.hair.color);
+  if (c.hat) one('hat.style', c.hat.style, [...HATS, ...customNames('hat')], 'defineHat'), color('hat.color', c.hat.color), color('hat.accent', c.hat.accent);
+  one('outfit.style', c.outfit.style, [...OUTFITS, ...customNames('outfit')], 'defineOutfit');
   for (const k of ['color', 'accent', 'pants'] as const) color(`outfit.${k}`, c.outfit[k]);
   color('moustache', c.moustache);
   color('beard', c.beard);
   color('skin', c.skin);
+  for (const p of c.parts ?? []) one('parts.style', p.style, customNames('part'), 'definePart'), color(`${p.style}.color`, p.color), color(`${p.style}.accent`, p.accent);
+  for (const k of ['inkColor', 'arms', 'legs', 'hands', 'feet'] as const) if (c.art?.[k]) color(`art.${k}`, c.art[k] as string);
+  for (const kind of ['eyes', 'mouth'] as const) {
+    const v = c.face?.[kind];
+    for (const name of typeof v === 'string' ? [v] : Object.values(v ?? {})) if (!custom(kind, name) && !SHAPES[kind].includes(name)) one(`face.${kind}`, name, [...SHAPES[kind], ...customNames(kind)], kind === 'eyes' ? 'defineEyes' : 'defineMouth');
+  }
   if (bad.length) throw new Error(`character():\n- ${bad.join('\n- ')}`);
   return {
     ...rest,
     hair: c.hair ?? { style: 'short', color: '#3a2620' },
     hat: c.hat ?? { style: 'none', color: '#000000' },
-    build: { ...DEFAULT_BUILD, ...(typeof build === 'string' ? BUILDS[build] : build) },
+    build: { ...DEFAULT_BUILD, ...(typeof build === 'string' ? builds[build] : build) },
   };
 }
 
