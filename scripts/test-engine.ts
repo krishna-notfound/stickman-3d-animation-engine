@@ -6,6 +6,7 @@ import { CAST } from '../src/engine/presets/legacy.ts';
 import { defineAction, defineHat, defineOutfit, definePart, defineWearable } from '../src/engine/custom.ts';
 import { cameraView, drawCharacter, HAIRS, HATS, OUTFITS, poseArea } from '../src/engine/draw.ts';
 import { dist, flight, forwardOf, sub, dot, type Vec3 } from '../src/engine/math.ts';
+import { mouthTrack } from '../src/engine/mouth.ts';
 import { findRoles, role, roleClass, ROLE_INFO, ROLES, type RoleName } from '../src/engine/presets/roles.ts';
 import { dressedArt } from '../src/engine/wear.ts';
 import { wardrobeList } from '../src/engine/wardrobe.ts';
@@ -524,6 +525,29 @@ const builds3D = (a: Actor, f: number) => {
   const bad = files.flatMap((f) => [...fs.readFileSync(`src/engine/${f}`, 'utf8').matchAll(/from '([^.'][^']*)'/g)].map((m) => m[1]).filter((m) => !['react', 'three', '@react-three/fiber'].includes(m)).map((m) => `${f}: ${m}`));
   const impure = files.filter((f) => /Math\.random\(|Date\.now\(|useFrame\(/.test(fs.readFileSync(`src/engine/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')));
   check('the engine imports only three, react and @react-three/fiber, and has no clocks or random numbers', !bad.length && !impure.length, [...bad, ...impure].join(', ') || `${files.length} files`);
+}
+
+{
+  // Speech from text: the lips meet for b and m, round for oo, and rest outside the line.
+  const words = ['bhaiya', 'mujhe', 'ooh', 'chai'].map((text, k) => ({ text, from: k * 14, to: k * 14 + 12 }));
+  const track = mouthTrack({ frames: 56, words });
+  const lips = (sound: string) => track.sounds.filter((q) => q.sound === sound).map((q) => Math.min(...[-2, -1, 0, 1, 2].map((d) => track.at(Math.round(q.from) + d).jaw)));
+  const shut = [...lips('b'), ...lips('bh'), ...lips('m')];
+  check('speech: lips close for b and m', shut.length >= 2 && shut.every((j) => j < 0.06), `${shut.length} sounds, widest ${Math.max(...shut).toFixed(3)}`);
+  const round = Math.max(...Array.from({ length: 12 }, (_, k) => track.at(28 + k).round));
+  check('speech: lips round for oo', round > 0.6, `roundness ${round.toFixed(2)}`);
+  let jump = 0;
+  for (let f = 0; f < 60; f++) jump = Math.max(jump, Math.abs(track.at(f + 1).jaw - track.at(f).jaw));
+  check('speech: the jaw glides', jump < 0.62, `largest step ${jump.toFixed(2)}`);
+  const a = actor({ seed: 2 });
+  a.talk(10, 66, Object.assign((t: number) => track.at(t - 10).jaw, { mouth: (t: number) => track.at(t - 10) }));
+  check('speech: shapes only while talking', !a.pose(2).face.lips && !!a.pose(30).face.lips && !a.pose(80).face.lips, 'silent before and after the line');
+  const y = actor({ seed: 2 }).say('Namaste! Mera naam robot hai.', 10, 90);
+  const shapes = new Set(Array.from({ length: 80 }, (_, k) => JSON.stringify(y.pose(10 + k).face.lips)));
+  check('say: words give many different shapes', shapes.size > 20, `${shapes.size} shapes in 80 frames`);
+  const n = actor({ seed: 2 });
+  n.talk(10, 66, () => 0.5);
+  check('speech: loudness-only talk still works', n.pose(30).face.talking === true && n.pose(30).face.mouthOpen > 0.3 && !n.pose(30).face.lips, `open ${n.pose(30).face.mouthOpen.toFixed(2)}`);
 }
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');

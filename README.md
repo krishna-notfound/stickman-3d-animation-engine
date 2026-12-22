@@ -291,7 +291,7 @@ The face is the same drawing in both styles. In 3D it is projected onto the head
 - Hands are mittens with a thumb. They do not close around an object.
 - Cloth follows simple rules, not physics. Capes swing as one piece, and arms can pass through a wide skirt.
 - The body is one stiff piece. It leans and twists but does not curve.
-- Lip movement follows loudness, not letters.
+- `say()` shapes the mouth for English, Hindi and Hindi in Roman letters. Other languages follow loudness only, through `talk()`.
 - In 2D, a held object is always in front of the character, and loose arms are drawn over ponchos and capes.
 - Two characters who hug can overlap a little.
 

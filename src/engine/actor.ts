@@ -10,6 +10,7 @@
 import { custom, customNames, nearest } from './custom.ts';
 import { DEFAULT_BUILD, designOf, mergeDesign, type DesignChanges } from './design.ts';
 import type { Look } from './draw.ts';
+import { easeMood, lipsAt, MOODS, moodName, mouthTrack, speech, type TrackOptions, type MouthMood, type MouthShape, type Speech, type TalkLevel } from './mouth.ts';
 import {
   add, clamp, dist, dot, flight, forwardOf, lerp, lerp3, monotone, mul, ramp, rightOf, sub, twoBone, wrapPi, EASE,
   type EaseName, type Vec3,
@@ -50,7 +51,7 @@ export interface Pose {
   frame: number; build: Build; root: Vec3; yaw: number; hips: Vec3; torsoTop: Vec3; torsoYaw: number; squash: number;
   headCenter: Vec3; headYaw: number; headPitch: number; headRoll: number; headPop: number; hairLag: number;
   armL: LimbPose; armR: LimbPose; legL: LimbPose; legR: LimbPose; footL: FootPose; footR: FootPose;
-  face: { eyes: Eyes; mouth: Mouth; brow: number; browTilt: number; gazeX: number; gazeY: number; mouthOpen: number; /** True while a line is being spoken. */ talking?: boolean; blink: boolean; sweat: number; tears?: number };
+  face: { eyes: Eyes; mouth: Mouth; brow: number; browTilt: number; gazeX: number; gazeY: number; mouthOpen: number; /** True while a line is being spoken. */ talking?: boolean; /** Shape of the mouth while speaking, and the mood it keeps. */ lips?: MouthShape; lipMood?: MouthMood; blink: boolean; sweat: number; tears?: number };
 }
 
 export interface Give { start: number; take: number; end: number; from: Side; side: Side }
@@ -205,7 +206,7 @@ export class Actor implements Personality {
   private hands: Record<Side, HandMove[]> = { L: [], R: [] };
   private looks: Gaze[] = [];
   private faces: { t: number; e: Expression }[] = [];
-  private lines: { t0: number; t1: number; level: (t: number) => number }[] = [];
+  private lines: Speech[] = [];
   private overrides: { t0: number; t1: number; fn: (p: Pose, t: number) => void }[] = [];
   private armSwing: { t0: number; t1: number; amount: number }[] = [];
   private ground: (x: number, z: number) => number;
@@ -401,8 +402,11 @@ export class Actor implements Personality {
     if (accent) this.pulse('headPop', t - 1, 0.05 * accent, 2, 0, 6);
     return this.touch();
   }
-  /** Lip-sync. `level(frame)` returns loudness 0..1; without it, speech-like movement is generated. */
-  talk(t0: number, t1: number, level?: (t: number) => number): this {
+  /**
+   * Lip-sync. `level(frame)` returns loudness 0..1, or a mouth shape by name such as 'oo'.
+   * `level.mouth(frame)` gives exact shapes beside the loudness. Without a level, calm speech-like shapes are generated.
+   */
+  talk(t0: number, t1: number, level?: TalkLevel): this {
     const s = this.seed;
     const style = this.trait('speech');
     const auto = (t: number) => {
@@ -412,10 +416,28 @@ export class Actor implements Personality {
       const r = Math.abs(Math.sin(syllable * 12.9898 + s * 78.233) * 43758.5453) % 1;
       return syllable % 6 === 5 ? 0 : clamp((0.4 + 0.6 * r) * Math.sin((Math.PI * (t - syllable * L + 0.5)) / L) * (style.open ?? 1), 0, 1);
     };
-    this.lines.push({ t0, t1, level: level ?? auto });
+    this.lines.push(speech(t0, t1, level, auto, s));
     this.note('talk', t0, t1);
     if (style.nods !== false) for (let t = t0 + 2; t < t1 - 8; t += 19) this.pulse('headPitch', t, 0.07, 4, 0, 8);
     return this;
+  }
+
+  /**
+   * Speak words with matching mouth shapes, without a sound file. Longer words take more of the time.
+   * Reads English, Hindi and Hindi in Roman letters. With a recording, use `talk` and its real word times.
+   */
+  say(text: string, t0: number, t1: number, o?: TrackOptions): this {
+    const words = text.trim().split(/\s+/);
+    const size = (w: string) => w.length + 2 + (/[.,!?;:\u0964]$/.test(w) ? 3 : 0);
+    const total = words.reduce((n, w) => n + size(w), 0);
+    let at = 0;
+    const timed = words.map((w) => {
+      const from = at;
+      at += ((t1 - t0) * size(w)) / total;
+      return { text: w, from, to: from + ((t1 - t0) * (w.length + 1.6)) / total };
+    });
+    const track = mouthTrack({ frames: t1 - t0, words: timed }, o);
+    return this.talk(t0, t1, Object.assign((t: number) => track.at(t - t0).jaw, { mouth: (t: number) => track.at(t - t0) }));
   }
 
   /** Back to the resting face and hands. */
@@ -1108,6 +1130,11 @@ export class Actor implements Personality {
         mouthOpen: clamp(open, 0, 1), talking, blink: this.blink(t), sweat: Math.max(e.sweat ?? 0, ch('sweat')), tears: Math.max(e.tears ?? 0, ch('tears')),
       },
     };
+    const lips = lipsAt(this.lines, t, e.mouth);
+    if (lips) {
+      pose.face.lips = lips;
+      pose.face.lipMood = easeMood((pick) => eased((x) => pick(MOODS[moodName(x.mouth, x.eyes)])));
+    }
     for (const o of this.overrides) if (t >= o.t0 && t <= o.t1) o.fn(pose, t);
     return pose;
   }

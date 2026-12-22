@@ -7,6 +7,7 @@
  */
 import { add, clamp, dot, lerp, mul, norm, sub, type Vec3 } from './math.ts';
 import type { Pose } from './actor.ts';
+import { drawMouth } from './mouth.ts';
 import { clothPainters, dressedArt } from './wear.ts';
 import { custom, type Brush, type ClothBrush, type PartInfo } from './custom.ts';
 import { boxy, drape, limbFrame, partSculpt, sketch, torsoFrame, turn3, wornParts, type WornPart } from './shape.ts';
@@ -189,7 +190,7 @@ type At = (az: number, el: number, r?: number) => { x: number; y: number; z: num
  * `x, y` is the middle of the mouth in pixels, `R` the head radius in pixels, `w` is below 1 on a face turned
  * away, and `shape` is the name to draw: a built-in mouth, or one from `defineMouth`.
  */
-export function paintMouth(ctx: CanvasRenderingContext2D, o: { x: number; y: number; R: number; w: number; line: number; face: Pose['face']; look: Look; shape: string }): void {
+export function paintMouth(ctx: CanvasRenderingContext2D, o: { x: number; y: number; R: number; w: number; line: number; face: Pose['face']; look: Look; shape: string; /** How far the mouth is turned from the viewer, in radians. Leave out on a flat texture that is wrapped around a head. */ turn?: number }): void {
   const { R, w, line, look, shape, face: f } = o;
   const m = { x: o.x, y: o.y };
   const open = f.mouthOpen;
@@ -298,6 +299,9 @@ export function paintMouth(ctx: CanvasRenderingContext2D, o: { x: number; y: num
     ctx.save();
     mine({ ctx, x: m.x, y: m.y, R, w, line, ink: INK, side: 0, gazeX: f.gazeX, gazeY: f.gazeY, open, talking: !!f.talking, look, mode: f.mouth });
     ctx.restore();
+  } else if (f.lips) {
+    // A moustache keeps its place, so the mouth moves a little lower and stays under it.
+    drawMouth(ctx, f.lips, { x: m.x, y: m.y + (look.moustache ? R * 0.045 : 0), size: R, line, turn: o.turn, inset: look.moustache ? 0.35 : 1, mood: f.lipMood });
   } else if (f.talking || (open > 0.12 && shape !== 'gasp' && shape !== 'open')) speak(open);
   else if (shape === 'grin') teeth(0.3, 0.12, 0.9);
   else if (shape === 'grit') teeth(0.2, 0.1, 0.12);
@@ -497,7 +501,8 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
   const m = at(0, spots.mouth);
   if (m.z > 0.02) {
     const w = clamp(m.z * 1.15, 0.45, 1);
-    paintMouth(ctx, { x: m.x, y: m.y, R, w, line, face: f, look: o.look, shape: chosen(L.mouth, f.mouth) });
+    // `x` is in pixels and `z` runs from 0 to 1, so scale before taking the angle.
+    paintMouth(ctx, { x: m.x, y: m.y, R, w, line, face: f, look: o.look, shape: chosen(L.mouth, f.mouth), turn: o.bare ? undefined : Math.atan2(m.x / R, m.z) });
     if (look.moustache) {
       const y = m.y - R * 0.13;
       ctx.fillStyle = look.moustache;

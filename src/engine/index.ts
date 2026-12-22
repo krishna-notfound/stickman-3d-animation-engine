@@ -12,6 +12,7 @@ export * from './presets/roles';
 // Old names for older scenes. See the note in the file.
 export * from './presets/legacy';
 export * from './custom';
+export { drawMouth, mouthMoods, mouthShapes, mouthTrack, MOUTH_STYLE, type MouthLike, type MouthShape, type TalkLevel } from './mouth';
 export * from './Character';
 export * from './Character3D';
 export * from './Figure';
