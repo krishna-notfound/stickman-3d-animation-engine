@@ -87,6 +87,8 @@ art: { ink: 0.6, inkColor: '#39406b', shading: 0.5, limb: 1.4, arms: '#cfd6e4', 
 
 `ink: 0` removes outlines. `shading: 0` is flat colour. `arms: false` or `legs: false` leaves them out, for ghosts. To set it for everyone: `<FigureSettings art={{ ink: 0.6 }}>`.
 
+3D figures take the light of your scene. If faces get too dark at night, add `readable: 0.42` to your `StageContext` value: faces then keep a minimum of light, and bright scenes do not change.
+
 ## Background people
 
 `extra(7)` gives a different simple person for every number. For a richer crowd, pick from `Object.keys(ROLES)`. See `src/examples/Crowd.tsx`.

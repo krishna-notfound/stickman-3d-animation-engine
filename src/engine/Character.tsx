@@ -67,8 +67,8 @@ export interface CharacterProps {
 }
 
 /** Scene camera and light, provided by `defineScene`. */
-export const StageContext = createContext<{ camera: Vec3; light: Vec3; tint: string; style?: '2d' | '3d'; art?: Art } | null>(null);
-export const useStage = () => useContext(StageContext) ?? { style: undefined, art: undefined, camera: [0, 1.2, 5] as Vec3, light: [-0.5, 1, 0.6] as Vec3, tint: '#ffffff' };
+export const StageContext = createContext<{ camera: Vec3; light: Vec3; tint: string; style?: '2d' | '3d'; art?: Art; /** 3D style: the least brightness a face may have in a dark scene, 0 to 1. Leave out for pure scene light. */ readable?: number } | null>(null);
+export const useStage = () => useContext(StageContext) ?? { style: undefined, art: undefined, readable: undefined, camera: [0, 1.2, 5] as Vec3, light: [-0.5, 1, 0.6] as Vec3, tint: '#ffffff' };
 
 
 export const Character: React.FC<CharacterProps> = (props) => {

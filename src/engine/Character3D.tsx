@@ -160,6 +160,8 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
     m.shade.value = clamp(art.shading ?? 1, 0, 1);
     m.material.color.set(props.tint ?? '#ffffff');
     m.fill.set(props.tint ?? stage.tint);
+    // Faces need the most help in the dark; clothes and limbs may stay a little deeper.
+    m.floor.value = (stage.readable ?? 0) * (m === own.skin ? 1 : 0.6);
   }
 
   // Face picture: redrawn only when the expression or its size on screen changes.
