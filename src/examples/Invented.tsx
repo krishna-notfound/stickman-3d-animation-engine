@@ -66,7 +66,8 @@ defineEyes('cyclops', (b) => {
   const x = b.x - b.R * 0.324 * b.w;
   const angry = b.mode === 'angry' ? 0.12 : 0;
   b.ctx.beginPath();
-  if (b.mode === 'happy') {
+  const shut = b.mode === 'happy' || b.mode === 'closed'; // also during a blink
+  if (shut) {
     b.ctx.arc(x, b.y + b.R * 0.12, b.R * 0.3 * b.w, Math.PI * 1.1, Math.PI * 1.9);
   } else {
     b.ctx.ellipse(x, b.y, b.R * 0.36 * b.w, b.R * (b.mode === 'wide' ? 0.42 : 0.33 - angry), 0, 0, Math.PI * 2);
@@ -76,7 +77,7 @@ defineEyes('cyclops', (b) => {
   b.ctx.lineWidth = b.line * 0.8;
   b.ctx.strokeStyle = b.ink;
   b.ctx.stroke();
-  if (b.mode === 'happy') return;
+  if (shut) return;
   const px = x + b.gazeX * b.R * 0.15;
   const py = b.y + b.gazeY * b.R * 0.13;
   for (const [r, color] of [[0.19, '#7a3fd0'], [0.1, b.ink]] as const) {
@@ -165,8 +166,8 @@ export const Invented: React.FC<{ style?: FigureStyle }> = ({ style = '3d' }) =>
   const { zibbo, bolt } = usePlay(() => {
     const zibbo = actor({ look: ZIBBO, at: [-1.4, 0], facing: FACE.right, seed: 1 });
     const bolt = actor({ look: BOLT, at: [1.35, -0.1], facing: FACE.left, seed: 4 });
-    const a = zibbo.walkTo([-0.5, 0], 0, { style: 'waddle' });
-    const b = bolt.walkTo([0.5, 0], 0, { style: 'stomp' });
+    const a = zibbo.walkTo([-0.58, 0], 0, { style: 'waddle' });
+    const b = bolt.walkTo([0.62, 0], 0, { style: 'stomp' });
     zibbo.turnTo(0.5, a + 1);
     bolt.turnTo(-0.5, b + 1);
     bolt.talk(b + 8, b + 34).point(zibbo, b + 8, 18);

@@ -516,7 +516,7 @@ export class Actor implements Personality {
     to.lookAt(meet, t + 6);
     this.hand(from, t, meet, { frames: 9, ease: 'back', until: take + 3, out: 11 });
     to.hand(side, t + 11, meet, { frames: 9 });
-    to.hand(side, take + 5, { right: side === 'R' ? 0.16 : -0.16, up: 0.36, forward: 0.3 }, { frames: 11 });
+    to.hand(side, take + 5, { right: side === 'R' ? 0.16 : -0.16, up: to.build.torso * 0.72, forward: 0.3 }, { frames: 11 });
     const lean = clamp((gap - 0.75) * 0.5, 0.03, 0.25);
     this.pulse('lean', t, lean, 9, 12, 10);
     to.pulse('lean', t + 11, lean, 9, 4, 10);
@@ -883,7 +883,7 @@ export class Actor implements Personality {
     const k = side === 'R' ? 1 : -1;
     this.lookAt((f) => toss.at(f), toss.release + 2);
     this.hand(side, toss.land - 9, toss.target, { frames: 8, ease: 'back' });
-    this.hand(side, toss.land + 3, { right: 0.16 * k, up: 0.32, forward: 0.3 }, { frames: 9 });
+    this.hand(side, toss.land + 3, { right: 0.16 * k, up: this.build.torso * 0.64, forward: 0.3 }, { frames: 9 });
     this.pulse('lean', toss.land, -0.12, 3, 2, 10).pulse('crouch', toss.land, 0.04, 3, 1, 9);
     this.note('receive', toss.land - 9, toss.land + 6);
     toss.caught = { by: this, side };

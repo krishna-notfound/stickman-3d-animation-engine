@@ -195,7 +195,7 @@ export function poseLimbs(g: THREE.BufferGeometry, pose: Pose, art: Art = {}): v
     const c = add(hand, mul(dir, 0.01 * h));
     egg(c, dir, mul(up, 0.0375 * h), mul(flat, 0.032 * h), 0.043 * h, RINGS_HAND, out);
     const root = add(c, add(mul(up, 0.022 * h), mul(dir, -0.008 * h)));
-    egg(add(root, add(mul(up, 0.014 * h), mul(dir, 0.009 * h))), norm(add(up, mul(dir, 0.55))), mul(norm(sub(dir, mul(up, 0.55))), 0.0135 * h), mul(flat, 0.0135 * h), 0.027 * h, RINGS_THUMB, out);
+    egg(add(root, add(mul(up, 0.014 * h), mul(dir, 0.009 * h))), norm(add(up, mul(dir, 0.55))), mul(norm(sub(dir, mul(up, 0.55))), 0.0135 * h), mul(flat, -0.0135 * h), 0.027 * h, RINGS_THUMB, out);
   }
   for (const s of ['L', 'R'] as const) {
     const leg = s === 'L' ? pose.legL : pose.legR;

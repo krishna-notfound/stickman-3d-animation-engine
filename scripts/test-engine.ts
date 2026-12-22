@@ -277,6 +277,20 @@ for (const [name, build] of Object.entries(BUILDS)) {
       if (!Array.from(g.getAttribute('position').array).every(Number.isFinite)) ends++;
     }
   }
+  // Every limb piece must face outward, or it shows as a hole. Volume is positive when it does.
+  const g = makeLimbs();
+  poseLimbs(g, actor({}).pose(0));
+  const [P, I] = [g.getAttribute('position').array, g.index!.array];
+  const at = (i: number): Vec3 => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
+  const volume = new Map<number, number>();
+  const root = Array.from({ length: P.length / 3 }, (_, i) => i);
+  const top = (i: number): number => (root[i] === i ? i : (root[i] = top(root[i])));
+  for (let i = 0; i < I.length; i += 3) root[top(I[i + 1])] = top(I[i]), root[top(I[i + 2])] = top(I[i]);
+  for (let i = 0; i < I.length; i += 3) {
+    const [a, b, c] = [at(I[i]), at(I[i + 1]), at(I[i + 2])];
+    volume.set(top(I[i]), (volume.get(top(I[i])) ?? 0) + a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]));
+  }
+  check('3D limbs: every piece faces outward', volume.size === 10 && [...volume.values()].every((v) => v > 0), `${volume.size} pieces`);
   check('3D hands rest on the body, never inside it', deepest <= 0 && !ends, `closest ${(-deepest * 100).toFixed(0)}% outside`);
 }
 

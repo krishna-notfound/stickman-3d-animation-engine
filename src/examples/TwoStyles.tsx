@@ -22,7 +22,7 @@ const Half: React.FC<{ style: FigureStyle }> = ({ style }) => {
   const a = usePlay(direct);
   return (
     <FigureSettings style={style}>
-      <Stage shots={[{ f: 0, pos: [0.2, 1.2, 4.7], look: [0, 0.88, 0] }]} wall={style === '2d' ? '#f3d9b8' : '#cfdcf2'} floor={style === '2d' ? '#e9bf93' : '#a9bede'}>
+      <Stage shots={[{ f: 0, pos: [0.2, 1.25, 4.9], look: [0, 0.97, 0] }]} wall={style === '2d' ? '#f3d9b8' : '#cfdcf2'} floor={style === '2d' ? '#e9bf93' : '#a9bede'}>
         <Figure actor={a} frame={f} />
         <InHand actor={a} frame={f} side="R">
           <Cyl r={0.045} r2={0.06} h={0.13} at={[0, 0.05, 0]} color="#d9693f" />

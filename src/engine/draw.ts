@@ -171,6 +171,138 @@ type P2 = { x: number; y: number };
 type At = (az: number, el: number, r?: number) => { x: number; y: number; z: number };
 
 /**
+ * The mouth, and nothing else: every shape, resting or speaking, for both styles. The 2D figure calls it with
+ * a place on the drawn head, and the 3D figure with a place on the face picture that covers its real head.
+ *
+ * `x, y` is the middle of the mouth in pixels, `R` the head radius in pixels, `w` is below 1 on a face turned
+ * away, and `shape` is the name to draw: a built-in mouth, or one from `defineMouth`.
+ */
+export function paintMouth(ctx: CanvasRenderingContext2D, o: { x: number; y: number; R: number; w: number; line: number; face: Pose['face']; look: Look; shape: string }): void {
+  const { R, w, line, look, shape, face: f } = o;
+  const m = { x: o.x, y: o.y };
+  const open = f.mouthOpen;
+  const ink = (k: number) => {
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = line * k;
+  };
+  const hole = (rw: number, rh: number, y = 0) => {
+    // Kept as its own shape: the tongue below starts a new path, and the outline must follow the mouth.
+    const lips = new Path2D();
+    lips.ellipse(m.x, m.y + y, R * rw * w, R * rh, 0, 0, Math.PI * 2);
+    ctx.save();
+    ctx.fillStyle = '#4a1420';
+    ctx.fill(lips);
+    ctx.save();
+    ctx.clip(lips);
+    ctx.fillStyle = '#e0566a';
+    ctx.beginPath();
+    ctx.ellipse(m.x, m.y + y + R * rh * 0.85, R * rw * 0.8 * w, R * rh * 0.62, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(m.x - R * rw * w, m.y + y - R * rh, R * rw * 2 * w, R * rh * 0.42);
+    ctx.restore();
+    ink(0.6);
+    ctx.stroke(lips);
+    ctx.restore();
+  };
+  /**
+   * A speaking mouth. It keeps the mood of the face (corners up, level or down) while the jaw
+   * opens and closes, and rests as a small line between words instead of snapping to a full grin.
+   */
+  const speak = (o: number) => {
+    const up = ({ grin: 0.075, smile: 0.06, open: 0.06, frown: -0.055, worry: -0.035, grit: -0.03, gasp: 0, flat: 0.012 } as Record<string, number>)[shape] ?? 0;
+    const x = m.x * 0.94;
+    const jaw = clamp((o - 0.1) / 0.75, 0, 1);
+    const half = R * (0.15 + Math.max(0, up) * 0.6 + jaw * 0.035) * w;
+    const y0 = m.y - R * up;
+    if (jaw <= 0.02) {
+      ink(0.72);
+      ctx.beginPath();
+      ctx.moveTo(x - half * 0.85, y0);
+      ctx.quadraticCurveTo(x, y0 + R * up * 1.7, x + half * 0.85, y0);
+      ctx.stroke();
+      return;
+    }
+    const drop = R * (0.05 + jaw * 0.2);
+    const sag = R * up * 1.1;
+    const lips = new Path2D();
+    lips.moveTo(x - half, y0);
+    lips.quadraticCurveTo(x, y0 + sag, x + half, y0);
+    lips.bezierCurveTo(x + half * 0.98, y0 + drop * 1.12 + sag * 0.5, x + half * 0.42, y0 + drop * 1.36 + sag * 0.5, x, y0 + drop * 1.36 + sag * 0.5);
+    lips.bezierCurveTo(x - half * 0.42, y0 + drop * 1.36 + sag * 0.5, x - half * 0.98, y0 + drop * 1.12 + sag * 0.5, x - half, y0);
+    lips.closePath();
+    ctx.save();
+    ctx.fillStyle = '#4a1420';
+    ctx.fill(lips);
+    ctx.clip(lips);
+    if (jaw > 0.3) {
+      ctx.fillStyle = '#e0566a';
+      ctx.beginPath();
+      ctx.ellipse(x, y0 + drop * 1.45 + sag * 0.5, half * 0.72, drop * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Upper teeth follow the curve of the lip.
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = R * (0.05 + jaw * 0.07);
+    ctx.beginPath();
+    ctx.moveTo(x - half, y0);
+    ctx.quadraticCurveTo(x, y0 + sag, x + half, y0);
+    ctx.stroke();
+    ctx.restore();
+    ink(0.62);
+    ctx.stroke(lips);
+  };
+  const curve = (bend: number, half = 0.16) => {
+    ink(0.75);
+    ctx.beginPath();
+    ctx.moveTo(m.x - R * half * w, m.y - R * bend * 0.5);
+    ctx.quadraticCurveTo(m.x, m.y + R * bend, m.x + R * half * w, m.y - R * bend * 0.5);
+    ctx.stroke();
+  };
+  const teeth = (half: number, h: number, smile: number) => {
+    ctx.beginPath();
+    ctx.moveTo(m.x - R * half * w, m.y - R * h * smile);
+    ctx.quadraticCurveTo(m.x, m.y - R * h * (1 - smile), m.x + R * half * w, m.y - R * h * smile);
+    ctx.quadraticCurveTo(m.x + R * half * 0.8 * w, m.y + R * h, m.x, m.y + R * h * (1 + smile * 0.4));
+    ctx.quadraticCurveTo(m.x - R * half * 0.8 * w, m.y + R * h, m.x - R * half * w, m.y - R * h * smile);
+    ctx.closePath();
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ink(0.6);
+    ctx.stroke();
+    ctx.save();
+    ctx.clip();
+    ink(0.24);
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(m.x + i * R * half * 0.36 * w, m.y - R);
+      ctx.lineTo(m.x + i * R * half * 0.36 * w, m.y + R);
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+  const mine = custom('mouth', shape);
+  if (mine) {
+    ctx.save();
+    mine({ ctx, x: m.x, y: m.y, R, w, line, ink: INK, side: 0, gazeX: f.gazeX, gazeY: f.gazeY, open, talking: !!f.talking, look, mode: f.mouth });
+    ctx.restore();
+  } else if (f.talking || (open > 0.12 && shape !== 'gasp' && shape !== 'open')) speak(open);
+  else if (shape === 'grin') teeth(0.3, 0.12, 0.9);
+  else if (shape === 'grit') teeth(0.2, 0.1, 0.12);
+  else if (shape === 'gasp') hole(0.12, 0.17, R * 0.04);
+  else if (shape === 'open') hole(0.24, 0.2, R * 0.02);
+  else if (shape === 'smile') curve(0.14, 0.18);
+  else if (shape === 'frown') curve(-0.13, 0.14);
+  else if (shape === 'worry') {
+    ink(0.7);
+    ctx.beginPath();
+    ctx.moveTo(m.x - R * 0.15 * w, m.y + R * 0.03);
+    ctx.bezierCurveTo(m.x - R * 0.07 * w, m.y - R * 0.12, m.x + R * 0.03 * w, m.y + R * 0.13, m.x + R * 0.15 * w, m.y - R * 0.03);
+    ctx.stroke();
+  } else curve(0.012, 0.085);
+}
+
+/**
  * Eyes, brows, mouth, blush and tears, with glasses, beard and moustache in 2D.
  * `at` places a spot on the head in pixels. The 3D style paints the same face on a real head,
  * and passes `bare` because it builds glasses, beard and moustache as solid shapes.
@@ -204,9 +336,9 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
       const mode = f.eyes === 'wink' ? (sgn > 0 ? 'happy' : 'wide') : f.eyes;
       const shape = chosen(L.eyes, mode);
       const mine = custom('eyes', shape);
-      if (mine && !f.blink) {
+      if (mine) {
         ctx.save();
-        mine({ ctx, x: e.x, y: e.y, R: S, w, line, ink: INK, side: sgn, gazeX: gx, gazeY: gy, open: f.mouthOpen, talking: !!f.talking, look: o.look, mode });
+        mine({ ctx, x: e.x, y: e.y, R: S, w, line, ink: INK, side: sgn, gazeX: gx, gazeY: gy, open: f.mouthOpen, talking: !!f.talking, look: o.look, mode: f.blink && mode !== 'happy' ? 'closed' : mode });
         ctx.restore();
       } else if (mode === 'happy') arc(true);
       else if (mode === 'closed' || f.blink) arc(false);
@@ -353,120 +485,7 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
   const m = at(0, spots.mouth);
   if (m.z > 0.02) {
     const w = clamp(m.z * 1.15, 0.45, 1);
-    const open = f.mouthOpen;
-    const hole = (rw: number, rh: number, y = 0) => {
-      // Kept as its own shape: the tongue below starts a new path, and the outline must follow the mouth.
-      const lips = new Path2D();
-      lips.ellipse(m.x, m.y + y, R * rw * w, R * rh, 0, 0, Math.PI * 2);
-      ctx.save();
-      ctx.fillStyle = '#4a1420';
-      ctx.fill(lips);
-      ctx.save();
-      ctx.clip(lips);
-      ctx.fillStyle = '#e0566a';
-      ctx.beginPath();
-      ctx.ellipse(m.x, m.y + y + R * rh * 0.85, R * rw * 0.8 * w, R * rh * 0.62, 0, 0, Math.PI * 2);
-      ctx.fillRect(m.x - R * rw * w, m.y + y - R * rh, R * rw * 2 * w, R * rh * 0.42);
-      ctx.restore();
-      ink(0.6);
-      ctx.stroke(lips);
-      ctx.restore();
-    };
-    /**
-     * A speaking mouth. It keeps the mood of the face (corners up, level or down) while the jaw
-     * opens and closes, and rests as a small line between words instead of snapping to a full grin.
-     */
-    const speak = (o: number) => {
-      const up = ({ grin: 0.075, smile: 0.06, open: 0.06, frown: -0.055, worry: -0.035, grit: -0.03, gasp: 0, flat: 0.012 } as Record<string, number>)[f.mouth] ?? 0;
-      const x = m.x * 0.94;
-      const jaw = clamp((o - 0.1) / 0.75, 0, 1);
-      const half = R * (0.15 + Math.max(0, up) * 0.6 + jaw * 0.035) * w;
-      const y0 = m.y - R * up;
-      if (jaw <= 0.02) {
-        ink(0.72);
-        ctx.beginPath();
-        ctx.moveTo(x - half * 0.85, y0);
-        ctx.quadraticCurveTo(x, y0 + R * up * 1.7, x + half * 0.85, y0);
-        ctx.stroke();
-        return;
-      }
-      const drop = R * (0.05 + jaw * 0.2);
-      const sag = R * up * 1.1;
-      const lips = new Path2D();
-      lips.moveTo(x - half, y0);
-      lips.quadraticCurveTo(x, y0 + sag, x + half, y0);
-      lips.bezierCurveTo(x + half * 0.98, y0 + drop * 1.12 + sag * 0.5, x + half * 0.42, y0 + drop * 1.36 + sag * 0.5, x, y0 + drop * 1.36 + sag * 0.5);
-      lips.bezierCurveTo(x - half * 0.42, y0 + drop * 1.36 + sag * 0.5, x - half * 0.98, y0 + drop * 1.12 + sag * 0.5, x - half, y0);
-      lips.closePath();
-      ctx.save();
-      ctx.fillStyle = '#4a1420';
-      ctx.fill(lips);
-      ctx.clip(lips);
-      if (jaw > 0.3) {
-        ctx.fillStyle = '#e0566a';
-        ctx.beginPath();
-        ctx.ellipse(x, y0 + drop * 1.45 + sag * 0.5, half * 0.72, drop * 0.55, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // Upper teeth follow the curve of the lip.
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = R * (0.05 + jaw * 0.07);
-      ctx.beginPath();
-      ctx.moveTo(x - half, y0);
-      ctx.quadraticCurveTo(x, y0 + sag, x + half, y0);
-      ctx.stroke();
-      ctx.restore();
-      ink(0.62);
-      ctx.stroke(lips);
-    };
-    const curve = (bend: number, half = 0.16) => {
-      ink(0.75);
-      ctx.beginPath();
-      ctx.moveTo(m.x - R * half * w, m.y - R * bend * 0.5);
-      ctx.quadraticCurveTo(m.x, m.y + R * bend, m.x + R * half * w, m.y - R * bend * 0.5);
-      ctx.stroke();
-    };
-    const teeth = (half: number, h: number, smile: number) => {
-      ctx.beginPath();
-      ctx.moveTo(m.x - R * half * w, m.y - R * h * smile);
-      ctx.quadraticCurveTo(m.x, m.y - R * h * (1 - smile), m.x + R * half * w, m.y - R * h * smile);
-      ctx.quadraticCurveTo(m.x + R * half * 0.8 * w, m.y + R * h, m.x, m.y + R * h * (1 + smile * 0.4));
-      ctx.quadraticCurveTo(m.x - R * half * 0.8 * w, m.y + R * h, m.x - R * half * w, m.y - R * h * smile);
-      ctx.closePath();
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
-      ink(0.6);
-      ctx.stroke();
-      ctx.save();
-      ctx.clip();
-      ink(0.24);
-      for (let i = -2; i <= 2; i++) {
-        ctx.beginPath();
-        ctx.moveTo(m.x + i * R * half * 0.36 * w, m.y - R);
-        ctx.lineTo(m.x + i * R * half * 0.36 * w, m.y + R);
-        ctx.stroke();
-      }
-      ctx.restore();
-    };
-    const mine = custom('mouth', chosen(L.mouth, f.mouth));
-    if (mine) {
-      ctx.save();
-      mine({ ctx, x: m.x, y: m.y, R, w, line, ink: INK, side: 0, gazeX: gx, gazeY: gy, open, talking: !!f.talking, look: o.look, mode: f.mouth });
-      ctx.restore();
-    } else if (f.talking || (open > 0.12 && f.mouth !== 'gasp' && f.mouth !== 'open')) speak(open);
-    else if (f.mouth === 'grin') teeth(0.3, 0.12, 0.9);
-    else if (f.mouth === 'grit') teeth(0.2, 0.1, 0.12);
-    else if (f.mouth === 'gasp') hole(0.12, 0.17, R * 0.04);
-    else if (f.mouth === 'open') hole(0.24, 0.2, R * 0.02);
-    else if (f.mouth === 'smile') curve(0.14, 0.18);
-    else if (f.mouth === 'frown') curve(-0.13, 0.14);
-    else if (f.mouth === 'worry') {
-      ink(0.7);
-      ctx.beginPath();
-      ctx.moveTo(m.x - R * 0.15 * w, m.y + R * 0.03);
-      ctx.bezierCurveTo(m.x - R * 0.07 * w, m.y - R * 0.12, m.x + R * 0.03 * w, m.y + R * 0.13, m.x + R * 0.15 * w, m.y - R * 0.03);
-      ctx.stroke();
-    } else curve(0.012, 0.085);
+    paintMouth(ctx, { x: m.x, y: m.y, R, w, line, face: f, look: o.look, shape: chosen(L.mouth, f.mouth) });
     if (look.moustache) {
       const y = m.y - R * 0.13;
       ctx.fillStyle = look.moustache;

@@ -104,7 +104,7 @@ export interface FaceBrush {
   /** True while a line is being spoken: draw a calm resting mouth when `open` is near 0. */
   talking: boolean;
   look: Look;
-  /** The built-in shape this replaces, such as `happy` or `wide`. */
+  /** The built-in shape this replaces, such as `happy` or `wide`. Eyes get `closed` during a blink, so draw something for it. */
   mode: string;
 }
 export type FaceDraw = (b: FaceBrush) => void;
