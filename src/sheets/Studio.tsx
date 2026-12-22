@@ -1,16 +1,16 @@
 /** Close views used while building the engine: heads, hard poses, and every part in the option lists. */
 import React from 'react';
 import { useCurrentFrame, getInputProps } from 'remotion';
-import { actor, CAST, character, Character, Character3D, FACE, Figure, HAIRS, HATS, OUTFITS, type FigureStyle, type Look, type Vec3 } from '../engine';
+import { actor, ROLES, character, Character, Character3D, FACE, Figure, HAIRS, HATS, OUTFITS, type FigureStyle, type Look, type Vec3 } from '../engine';
 import { Stage, usePlay } from '../demo/Stage';
 
 const at = (look: Look, x: number, facing: number, seed = 1, z = 0) => actor({ look, at: [x, z], facing, seed });
 
-export const Heads: React.FC<{ solid?: boolean; who?: string; angle?: number }> = ({ solid = true, who = 'chaiwala,king,raju', angle = 0.4 }) => {
+export const Heads: React.FC<{ solid?: boolean; who?: string; angle?: number }> = ({ solid = true, who = 'shopkeeper,king,student', angle = 0.4 }) => {
   const f = useCurrentFrame();
   const Body = solid ? Character3D : Character;
-  const names = (getInputProps().who as string | undefined ?? who).split(',') as (keyof typeof CAST)[];
-  const people = usePlay(() => names.map((n, i) => at(CAST[n], (i - (names.length - 1) / 2) * 0.72, i % 2 ? -angle : angle, i + 1)));
+  const names = (getInputProps().who as string | undefined ?? who).split(',') as (keyof typeof ROLES)[];
+  const people = usePlay(() => names.map((n, i) => at(ROLES[n], (i - (names.length - 1) / 2) * 0.72, i % 2 ? -angle : angle, i + 1)));
   const cam: Vec3 = [0, 1.35, 4.2];
   return <Stage shots={[{ f: 0, pos: cam, look: [0, 1.22, 0] }]} fov={17}>{people.map((a, i) => <Body key={i} actor={a} frame={f} />)}</Stage>;
 };
@@ -20,13 +20,13 @@ export const Poses: React.FC<{ style?: FigureStyle; side?: number }> = ({ style 
   const f = useCurrentFrame();
   const people = usePlay(() => {
     const x = (i: number) => (i - 2.5) * 0.95;
-    const bend = at(CAST.samurai, x(0), 0.9, 1);
+    const bend = at(ROLES.warrior, x(0), 0.9, 1);
     bend.pickUp([x(0) + 0.35, 0.04, 0.3], 10);
-    const belly = at(CAST.seth, x(1), 0.3, 2).laugh(6, 80);
-    const jump = at(CAST.dancer, x(2), 0.4, 3).jump(16, 0.35).face('happy', 14);
-    const sit = at(CAST.king, x(3), 0.5, 4).sit(4, { height: 0.3, back: 0.3 }).think(14);
-    const up = at(CAST.professor, x(4), 0.2, 5).lookAt([x(4), 4, 0.6], 4).face('shock', 8);
-    const run = at(CAST.engineer, x(5) - 1, Math.PI / 2, 6);
+    const belly = at(ROLES.tycoon, x(1), 0.3, 2).laugh(6, 80);
+    const jump = at(ROLES.dancer, x(2), 0.4, 3).jump(16, 0.35).face('happy', 14);
+    const sit = at(ROLES.king, x(3), 0.5, 4).sit(4, { height: 0.3, back: 0.3 }).think(14);
+    const up = at(ROLES.scientist, x(4), 0.2, 5).lookAt([x(4), 4, 0.6], 4).face('shock', 8);
+    const run = at(ROLES.builder, x(5) - 1, Math.PI / 2, 6);
     run.walkTo([x(5) + 1.2, 0], 6, { style: 'run' });
     return [bend, belly, jump, sit, up, run];
   });

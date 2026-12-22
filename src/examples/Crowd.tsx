@@ -1,14 +1,14 @@
 /** Thirty different people, each with their own look and timing. */
 import React from 'react';
 import { useCurrentFrame } from 'remotion';
-import { actor, CAST, extra, Figure, FigureSettings, seeded, type FigureStyle } from '../engine';
+import { actor, ROLES, extra, Figure, FigureSettings, seeded, type FigureStyle } from '../engine';
 import { Stage, usePlay } from '../demo/Stage';
 
 export const Crowd: React.FC<{ count?: number; style?: FigureStyle }> = ({ count = 30, style = '3d' }) => {
   const f = useCurrentFrame();
   const people = usePlay(() => {
     const r = seeded(7);
-    const star = actor({ look: CAST.dancer, at: [0, 1.2], facing: 0, seed: 1 }).dance(0, 200, { style: 'bhangra' }).face('happy', -5, 0);
+    const star = actor({ look: ROLES.dancer, at: [0, 1.2], facing: 0, seed: 1 }).dance(0, 200, { style: 'bhangra' }).face('happy', -5, 0);
     const crowd = Array.from({ length: count - 1 }, (_, i) => {
       const row = Math.floor(i / 8);
       const x = ((i % 8) - 3.5 + (row % 2 ? 0.5 : 0) + (r() - 0.5) * 0.3) * 0.82;

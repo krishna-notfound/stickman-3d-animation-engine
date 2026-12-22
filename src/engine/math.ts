@@ -26,11 +26,13 @@ export const forwardOf = (yaw: number): Vec3 => [Math.sin(yaw), 0, Math.cos(yaw)
 /** The character's own right-hand side. */
 export const rightOf = (yaw: number): Vec3 => [-Math.cos(yaw), 0, Math.sin(yaw)];
 
-export type EaseName = 'linear' | 'in' | 'out' | 'inOut' | 'snap' | 'back' | 'step';
+export type EaseName = 'linear' | 'in' | 'fall' | 'out' | 'inOut' | 'snap' | 'back' | 'step';
 
 export const EASE: Record<EaseName, (t: number) => number> = {
   linear: (t) => t,
   in: (t) => t * t * t,
+  /** Constant acceleration, like gravity. */
+  fall: (t) => t * t,
   out: (t) => 1 - (1 - t) ** 3,
   inOut: (t) => t * t * (3 - 2 * t),
   /** Slow start, then nearly all the travel in the last third. For strikes. */

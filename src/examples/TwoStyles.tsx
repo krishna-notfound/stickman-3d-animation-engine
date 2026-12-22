@@ -2,12 +2,12 @@
 import React from 'react';
 import { useCurrentFrame, useVideoConfig } from 'remotion';
 import { AbsoluteFill } from 'remotion';
-import { actor, CAST, FACE, Figure, FigureSettings, InHand, type FigureStyle } from '../engine';
+import { actor, ROLES, FACE, Figure, FigureSettings, InHand, type FigureStyle } from '../engine';
 import { Cyl } from '../demo/kit';
 import { Stage, usePlay } from '../demo/Stage';
 
 const direct = () => {
-  const a = actor({ look: CAST.chaiwala, at: [-1.2, 0], facing: FACE.right, seed: 3 });
+  const a = actor({ look: ROLES.shopkeeper, at: [-1.2, 0], facing: FACE.right, seed: 3 });
   a.hand('R', -10, { right: 0.14, up: 0.34, forward: 0.32 }).face('smile', -5, 0);
   const there = a.walkTo([0, 0], 0);
   const turned = a.turnTo(0.35, there + 1);

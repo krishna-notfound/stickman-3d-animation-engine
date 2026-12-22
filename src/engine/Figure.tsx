@@ -24,6 +24,6 @@ export function useFigureStyle(actor?: Actor, style?: FigureStyle): FigureStyle 
   return style ?? actor?.style ?? near ?? stage.style ?? '2d';
 }
 
-/** A character in either style: `<Figure actor={maya} frame={f} style="3d" />`. */
+/** A character in either style: `<Figure actor={hero} frame={f} style="3d" />`. */
 export const Figure: React.FC<CharacterProps & { style?: FigureStyle }> = ({ style, ...props }) =>
   useFigureStyle(props.actor, style) === '3d' ? <Character3D {...props} /> : <Character {...props} />;

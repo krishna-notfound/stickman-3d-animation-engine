@@ -1,7 +1,18 @@
 /** Movement checks. Run with `npm test`. Each check measures a rule the engine promises to keep. */
-import { BUILDS, character, extra } from '../src/engine/cast.ts';
-import { actor, FACE, GAITS, toolAngle, type FootPose, type Pose, type WalkStyle } from '../src/engine/actor.ts';
-import { dist, type Vec3 } from '../src/engine/math.ts';
+import fs from 'node:fs';
+import { BUILDS, character, defineBuild, designOf, extra, type DesignChanges } from '../src/engine/cast.ts';
+import { actor, defineExpression, defineWalk, FACE, GAITS, stairs, toolAngle, type Actor, type Dance, type FootPose, type Pose, type WalkStyle } from '../src/engine/actor.ts';
+import { CAST } from '../src/engine/presets/legacy.ts';
+import { defineAction, defineHat, defineOutfit, definePart } from '../src/engine/custom.ts';
+import { HAIRS, HATS, OUTFITS } from '../src/engine/draw.ts';
+import { dist, forwardOf, sub, dot, type Vec3 } from '../src/engine/math.ts';
+import { ROLES } from '../src/engine/presets/roles.ts';
+import { Animal, fur, Person, Robot } from '../src/engine/person.ts';
+import { canFly, carriesBag } from '../src/engine/traits.ts';
+import { beanOf, partSculpt, torsoFrame, wornParts } from '../src/engine/shape.ts';
+import { buildGear, buildSkull, buildTail } from '../src/engine/solid/head.ts';
+import { makeLimbs, poseLimbs, solidHand } from '../src/engine/solid/limbs.ts';
+import { buildOutfit, buildTorso } from '../src/engine/solid/torso.ts';
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail: string) => {
@@ -116,6 +127,259 @@ for (const [name, build] of Object.entries(BUILDS)) {
   check('character maker explains mistakes', message.includes('Use one of') && message.includes('six-digit'), message.split('\n')[1] ?? 'no error');
   const looks = new Set(Array.from({ length: 40 }, (_, i) => JSON.stringify(extra(i))));
   check('background people all look different', looks.size === 40, `${looks.size} of 40 unique`);
+}
+
+/** Worst slide of a planted foot, and fastest joint, over a range of frames. */
+const motion = (a: Actor, from: number, to: number) => {
+  let slide = 0;
+  let jump = 0;
+  let sunk = 0;
+  for (let f = from; f < to; f++) {
+    const p = a.pose(f);
+    const q = a.pose(f + 1);
+    for (const k of ['footL', 'footR'] as const) if (p[k].planted && q[k].planted) slide = Math.max(slide, Math.min(dist(p[k].ankle, q[k].ankle), dist(p[k].toe, q[k].toe)));
+    const A = joints(p);
+    joints(q).forEach((j, i) => (jump = Math.max(jump, dist(A[i], j))));
+    for (const j of A) sunk = Math.min(sunk, j[1]);
+  }
+  return { slide, jump, sunk };
+};
+
+for (const way of ['back', 'forward'] as const) {
+  const a = actor({ facing: FACE.right });
+  const r = a.fallOver(10, { way, until: 60 });
+  const p = a.pose(40);
+  const m = motion(a, 0, r.end + 20);
+  const flat = Math.abs(p.torsoTop[1] - p.hips[1]);
+  const up = a.pose(r.end + 15);
+  check(`fallOver ${way}: lies flat on the floor`, flat < 0.09 && p.hips[1] < 0.25 && m.sunk > -0.01, `torso tilt ${mm(flat)}, lowest joint ${mm(m.sunk)}`);
+  // Flailing hands are the fastest part, and may move as fast as in a run.
+  check(`fallOver ${way}: moves smoothly and stands up again`, m.jump < 0.36 && Math.abs(up.hips[1] - a.pose(0).hips[1]) < 0.03, `fastest joint ${mm(m.jump)} per frame`);
+}
+{
+  const a = actor({});
+  const r = a.lieDown(10);
+  a.sleep(r.down + 4);
+  const p = a.pose(r.down + 40);
+  check('lieDown and sleep: on the back, face up, eyes shut', p.hips[1] < 0.25 && p.headPitch < -1.2 && p.face.eyes === 'closed', `hips at ${mm(p.hips[1])}, head pitch ${p.headPitch.toFixed(2)}`);
+}
+for (const down of [false, true]) {
+  const st = stairs({ at: [0, 0], facing: FACE.right, count: 5 });
+  const a = actor({ at: down ? [1.45, 0] : [-0.4, 0], facing: down ? FACE.left : FACE.right, ground: st.ground });
+  const end = a.climb(st, 10, { down });
+  const m = motion(a, 0, end + 20);
+  let through = 0;
+  for (let f = 0; f < end + 20; f++) for (const k of ['footL', 'footR'] as const) { const q = a.pose(f)[k].ankle; through = Math.max(through, st.ground(q[0], q[2]) - q[1]); }
+  const p = a.pose(end + 10);
+  check(`climb ${down ? 'down' : 'up'}: feet land on the steps, no jumps`, m.slide < 0.0005 && m.jump < 0.26 && through < 0.02 && Math.abs(p.root[1] - (down ? 0 : st.top)) < 0.03, `slide ${mm(m.slide)}, foot in step ${mm(Math.max(0, through))}, fastest ${mm(m.jump)}`);
+}
+for (const style of ['bounce', 'disco', 'twist', 'bhangra'] as Dance[]) {
+  const a = actor({}).dance(10, 150, { style });
+  const m = motion(a, 0, 180);
+  check(`dance ${style}: feet stay planted, ends where it began`, m.slide < 0.0005 && m.jump < 0.3 && dist(a.pose(0).footL.ankle, a.pose(175).footL.ankle) < 0.01, `fastest joint ${mm(m.jump)}`);
+}
+for (const [name, build] of Object.entries(BUILDS)) {
+  const a = actor({ facing: FACE.right, build });
+  const box: Vec3 = [0.42, 0.15, 0];
+  const g = a.liftUp(box, 5, { width: 0.3 });
+  const p = a.pose(g.grab);
+  const there = a.walkTo([1.4, 0], g.end + 2, { armSwing: 0 });
+  let spread = 0;
+  for (let f = g.end; f < there; f++) spread = Math.max(spread, Math.abs(dist(a.handPoint(f, 'L'), a.handPoint(f, 'R')) - 0.36));
+  const miss = Math.max(dist(p.armL.end, [0.42, 0.15, -0.18]), dist(p.armR.end, [0.42, 0.15, 0.18]));
+  check(`build "${name}" lifts a box with both hands and carries it`, miss < 0.02 && spread < 0.02, `hands miss by ${mm(miss)}, grip varies ${mm(spread)}`);
+}
+{
+  const a = actor({ at: [-1, 0], facing: FACE.right });
+  const b = actor({ at: [1, 0], facing: FACE.left, seed: 2 });
+  const t = a.throwAt(b, 10);
+  const c = b.receive(t);
+  check('throwAt and receive: leaves one hand, lands in the other', dist(t.at(t.release), a.handPoint(t.release, t.side)) < 0.001 && dist(t.at(t.land), b.handPoint(c.catch, c.side)) < 0.02, `caught ${mm(dist(t.at(t.land), b.handPoint(c.catch, c.side)))} from the hand`);
+}
+{
+  const a = actor({ at: [-0.45, 0], facing: FACE.right });
+  const b = actor({ at: [0.45, 0], facing: FACE.left, look: ROLES.child });
+  const h = a.highFive(b, 10);
+  const gap = Math.min(...(['L', 'R'] as const).flatMap((s) => (['L', 'R'] as const).map((r) => dist(a.handPoint(h.hit, s), b.handPoint(h.hit, r)))));
+  check('highFive: hands meet on the hit frame, even with a child', gap < 0.03, `${mm(gap)} apart`);
+}
+{
+  const a = actor({ at: [-0.25, 0], facing: FACE.right });
+  const b = actor({ at: [0.25, 0], facing: FACE.left, seed: 2 });
+  const h = a.hug(b, 10);
+  const p = b.pose(h.close + 15);
+  const behind = (['L', 'R'] as const).map((s) => dot(sub(a.handPoint(h.close + 15, s), p.hips), forwardOf(p.yaw)));
+  check('hug: both hands reach round the back', behind.every((d) => d < -0.05) && !a.problems.length, `hands ${behind.map((d) => mm(-d)).join(' and ')} behind`);
+}
+{
+  const keys: Vec3 = [0, 0.75, 0.42];
+  const a = actor({}).sit(0, { height: 0.42 }).type(16, 90, { at: keys });
+  let far = 0;
+  for (let f = 30; f < 85; f++) for (const s of ['L', 'R'] as const) far = Math.max(far, dist(a.handPoint(f, s), keys));
+  check('sit and type: hands stay on the keyboard', far < 0.17, `furthest ${mm(far)}`);
+  const c = actor({}).cry(5, 60);
+  check('cry: tears run, then stop with the next face', (c.pose(30).face.tears ?? 0) > 0.5 && (c.face('smile', 70).pose(80).face.tears ?? 0) === 0, `tears ${c.pose(30).face.tears}`);
+}
+
+// ---------------------------------------------------------------- 3D style
+{
+  const finite = (g: { getAttribute: (n: string) => { array: ArrayLike<number> } } | null) => !g || Array.from(g.getAttribute('position').array).every(Number.isFinite);
+  const b = actor({}).build;
+  let made = 0;
+  const bad: string[] = [];
+  const t0 = performance.now();
+  for (const hair of HAIRS) for (const hat of HATS) {
+    const look = character({ hair: { style: hair, color: '#3a2620' }, hat: { style: hat, color: '#c94b32' }, outfit: { style: 'plain', color: '#1f9d8f' }, glasses: true, beard: '#3a2620', moustache: '#3a2620' });
+    made++;
+    if (!finite(buildGear(look, b)) || !finite(buildTail(look, b))) bad.push(`${hair}+${hat}`);
+  }
+  for (const outfit of OUTFITS) for (const [n, build] of Object.entries(BUILDS)) {
+    made++;
+    if (!finite(buildOutfit(character({ outfit: { style: outfit, color: '#1f9d8f' } }), { ...b, ...build }))) bad.push(`${outfit}+${n}`);
+  }
+  if (!finite(buildSkull(b)) || !finite(buildTorso(b))) bad.push('skull or torso');
+  check('every hair, hat and outfit has a 3D shape', !bad.length, bad.join(', ') || `${made} combinations, ${((performance.now() - t0) / made).toFixed(1)} ms each`);
+}
+{
+  let deepest = 0;
+  let ends = 0;
+  for (const [, build] of Object.entries(BUILDS)) {
+    const a = actor({ build, facing: 0.4 }).laugh(5, 60).handsOnHips(70, 100).think(110, 140);
+    const g = makeLimbs();
+    for (const f of [20, 40, 85, 125]) {
+      const p = a.pose(f);
+      const F = torsoFrame(p);
+      for (const s of ['L', 'R'] as const) {
+        const d = sub(solidHand(p, s), F.at);
+        const [w, dp] = beanOf(p.build).at(dot(d, F.y) / F.tall);
+        deepest = Math.max(deepest, 1 - Math.hypot(dot(d, F.x) / (w * F.fat), dot(d, F.z) / (dp * F.fat)));
+      }
+      poseLimbs(g, p);
+      if (!Array.from(g.getAttribute('position').array).every(Number.isFinite)) ends++;
+    }
+  }
+  check('3D hands rest on the body, never inside it', deepest <= 0 && !ends, `closest ${(-deepest * 100).toFixed(0)}% outside`);
+}
+
+// ---------------------------------------------------------------- your own parts and moves
+{
+  defineHat('halo', { line: 9, sculpt: (s, p) => { s.ball(p.on(0, 1.5, 1.4), 0.2, { color: p.color }); } });
+  definePart('horns', { sculpt: (s, p) => { s.ball(p.on(0.5, 1, 1.1), 0.1, { color: p.color }); } });
+  defineOutfit('dress', { paint: (c) => c.band(0, 0.2, c.accent) });
+  defineBuild('giraffe', { torso: 0.9, shoulder: 0.8, headTall: 1.3 });
+  const look = character({ build: 'giraffe', hat: { style: 'halo', color: '#ffd23f' }, outfit: { style: 'dress', color: '#d65a86' }, parts: [{ style: 'horns', color: '#ffffff' }] });
+  const a = actor({ look });
+  const worn = wornParts(look, a.build);
+  check('custom hat, part, outfit and build are accepted', worn.length === 2 && worn.every((w) => partSculpt(w, a.build)!.mesh().idx.length > 0) && a.build.torso === 0.9, `${worn.map((w) => w.name).join(', ')}`);
+  defineWalk('moonwalk', { step: 0.3, sway: 0.1 });
+  defineExpression('proud', { eyes: 'closed', mouth: 'smile', brow: 0.8 });
+  defineAction<{ times?: number }>('double jump', (x, t, { times = 2 }) => { for (let i = 0; i < times; i++) x.jump(t + i * 30, 0.2); return t + times * 30; });
+  const there = a.walkTo([1, 0], 0, { style: 'moonwalk' });
+  const end = a.face('proud', 5).act('double jump', there + 2);
+  check('custom walk, expression and action play', motion(a, 0, there).slide < 0.0005 && a.pose(20).face.mouth === 'smile' && end === there + 62, `ends at ${end}`);
+  const say = (f: () => unknown) => { try { f(); return ''; } catch (e) { return (e as Error).message; } };
+  const typo = say(() => character({ hat: { style: 'hallo', color: '#ffffff' }, outfit: { style: 'plain', color: '#ffffff' } }));
+  check('a typo suggests the closest name, custom ones included', typo.includes('Did you mean "halo"') && typo.includes('defineHat'), typo.split('\n')[1]?.slice(0, 60) ?? 'no error');
+  check('unknown walks, faces and actions explain themselves', [() => a.walkTo([9, 0], 200, { style: 'snek' }), () => a.face('hapy', 1), () => a.act('double jmp', 1)].every((f) => say(f).includes('Did you mean')), say(() => a.face('hapy', 1)).slice(0, 60));
+}
+// ---------------------------------------------------------------- classes, inheritance and traits
+{
+  const say = (f: () => unknown) => { try { f(); return ''; } catch (e) { return (e as Error).message; } };
+  const pose = (a: Actor, f = 40) => JSON.stringify(a.pose(f));
+  class Guard extends Person {
+    static design: DesignChanges = { hat: { style: 'police', color: '#33405f', accent: '#1b2236' }, outfit: { style: 'uniform', color: '#c4a36a', accent: '#f2c33d' } };
+    walkStyle = 'strut';
+    restFace = 'bored';
+    restHands = { R: { right: 0.1, up: 0.12, forward: -0.16 } };
+    voice = { name: 'deep', pitch: 0.9 };
+    salute(t: number): number {
+      this.hand('R', t, (f) => this.bodyPoint(f, 0.2, 0.8, 0.2), { frames: 6, until: t + 24 });
+      return t + 34;
+    }
+  }
+  class Captain extends Guard {
+    static design: DesignChanges = { hat: { color: '#7a1f2b' }, moustache: '#33272a', build: 'boss' };
+    energy = 0.5;
+    startle(t: number): this {
+      super.startle(t);
+      return this.face('bored', t + 10);
+    }
+  }
+  class Chief extends Captain {
+    static design: DesignChanges = { hat: { accent: '#f2c33d' }, parts: [{ style: 'backpack', on: 'body', color: '#4f8a4a' }] };
+    voice = { ...new Captain().voice, pitch: 0.7 };
+  }
+  const chief = new Chief({ at: [0, 0], facing: FACE.right });
+  const hat = chief.look.hat;
+  check('classes: a grandchild merges every level of the design', hat.style === 'police' && hat.color === '#7a1f2b' && hat.accent === '#f2c33d' && chief.look.outfit.style === 'uniform' && !!chief.look.moustache && chief.build.head === BUILDS.boss.head, `hat ${JSON.stringify(hat)}`);
+  check('classes: personality and actions are inherited', chief.trait('walkStyle') === 'strut' && chief.trait('energy') === 0.5 && chief.pose(0).face.eyes === 'squint' && chief.salute(10) === 44 && chief.voice.name === 'deep' && chief.voice.pitch === 0.7, `walks "${chief.trait('walkStyle')}", rests "${chief.trait('restFace')}"`);
+  const calm = new Captain({ facing: 0.3 });
+  calm.startle(20);
+  const loud = new Guard({ facing: 0.3, look: { build: 'boss' } }).startle(20);
+  const rise = (a: Actor) => a.pose(23).hips[1] - a.pose(0).hips[1];
+  check('classes: an override can call super', calm.pose(23).face.eyes === 'wide' && calm.pose(35).face.eyes === 'squint' && rise(calm) < rise(loud) * 0.7, `hops ${mm(rise(calm))} instead of ${mm(rise(loud))}`);
+
+  const before = Guard.design;
+  Guard.design = { ...before, outfit: { style: 'uniform', color: '#2c4a86' } };
+  const changed = new Chief().look.outfit.color;
+  Guard.design = before;
+  check('classes: changing a parent changes its children', changed === '#2c4a86' && new Chief().look.outfit.color === '#c4a36a', `outfit became ${changed}`);
+
+  const odd = new Chief({ look: { hat: { color: '#ffffff' }, moustache: null }, build: { hip: 0.5 }, walkStyle: 'sneak', restFace: 'happy' });
+  check('classes: one instance can differ without touching its class', odd.look.hat.color === '#ffffff' && odd.look.hat.style === 'police' && !odd.look.moustache && odd.build.hip === 0.5 && odd.trait('walkStyle') === 'sneak' && odd.pose(0).face.eyes === 'happy' && new Chief().look.hat.color === '#7a1f2b' && !!new Chief().look.moustache, 'hat, moustache, build, walk and face');
+
+  const script = (a: Actor) => { const n = a.walkTo([1, 0.3], 0); a.turnTo(0, n + 1); a.startle(n + 14).wave(n + 44); a.talk(n + 50, n + 90); return a; };
+  const short = script(actor({ look: designOf(Guard), walkStyle: 'strut', restFace: 'bored', restHands: { R: { right: 0.1, up: 0.12, forward: -0.16 } }, facing: FACE.right }));
+  const full = script(new Guard({ facing: FACE.right }));
+  check('classes and the short form give identical results', JSON.stringify(short.look) === JSON.stringify(full.look) && Array.from({ length: 150 }, (_, f) => f).every((f) => pose(short, f) === pose(full, f)), '150 frames compared');
+  check('extend: the original design is untouched', ROLES.officer.extend({ hat: { color: '#ffffff' }, glasses: true }).hat.style === 'police' && ROLES.officer.hat.color === '#33405f' && !ROLES.officer.glasses && ROLES.student.extend({ hat: null }).hat.style === 'none', 'nested change, new key and removal');
+  const plain = actor({ look: ROLES.officer });
+  check('a base Person looks like the default actor', JSON.stringify(new Person().look) === JSON.stringify(character({ outfit: { style: 'plain', color: '#6d7a92' } })) && pose(new Person()) === pose(actor()) && plain.constructor.name === 'Actor', 'same look and pose');
+
+  class Wrong extends Captain { static design: DesignChanges = { hat: { style: 'polise' }, outfit: { color: 'red' } }; }
+  class Child extends Wrong {}
+  const oops = say(() => new Child());
+  check('errors name the class and the part', oops.includes('Wrong.design') && oops.includes('parent of Child') && oops.includes('Did you mean "police"') && oops.includes('outfit.color'), oops.split('\n').slice(0, 2).join(' ').slice(0, 90));
+  check('errors catch a misspelt part of a design', say(() => ROLES.king.extend({ hatt: { color: '#ffffff' } } as never)).includes('Did you mean "hat"'), 'hatt');
+
+  class Hound extends Animal { static design: DesignChanges = fur('#8a6a4a'); }
+  class SkyHound extends carriesBag(canFly(Hound)) { static design: DesignChanges = { parts: [{ style: 'backpack', color: '#c23b32' }, { style: 'snout', remove: true }] }; }
+  const dog = new SkyHound({ facing: 0.4 });
+  const landed = dog.fly(10, 90);
+  const took = dog.takeOut(landed + 4);
+  const parts = dog.look.parts!.map((p) => p.style);
+  check('traits: a flying, bag-carrying animal has every ability and part', dog.pose(50).root[1] === 0 && dog.pose(50).footL.ankle[1] > 0.3 && motion(dog, 0, took.end + 20).slide < 0.0005 && parts.includes('wing left') && parts.includes('ears') && !parts.includes('snout') && dog.look.parts!.find((p) => p.style === 'backpack')!.color === '#c23b32', parts.join(', '));
+  check('traits: the class they were added to is unchanged', !new Hound().look.parts!.some((p) => p.style === 'wing left') && !('fly' in new Hound()), new Hound().look.parts!.map((p) => p.style).join(', '));
+
+  let slide = 0;
+  let smooth = 0;
+  for (const a of [new Chief({ facing: FACE.right }), new Robot({ facing: FACE.right }), new SkyHound({ facing: FACE.right })]) {
+    a.idle(0, 80);
+    const n = a.walkTo([1.5, 0], 90);
+    a.act('double jump', n + 4);
+    const m = motion(a, 0, n + 80);
+    slide = Math.max(slide, m.slide);
+    smooth = Math.max(smooth, m.jump);
+  }
+  check('classes: idling, walking and custom actions keep planted feet still', slide < 0.0005 && smooth < 0.5, `worst slide ${mm(slide)}, fastest joint ${mm(smooth)}`);
+
+  // Both styles draw from the same look, build and pose, so check that each can build every level.
+  const styles = [new Guard(), new Chief(), new Robot(), dog].every((a) => {
+    const flat = wornParts(a.look, a.build).every((w) => partSculpt(w, a.build)!.mesh().idx.length > 0);
+    const g = makeLimbs(a.look.art);
+    poseLimbs(g, a.pose(30), a.look.art);
+    return flat && Array.from(g.getAttribute('position').array).every(Number.isFinite) && buildSkull(a.build).getAttribute('position').count > 100 && (buildGear(a.look, a.build)?.getAttribute('position').count ?? 1) > 0;
+  });
+  check('classes: every level builds in 2D and 3D', styles && new Guard({ style: '3d' }).style === '3d', 'guard, chief, robot, flying dog');
+  check('old CAST names still work', CAST.raju === ROLES.student && CAST.kid === ROLES.child && CAST.chaiwala.outfit.style === 'apron', `${Object.keys(CAST).length} names`);
+  const core = ['actor', 'draw', 'cast', 'design', 'person', 'traits', 'shape', 'custom'].map((f) => `src/engine/${f}.ts`).concat(['Character', 'Character3D', 'Figure', 'hands'].map((f) => `src/engine/${f}.tsx`));
+  check('the core knows no ready-made characters', core.every((f) => !/presets|ROLES|CAST/.test(fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ''))), `${core.length} files`);
+}
+{
+  const files = fs.readdirSync('src/engine', { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f));
+  const bad = files.flatMap((f) => [...fs.readFileSync(`src/engine/${f}`, 'utf8').matchAll(/from '([^.'][^']*)'/g)].map((m) => m[1]).filter((m) => !['react', 'three', '@react-three/fiber'].includes(m)).map((m) => `${f}: ${m}`));
+  const impure = files.filter((f) => /Math\.random\(|Date\.now\(|useFrame\(/.test(fs.readFileSync(`src/engine/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')));
+  check('the engine imports only three, react and @react-three/fiber, and has no clocks or random numbers', !bad.length && !impure.length, [...bad, ...impure].join(', ') || `${files.length} files`);
 }
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');

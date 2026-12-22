@@ -36,9 +36,9 @@ export const RemotionRoot: React.FC = () => (
       <Composition id="Actions3D" component={Actions} width={1920} height={1080} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: true }} />
       <Composition id="Poses" component={Poses} width={1920} height={800} fps={30} durationInFrames={90} defaultProps={{ style: '3d' as const, side: 0 }} />
       <Composition id="PosesSide" component={Poses} width={1920} height={800} fps={30} durationInFrames={90} defaultProps={{ style: '3d' as const, side: 0.9 }} />
-      <Composition id="Heads2" component={Heads} width={1600} height={900} fps={30} durationInFrames={90} defaultProps={{ solid: true, who: 'seth,chacha,inspector', angle: 0.9 }} />
+      <Composition id="Heads2" component={Heads} width={1600} height={900} fps={30} durationInFrames={90} defaultProps={{ solid: true, who: 'tycoon,elder,officer', angle: 0.9 }} />
       <Composition id="Heads3" component={Heads} width={1600} height={900} fps={30} durationInFrames={90} defaultProps={{ solid: true, who: 'chef,dancer,cowboy', angle: 0.2 }} />
-      <Composition id="Heads" component={Heads} width={1600} height={900} fps={30} durationInFrames={90} defaultProps={{ solid: true, who: 'chaiwala,king,raju', angle: 0.4 }} />
+      <Composition id="Heads" component={Heads} width={1600} height={900} fps={30} durationInFrames={90} defaultProps={{ solid: true, who: 'shopkeeper,king,student', angle: 0.4 }} />
       {(['2d', '3d'] as const).map((style) => (
         <React.Fragment key={style}>
           {(['hair', 'hat', 'outfit'] as const).map((part) => <Composition key={part} id={`${part}-${style}`} component={Options} width={1920} height={1000} fps={30} durationInFrames={60} defaultProps={{ style, part, facing: 0.5 }} />)}

@@ -1,15 +1,15 @@
 /** Two characters who react to each other: a gift handed over. */
 import React from 'react';
 import { useCurrentFrame } from 'remotion';
-import { actor, CAST, FACE, Figure, FigureSettings, Handed } from '../engine';
+import { actor, ROLES, FACE, Figure, FigureSettings, Handed } from '../engine';
 import { Box } from '../demo/kit';
 import { Stage, usePlay } from '../demo/Stage';
 
 export const Friends: React.FC = () => {
   const f = useCurrentFrame();
   const { a, b, gift } = usePlay(() => {
-    const a = actor({ look: CAST.chacha, at: [-0.9, 0], facing: FACE.right, seed: 1 });
-    const b = actor({ look: CAST.kid, at: [0.45, 0], facing: FACE.left, seed: 2 });
+    const a = actor({ look: ROLES.elder, at: [-0.9, 0], facing: FACE.right, seed: 1 });
+    const b = actor({ look: ROLES.child, at: [0.45, 0], facing: FACE.left, seed: 2 });
     a.face('smile', -5, 0).hand('L', -10, { right: -0.16, up: 0.36, forward: 0.3 });
     const there = a.walkTo([-0.45, 0], 0);
     b.lookAt(a, 6).face('curious', 16);
