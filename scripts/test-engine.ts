@@ -16,6 +16,7 @@ import { beanOf, drape, partSculpt, torsoFrame, wornParts } from '../src/engine/
 import { buildGear, buildSkull, buildTail } from '../src/engine/solid/head.ts';
 import { makeLimbs, poseLimbs, solidHand } from '../src/engine/solid/limbs.ts';
 import { buildOutfit, buildTorso } from '../src/engine/solid/torso.ts';
+import { COVERS, headAngles, headFrame, headSeen, type Berth } from '../src/engine/rest.ts';
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail: string) => {
@@ -562,5 +563,100 @@ console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
     for (let f = 60; f < 105; f++) if (a.pose(f).face.blink) early++;
   }
   check('eyes stay open in a shock', early === 0 && calm > 0, `${early} blinks in the shock, ${calm} before it`);
+}
+// ---- lying in and on things
+const hospital: Berth = { head: [-0.98, 0.655, 0], foot: [0.97, 0.655, 0], pillow: [-0.76, 0.93, 0], rise: 0.5, width: 0.92, sling: true, hang: 0.07 };
+const home: Berth = { head: [0, 0.525, -0.95], foot: [0, 0.525, 0.95], pillow: [0, 0.61, -0.74], width: 1.09, hang: 0.2 };
+const bench: Berth = { head: [-0.75, 0.45, 0], foot: [0.75, 0.45, 0], width: 0.45, either: true };
+const toViewer = (p: Pose) => headFrame(p.headYaw, p.headPitch, p.headRoll).F;
+for (const [name, bed] of Object.entries({ hospital, home, bench })) for (const [size, build] of [['usual', undefined], ...Object.entries(BUILDS)] as const) {
+  const a = actor({ at: [3, 1], build });
+  a.lieOn(0, bed);
+  const p = a.pose(0);
+  const top = bed.foot[1];
+  const r = p.build.head * Math.max(p.build.headTall ?? 1, p.build.headWide ?? 1);
+  const lowest = Math.min(...[p.hips, p.torsoTop].map((q) => q[1] - 0.09), p.legL.mid[1], p.legR.mid[1], p.footL.ankle[1], p.footR.ankle[1], p.armL.end[1], p.armR.end[1]);
+  const rests = bed.pillow ? dist(p.headCenter, bed.pillow) : p.headCenter[1] - top;
+  check(`${name} bed, ${size}: the body is on the mattress, the head on the pillow`, lowest > top - 0.005 && rests > r * 0.8 && rests < r * 1.05, `lowest ${mm(lowest - top)} over it, head ${mm(rests)} from the pillow, radius ${mm(r)}`);
+  check(`${name} bed, ${size}: the face can be read by the viewer`, toViewer(p)[2] > 0.6 && toViewer(p)[2] < 0.97, `${toViewer(p).map((v) => v.toFixed(2))}`);
+}
+{
+  const still = actor({ at: [4, 4] });
+  still.lieOn(0, hospital, { leg: 'up', cast: true });
+  const p = still.pose(0);
+  check('leg up: one foot hangs high, the other lies', Math.max(p.footL.ankle[1], p.footR.ankle[1]) > 1.05 && Math.min(p.footL.ankle[1], p.footR.ankle[1]) < 0.72, `${mm(p.footL.ankle[1])}, ${mm(p.footR.ankle[1])}`);
+  check('leg up: a hospital bed has a sling, a cushion can be asked for', p.bed?.hold === 'sling' && (() => { const b = actor({}); b.lieOn(0, bench, { leg: 'up' }); return b.pose(0).bed?.hold === 'cushion'; })(), '');
+  const way = (o: object) => { const a = actor({}); a.lieOn(0, bench, o); return a.pose(0).headCenter[0] - a.pose(0).hips[0]; };
+  check('the head lies left, or right when asked', way({}) < -0.5 && way({ head: 'right' }) > 0.5, `${way({}).toFixed(2)}, ${way({ head: 'right' }).toFixed(2)}`);
+  const wrong = actor({}); wrong.lieOn(0, hospital, { head: 'right' });
+  check('a head on the side without a pillow is reported', /pillow/.test(wrong.problems.join()), wrong.problems.join());
+  still.lookAt([2, 1.4, 1], 5).point([1.5, 1.4, 1], 20, 20);
+  check('somebody who lies can look and point', toViewer(still.pose(40))[0] > toViewer(p)[0] + 0.1 && dist(still.handPoint(34, 'R'), p.armR.end) > 0.2, `${toViewer(still.pose(40)).map((v) => v.toFixed(2))}`);
+}
+{
+  const a = actor({ at: [1.6, 1.4], facing: FACE.camera });
+  const { down, end } = a.lieOn(10, hospital, { until: 160 });
+  const again = a.walkTo([2, 1.4], end);
+  let [jump, slide] = [0, 0];
+  for (let f = 0; f < again + 10; f++) {
+    const [p, q] = [a.pose(f), a.pose(f + 1)];
+    joints(q).forEach((j, i) => (jump = Math.max(jump, dist(joints(p)[i], j))));
+    for (const k of ['footL', 'footR'] as const) if (p[k].planted && q[k].planted) slide = Math.max(slide, Math.min(dist(p[k].ankle, q[k].ankle), dist(p[k].toe, q[k].toe)));
+  }
+  check('to bed and up again: no jumps, no sliding feet', jump < 0.26 && slide < 0.0005, `fastest joint ${mm(jump)}, slide ${mm(slide)}`);
+  check('to bed and up again: lies, then stands on the floor', Math.abs(a.pose(down).hips[1] - 0.655) < 0.2 && Math.abs(a.pose(end).hips[1] - 0.67) < 0.03 && a.pose(end).footL.ankle[1] < 0.03, `${mm(a.pose(end).hips[1])}`);
+  check('nothing to complain about', !a.problems.length, a.problems.join());
+}
+{
+  const a = actor({});
+  a.lieOn(0, home);
+  a.blanket('chest', 0).blanket('over', 30);
+  const cover = (f: number) => {
+    const p = a.pose(f);
+    const { pos } = p.blanket!.sheet;
+    /** How far the cloth is above a point, or null where there is none. */
+    return (q: Vec3) => { let best = 0.05; let y: number | null = null; for (let i = 0; i < pos.length; i += 3) { const d = Math.hypot(pos[i] - q[0], pos[i + 2] - q[2]); if (d < best) { best = d; y = pos[i + 1] - q[1]; } } return y; };
+  };
+  const [p, q] = [a.pose(10), a.pose(80)];
+  const over = (f: number, pose: Pose, list: Vec3[]) => list.map((v) => cover(f)(v));
+  const body = over(10, p, [p.legL.mid, p.legR.mid, p.footL.toe, p.footR.toe, p.hips]);
+  check('blanket to the chest: over legs, toes and hips, not over the face', body.every((y) => y !== null && y > 0) && cover(10)(p.headCenter) === null && !p.blanket!.hides, body.map((y) => (y === null ? 'none' : mm(y))).join(', '));
+  const face = cover(80)(q.headCenter);
+  check('blanket over the face: the head is under it', face !== null && face > q.build.head && q.blanket!.hides, `${face === null ? 'none' : mm(face)}`);
+  const edge = (f: number) => { const { sheet } = a.pose(f).blanket!; const z = (i: number) => sheet.pos[i * 3 + 2]; return z(Math.floor(sheet.cols / 2)); };
+  check('it comes up with the hands', edge(42) > edge(50) && edge(50) > edge(58) && a.pose(50).blanket!.under.L === 'fist' && Math.abs(a.handPoint(50, 'L')[2] - edge(50)) < 0.12, `edge ${edge(42).toFixed(2)} ${edge(50).toFixed(2)} ${edge(58).toFixed(2)}, hand ${a.handPoint(50, 'L')[2].toFixed(2)}`);
+  check('the same frame gives the same cloth', JSON.stringify([...a.pose(47).blanket!.sheet.pos]) === JSON.stringify([...a.pose(47).blanket!.sheet.pos]), '');
+  const s = actor({}); s.sit(-20, { height: 0.46 }); s.blanket('chin', 0);
+  const c = s.pose(0);
+  check('somebody who sits has it over the lap', Boolean(c.blanket) && Math.max(...Array.from(c.blanket!.sheet.pos).filter((_, i) => i % 3 === 1)) < c.headCenter[1], '');
+  let message = '';
+  try { a.blanket('nase' as never, 90); } catch (e) { message = String(e); }
+  check('a wrong place for the edge is explained', Object.keys(COVERS).every((k) => message.includes(k)), message);
+}
+{
+  let worst = 0;
+  for (const [y, p, r] of [[0.4, -0.3, 1.2], [-1, 0.5, -2], [2.5, 0.2, 0.4]]) { const b = headAngles(headFrame(y, p, r)); worst = Math.max(worst, Math.abs(b.yaw - y), Math.abs(b.pitch - p), Math.abs(b.roll - r)); }
+  const seen = headSeen(0.3, 0.2, 0, 0.3);
+  check('angles of a tipped head go both ways', worst < 1e-9 && Math.abs(seen.turn) < 1e-9 && Math.abs(seen.nod - 0.2) < 1e-9 && Math.abs(seen.tip) < 1e-9, `${worst}`);
+}
+// ---- edges
+{
+  const a = actor({ at: [-1, 0], facing: FACE.right, ground: (x) => (x < 0.5 ? 0.6 : 0) });
+  const end = a.walkTo([2, 0], 0);
+  let jump = 0;
+  let inside = 0;
+  for (let f = 0; f < end + 10; f++) {
+    const [p, q] = [a.pose(f), a.pose(f + 1)];
+    joints(q).forEach((j, i) => (jump = Math.max(jump, dist(joints(p)[i], j))));
+    for (const foot of [p.footL, p.footR]) inside = Math.max(inside, (foot.floor ?? 0) - foot.ankle[1]);
+  }
+  check('over the edge of a platform: a jump, no fall through it', a.log.some((e) => e.kind === 'jump') && jump < 0.3 && inside < 0.02 && Math.abs(a.rootAt(end + 10)[1]) < 1e-6 && Math.abs(a.rootAt(5)[1] - 0.6) < 0.02, `fastest joint ${mm(jump)}, ${mm(inside)} inside`);
+}
+{
+  // The face turns to the viewer while they lie down. It has to turn, not to jump there.
+  const face = (p: Pose) => headFrame(p.headYaw, p.headPitch, p.headRoll).F;
+  const most = (go: (a: Actor) => void) => { const a = actor({ facing: FACE.cameraRight }); go(a); let worst = 0; for (let f = 1; f < 140; f++) { const [u, v] = [face(a.pose(f - 1)), face(a.pose(f))]; worst = Math.max(worst, Math.acos(Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2]))); } return (worst * 180) / Math.PI; };
+  const [down, asleep] = [most((a) => { a.lieDown(10, { until: 90 }); }), most((a) => { const r = a.lieDown(10); a.sleep(r.down + 4); })];
+  check('lying down and falling asleep: the face turns without a jump', down < 7 && asleep < 7, `${down.toFixed(1)} and ${asleep.toFixed(1)} degrees in one frame at most`);
 }
 process.exit(failed ? 1 : 0);

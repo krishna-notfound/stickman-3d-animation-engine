@@ -6,6 +6,7 @@ import { contactTexture, useStage, type CharacterProps } from './Character';
 import { brushFor, INK, paintFace, towardViewer, type Art, type Look } from './draw';
 import type { Build, Pose } from './actor';
 import { clamp, mul, wrapPi, type Vec3 } from './math';
+import { Bedding } from './Bedding';
 import { clothPainters, dressedArt, hatLine } from './wear';
 import { boxy, drape, limbFrame, partSculpt, torsoFrame, wornParts, type Place, type WornPart } from './shape';
 import { buildGear, buildSkull, buildTail, FACE_SPAN, TAIL_AT } from './solid/head';
@@ -272,7 +273,8 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
         {part(D.outfit, own.solid.material)}
         {mine('body')}
       </group>
-      <group position={pose.headCenter} rotation={head} scale={1 + pose.headPop}>
+      {(pose.blanket || pose.bed) && <Bedding pose={pose} actor={actor} frame={frame} camera={camera} />}
+      <group position={pose.headCenter} rotation={head} scale={1 + pose.headPop} visible={!pose.blanket?.hides}>
         {part(D.skull, own.skin.material)}
         {part(D.gear, own.solid.material)}
         {mine('head')}

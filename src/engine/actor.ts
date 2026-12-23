@@ -12,9 +12,14 @@ import { DEFAULT_BUILD, designOf, mergeDesign, type DesignChanges } from './desi
 import type { Look } from './draw.ts';
 import { easeMood, lipsAt, MOODS, moodName, mouthTrack, speech, type TrackOptions, type MouthMood, type MouthShape, type Speech, type TalkLevel } from './mouth.ts';
 import {
-  add, clamp, dist, dot, flight, forwardOf, lerp, lerp3, monotone, mul, ramp, rightOf, sub, twoBone, wrapPi, EASE,
+  add, clamp, dist, dot, flight, forwardOf, lerp, lerp3, monotone, mul, norm, ramp, rightOf, sub, twoBone, wrapPi, EASE,
   type EaseName, type Vec3,
 } from './math.ts';
+
+import {
+  bedSheet, bedYaw, COVERS, floorBerth, footOnBed, headAngles, headFrame, lapSheet, lying, mixHeads, settled, sideOfHead, sitting, squared, thick, tip, turned, within,
+  type Berth, type Blanket, type Cover, type LieOptions, type Lying,
+} from './rest.ts';
 
 export type Side = 'L' | 'R';
 export type Eyes = 'normal' | 'wide' | 'happy' | 'closed' | 'squint' | 'wink' | 'angry' | (string & {});
@@ -52,6 +57,14 @@ export interface Pose {
   headCenter: Vec3; headYaw: number; headPitch: number; headRoll: number; headPop: number; hairLag: number;
   armL: LimbPose; armR: LimbPose; legL: LimbPose; legR: LimbPose; footL: FootPose; footR: FootPose;
   face: { eyes: Eyes; mouth: Mouth; brow: number; browTilt: number; gazeX: number; gazeY: number; mouthOpen: number; /** True while a line is being spoken. */ talking?: boolean; /** Shape of the mouth while speaking, and the mood it keeps. */ lips?: MouthShape; lipMood?: MouthMood; blink: boolean; sweat: number; tears?: number };
+  /** The head is tipped over, because its owner lies on the back. */
+  tipped?: boolean;
+  /** On a bed: how far they have come to lie there, 0 to 1, and the bed. */
+  rest?: { w: number; on: Lying };
+  /** The bed they lie on, will lie on or have left: its sling, cushion and blanket stay there. */
+  bed?: Lying;
+  /** The blanket over them, drawn with the figure. */
+  blanket?: Blanket;
 }
 
 export interface Give { start: number; take: number; end: number; from: Side; side: Side }
@@ -143,7 +156,7 @@ const PENDULUM: [number, number][] = [[-5, 0.12], [-3.5, 0.2], [-2, 0.24], [-0.5
 interface Key { t: number; v: number; ease: EaseName }
 interface Pulse { ch: Channel; t: number; v: number; in: number; hold: number; out: number; ease: EaseName }
 interface FootEvent { lift: number; land: number; pos: Vec3; yaw: number; height: number; heel: number }
-interface HandMove { t: number; in: number; end: number; out: number; target: Target; ease: EaseName; arc: number }
+interface HandMove { t: number; in: number; end: number; out: number; target: Target; ease: EaseName; arc: number; /** It holds the edge of the blanket. */ holds?: boolean }
 interface Gaze { t: number; target: Target | null }
 
 /** Who someone is: how they move, rest, react and speak. Give these to `actor({ ... })`, or set them as fields of a class. */
@@ -167,7 +180,7 @@ export interface Personality {
   voice: Record<string, unknown>;
 }
 
-export interface ActorOptions extends Partial<Personality> { /** A design from `character()`, or only the changes to a class or role. */ look?: DesignChanges; at?: [number, number]; facing?: number; build?: Partial<Build>; seed?: number; /** Draw this actor in 2D or 3D, whatever the scene uses. */ style?: '2d' | '3d'; ground?: (x: number, z: number) => number }
+export interface ActorOptions extends Partial<Personality> { /** A design from `character()`, or only the changes to a class or role. */ look?: DesignChanges; at?: [number, number]; facing?: number; build?: Partial<Build>; seed?: number; /** Draw this actor in 2D or 3D, whatever the scene uses. */ style?: '2d' | '3d'; ground?: (x: number, z: number) => number; /** Finds a bed by name for `lieOn(t, 'bed')`: a set that knows its furniture gives this. */ berth?: (name: string, near: Vec3) => Berth }
 
 /** Named directions for `facing` and `turnTo`, as seen by a camera on the +Z side. */
 export const FACE = { camera: 0, right: Math.PI / 2, left: -Math.PI / 2, away: Math.PI, cameraRight: 0.75, cameraLeft: -0.75 };
@@ -216,6 +229,13 @@ export class Actor implements Personality {
   private overrides: { t0: number; t1: number; fn: (p: Pose, t: number) => void }[] = [];
   private armSwing: { t0: number; t1: number; amount: number }[] = [];
   private ground: (x: number, z: number) => number;
+  private berth?: ActorOptions['berth'];
+  private beds: { t0: number; t1: number; out: number; back: number; on: Lying }[] = [];
+  private flats: { t0: number; t1: number; out: number; back: number; /** Asleep from here to there: then the face looks up. */ sleep?: [number, number] }[] = [];
+  private seats: { t0: number; t1: number }[] = [];
+  /** Jumps from one height to another: the body flies on its own arc, whatever is below. */
+  private leaps: { t0: number; t1: number; y0: number; y1: number; top: number; peak: number }[] = [];
+  private covers: { t: number; in: number; to: number; color?: string }[] = [];
   protected seed: number;
   private flat: boolean;
   private busyUntil = -Infinity;
@@ -232,6 +252,7 @@ export class Actor implements Personality {
     this.look = look ?? { hair: { style: 'short', color: '#3a2620' }, hat: { style: 'none', color: '#000000' }, outfit: { style: 'plain', color: '#6d7a92' } };
     this.ground = o.ground ?? (() => 0);
     this.flat = !o.ground;
+    this.berth = o.berth;
     this.seed = o.seed ?? 1;
     this.style = o.style;
     const [x, z] = o.at ?? [0, 0];
@@ -316,6 +337,16 @@ export class Actor implements Personality {
     const D = dist(from, goal);
     if (D < 0.02) return t;
     if (t < this.busyUntil - 0.5) this.problems.push(`walkTo at frame ${Math.round(t)} starts before the last walk or turn ends at frame ${Math.round(this.busyUntil)}. Start it later.`);
+    // Over the edge of a platform nobody walks: they go to it, jump, and walk on.
+    const cliff = this.cliff(from, goal, D);
+    if (cliff) {
+      const at = (d: number): [number, number] => [lerp(from[0], goal[0], d / D), lerp(from[2], goal[2], d / D)];
+      const before = Math.max(0, cliff.d - (cliff.up ? 0.3 : 0.13));
+      const after = Math.min(D, cliff.d + 0.36);
+      const there = before > 0.05 ? this.walkTo(at(before), t, o) : t;
+      const down = this.jumpTo(at(after), there);
+      return D - after > 0.05 ? this.walkTo(to, down, o) : down;
+    }
     const dir = Math.atan2(goal[0] - from[0], goal[2] - from[2]);
     let yaw = this.channel('yaw', t);
     if (o.turn !== false) {
@@ -362,6 +393,57 @@ export class Actor implements Personality {
     this.busyUntil = end;
     this.note('walk', t, end);
     return this.touch(), end;
+  }
+
+  /** The first place on a way where the floor drops or rises too much for a step. */
+  private cliff(from: Vec3, goal: Vec3, D: number): { d: number; up: boolean } | null {
+    if (this.flat) return null;
+    const n = Math.max(1, Math.ceil(D / 0.08));
+    let y = this.ground(from[0], from[2]);
+    for (let i = 1; i <= n; i++) {
+      const p = lerp3(from, goal, i / n);
+      const h = this.ground(p[0], p[2]);
+      if (Math.abs(h - y) > 0.34) return { d: (D * (i - 0.5)) / n, up: h > y };
+      y = h;
+    }
+    return null;
+  }
+  /**
+   * Jump to another place, higher or lower, with both feet: off a platform, over a puddle, onto a stage. The heights are
+   * those of the ground there. Returns the frame when they stand again. `walkTo` does this by itself at an edge.
+   */
+  jumpTo(to: [number, number], t: number, o: { height?: number } = {}): number {
+    const from: Vec3 = [monotone(this.pathX, t), 0, monotone(this.pathZ, t)];
+    const goal: Vec3 = [to[0], 0, to[1]];
+    const D = dist(from, goal);
+    if (t < this.busyUntil - 0.5) this.problems.push(`jumpTo at frame ${Math.round(t)} starts before the last walk or turn ends at frame ${Math.round(this.busyUntil)}. Start it later.`);
+    const now = this.channel('yaw', t);
+    const yaw = D < 0.05 ? now : now + wrapPi(Math.atan2(goal[0] - from[0], goal[2] - from[2]) - now);
+    if (Math.abs(yaw - now) > 0.02) this.move('yaw', t, t + 6, yaw);
+    const [y0, y1] = [this.ground(from[0], from[2]), this.ground(goal[0], goal[2])];
+    const top = Math.max(y0, y1) + (o.height ?? 0.14 + Math.min(0.2, D * 0.08));
+    // A little lighter than real, so that it can be read.
+    const g = (9.8 / 900) * 0.8;
+    const t0 = t + 7;
+    const peak = t0 + Math.sqrt((2 * (top - y0)) / g);
+    const land = Math.round(peak + Math.sqrt((2 * (top - y1)) / g));
+    this.leaps.push({ t0, t1: land, y0, y1, top, peak });
+    this.pathX.push({ t: t0, v: from[0] }, { t: land, v: goal[0] });
+    this.pathZ.push({ t: t0, v: from[2] }, { t: land, v: goal[2] });
+    for (const s of ['L', 'R'] as const) this.step(s, t0, land, this.stancePoint(goal, yaw, s), this.toeOut(yaw, s), 0, 0.6);
+    const air = land - t0;
+    this.pulse('crouch', t, 0.16, 6, 1, 3).pulse('lean', t, 0.2, 6, 1, 5);
+    this.pulse('crouch', land - 1, 0.08 + 0.12 * Math.min(1, top - y1), 3, 2, 9).pulse('lean', land - 2, 0.16, 4, 2, 9);
+    for (const s of ['L', 'R'] as const) this.pulse(`out${s}`, t0 - 3, 0.5, 9, Math.max(0, air - 9), 12).pulse(`swing${s}`, t0 - 3, 1.3, 9, Math.max(0, air - 9), 12);
+    this.note('jump', t, land + 8);
+    this.busyUntil = land + 6;
+    return this.touch(), land + 6;
+  }
+  private leapAt(t: number): number | null {
+    const l = this.leaps.find((q) => t > q.t0 && t < q.t1);
+    if (!l) return null;
+    const [from, k] = t < l.peak ? [l.y0, (l.peak - t) / (l.peak - l.t0)] : [l.y1, (t - l.peak) / Math.max(1, l.t1 - l.peak)];
+    return l.top - (l.top - from) * k * k;
   }
 
   /** Turn on the spot with real steps. The head leads and the feet follow. Returns the end frame. */
@@ -680,6 +762,7 @@ export class Actor implements Personality {
   sit(t: number, o: { height?: number; back?: number; until?: number } = {}): this {
     const drop = this.build.hip - (o.height ?? 0.45);
     const h = o.until === undefined ? 1e6 : o.until - t - 12;
+    this.seats.push({ t0: t, t1: o.until ?? Infinity });
     return this.pulse('crouch', t, drop, 12, h, 12).pulse('shiftF', t, -(o.back ?? 0.3), 12, h, 12).pulse('lean', t, 0.3, 7, 0, 8);
   }
 
@@ -723,6 +806,116 @@ export class Actor implements Personality {
     }
     return { down: t + 34, end: this.lay(t, 34, true, o.until, 'inOut') };
   }
+  /**
+   * Lie in a bed, on a sofa, a bench or the ground, the face toward the viewer. At `t` 0 or less they lie there from the first
+   * picture. Later, they walk to it, sit on its edge and lie down. `bed` is a name the set knows ('bed', 'sofa'), 'ground',
+   * a berth of your own, or the middle of a flat top [x, y, z]. Hands, face, eyes and voice work as always.
+   * Returns the frame when lying, and the frame when standing beside it again (with `until`).
+   */
+  lieOn(t: number, bed: Berth | Vec3 | 'ground' | (string & {}), o: LieOptions = {}): { down: number; end: number } {
+    const now = this.rootAt(t);
+    const at: Vec3 = [now[0], this.level(now[0], now[2]), now[2]];
+    const toward = o.toward ?? 0;
+    const across = rightOf(toward);
+    let berth: Berth;
+    if (bed === 'ground') berth = floorBerth(at, across.map((v) => (o.head === 'right' ? v : -v)) as Vec3);
+    else if (typeof bed === 'string') {
+      if (!this.berth) throw new Error(`lieOn(${t}, '${bed}'): this actor does not know the furniture. Create it with the actor() of the place, or give the place itself: lieOn(${t}, [x, height of the top, z]).`);
+      berth = this.berth(bed, at);
+    } else if (Array.isArray(bed)) berth = { head: add(bed, mul(across, 0.92)), foot: add(bed, mul(across, -0.92)), width: 0.8, either: true, hang: 0.12 };
+    else berth = bed;
+    const on = lying(this.build, berth, o, at);
+    const right = mul(across, -1);
+    const side = dot(sub(on.head, on.hips), right);
+    if (o.head && Math.abs(side) > 0.2 && side > 0 !== (o.head === 'right')) this.problems.push(`lieOn at frame ${Math.round(t)}: the pillow of this bed is on the ${side > 0 ? 'right' : 'left'}, so the head lies there. Turn the bed by Math.PI to change it.`);
+    const still = t <= 0;
+    let go = t;
+    if (still) {
+      // They have always been here: whatever place they were given does not matter.
+      this.pathX = [{ t: -1e6, v: on.stand[0] }];
+      this.pathZ = [{ t: -1e6, v: on.stand[2] }];
+      this.keys.yaw = [{ t: -1e6, v: on.yawStand, ease: 'inOut' }];
+      for (const s of ['L', 'R'] as const) this.feet[s] = [{ lift: -1e6, land: -1e6, pos: this.stancePoint(on.stand, on.yawStand, s), yaw: this.toeOut(on.yawStand, s), height: 0, heel: 0 }];
+      this.touch();
+    } else {
+      go = this.walkTo([on.stand[0], on.stand[2]], t);
+      go = this.turnTo(on.yawStand, go > t ? go + 3 : go);
+    }
+    const down = still ? t : go + 40;
+    const back = 40;
+    const out = o.until === undefined ? Infinity : Math.max(o.until, down);
+    this.beds.push({ t0: still ? -Infinity : go, t1: still ? -Infinity : down, out, back, on });
+    if (still) this.note('lieOn', t, t + 1);
+    else this.note('lieOn', t, down);
+    const end = Number.isFinite(out) ? out + back : down;
+    if (Number.isFinite(out)) {
+      this.note('getUp', out, end);
+      if (this.coverAt(out).edge > COVERS.off) this.covers.push({ t: out - 6, in: 14, to: COVERS.off });
+    }
+    this.busyUntil = Math.max(this.busyUntil, end);
+    return this.touch(), { down, end };
+  }
+  /**
+   * A blanket over somebody who lies or sits. The first call puts it there; later calls pull it with both hands:
+   * `off knees waist chest chin nose over`, where `over` is over the face. It is drawn with the figure.
+   */
+  blanket(to: Cover | 'face' | 'head' | 'feet', t: number, o: { frames?: number; color?: string } = {}): this {
+    const edge = COVERS[(to === 'face' || to === 'head' ? 'over' : to === 'feet' ? 'off' : to) as Cover];
+    if (edge === undefined) throw unknown('blanket place', String(to), Object.keys(COVERS), 'COVERS');
+    const first = !this.covers.length;
+    const before = this.coverAt(t).edge;
+    if (first || t <= 0) {
+      this.covers.push({ t: first ? -1e6 : t, in: 0, to: edge, color: o.color });
+      return this.touch();
+    }
+    const n = o.frames ?? 20;
+    const grab = t + 9;
+    this.note('blanket', t, grab + n);
+    this.covers.push({ t: grab, in: n, to: edge, color: o.color });
+    this.covers.sort((a, b) => a.t - b.t);
+    // Both hands take the edge, then pull. Where it is out of reach they take the cloth nearer to them.
+    for (const s of ['L', 'R'] as const) this.hand(s, t, (f) => this.onBlanket(f, s), { frames: 9, until: edge <= COVERS.waist ? grab + n : undefined, out: 12 });
+    for (const s of ['L', 'R'] as const) this.hands[s][this.hands[s].length - 1].holds = true;
+    if (Math.abs(edge - before) < 0.01) this.problems.push(`blanket('${to}') at frame ${Math.round(t)}: it is there already.`);
+    return this.touch();
+  }
+  private coverAt(t: number): { edge: number; moving: number; color?: string } {
+    let edge: number = COVERS.off;
+    let moving = 0;
+    let color: string | undefined;
+    for (const c of this.covers) {
+      if (t < c.t) break;
+      const w = c.in ? ramp(t, c.t, c.t + c.in) : 1;
+      moving = c.in ? Math.sin(Math.PI * w) : 0;
+      edge = lerp(edge, c.to, w);
+      color = c.color ?? color;
+    }
+    return { edge, moving, color };
+  }
+  /** Where a hand holds the edge of the blanket. */
+  private onBlanket(t: number, s: Side): Vec3 {
+    const c = this.core(t);
+    const edge = this.coverAt(t).edge;
+    const out = (s === 'R' ? 1 : -1) * 0.17;
+    // In front of the face the arms are too short for the far edge.
+    const at = clamp(edge - 0.015, -0.02, this.build.torso + this.build.head * 0.95);
+    if (!c.rest) return this.bodyPoint(t, out, clamp(at, 0.12, 0.8), this.build.depth + 0.07 + (at > 0.45 ? this.build.head * 0.8 : 0));
+    const l = c.rest.on;
+    return bedSheet(this.build, l, { ...this.sheetFor(t, c.rest.w), edge }).at(at, out * (dot(rightOf(l.yawLie), l.V) > 0 ? 1 : -1));
+  }
+  private sheetFor(t: number, w: number) {
+    const { edge, moving, color } = this.coverAt(t);
+    return { edge, moving, color, w, seed: this.seed, breath: Math.sin(t * 0.075 + this.seed * 1.7) * 0.05 };
+  }
+  private restAt(t: number): { p: number; on: Lying } | null {
+    let found: { p: number; on: Lying } | null = null;
+    for (const b of this.beds) {
+      if (t < b.t0) break;
+      const p = t < b.t1 ? (t - b.t0) / (b.t1 - b.t0) : t <= b.out ? 1 : 1 - (t - b.out) / b.back;
+      found = p > 0 ? { p, on: b.on } : null;
+    }
+    return found;
+  }
   /** Shared by falls and lying down: takes the hips to the floor and the legs out straight. */
   private lay(t: number, F: number, back: boolean, until: number | undefined, ease: EaseName): number {
     const b = this.build;
@@ -738,6 +931,7 @@ export class Actor implements Personality {
     const yaw = this.channel('yaw', t);
     const root = this.core(t).root;
     const fwd = forwardOf(yaw);
+    if (back) this.flats.push({ t0: t + F * 0.45, t1: t + F, out: until ?? Infinity, back: up * 0.6 });
     if (back) for (const [i, s] of (['L', 'R'] as const).entries()) {
       const home = this.stancePoint(root, yaw, s);
       const out = add(home, mul(fwd, reach * 0.36));
@@ -773,6 +967,8 @@ export class Actor implements Personality {
     const lying = Math.abs(this.channel('lean', t + 1)) > 1;
     const n = Number.isFinite(until) ? until - t : 1e6;
     this.face('asleep', t, 0);
+    const flat = [...this.flats].reverse().find((q) => t > q.t0 && t < q.out);
+    if (flat) flat.sleep = [t, until];
     if (!lying) this.pulse('headPitch', t, 0.42, 26, n - 30, 5).pulse('lean', t, 0.09, 26, n - 30, 5);
     // Slow, deep breaths, and a head that nearly drops and catches itself.
     for (let f = t; f < t + Math.min(n - 10, 900); f += 58) {
@@ -1095,12 +1291,34 @@ export class Actor implements Personality {
     const headYaw = c.torsoYaw + look.headYaw + ch('headYaw');
     const headPitch = clamp(look.headPitch + ch('headPitch') + c.lean * 0.45 - lagF * 2.2, -0.7, 0.8) + ch('headTilt');
     const up: Vec3 = [0, 1, 0];
-    const headCenter = add(c.headBase, add(mul(fwd, Math.sin(headPitch) * b.head * 0.35 - lagF * 0.5), mul(up, -lagU * 0.35)));
+    let headCenter = add(c.headBase, add(mul(fwd, Math.sin(headPitch) * b.head * 0.35 - lagF * 0.5), mul(up, -lagU * 0.35)));
+    let head = { yaw: headYaw, pitch: headPitch, roll: ch('headRoll') + c.sway * 0.6 };
+    let eyes = { x: look.eyeX, y: look.eyeY };
+    if (c.rest) {
+      const { w, on } = c.rest;
+      const lies = this.lyingHead(t, on, c);
+      const own = turned(lies.head, ch('headYaw'), ch('headPitch'), ch('headRoll'));
+      head = w >= 1 ? headAngles(own) : headAngles(mixHeads(headFrame(head.yaw, head.pitch, head.roll), own, w));
+      headCenter = lerp3(headCenter, c.headBase, w);
+      eyes = { x: lerp(eyes.x, lies.x, w), y: lerp(eyes.y, lies.y, w) };
+    }
+
+    // Flat on the back, the face turns to the viewer: seen from the side of the chin nobody could read it.
+    const flat = c.rest ? undefined : [...this.flats].reverse().find((q) => t > q.t0 && t < q.out + q.back);
+    if (flat) {
+      const asleep = flat.sleep ? ramp(t, flat.sleep[0], flat.sleep[0] + 24) * (Number.isFinite(flat.sleep[1]) ? 1 - ramp(t, flat.sleep[1], flat.sleep[1] + 8) : 1) : 0;
+      const w = ramp(t, flat.t0, flat.t1) * (1 - ramp(t, flat.out, flat.out + flat.back)) * (1 - asleep);
+      const lies = this.lyingHead(t, { face: norm([0, 0.42, 0.86]), axis: norm(add(c.axis, [0, 0.12, 0])) }, c);
+      const { yaw, pitch, roll } = headAngles(mixHeads(headFrame(head.yaw, head.pitch, head.roll), turned(lies.head, ch('headYaw'), ch('headPitch'), ch('headRoll')), w));
+      head = { yaw, pitch, roll };
+      eyes = { x: lerp(eyes.x, lies.x, w), y: lerp(eyes.y, lies.y, w) };
+    }
 
     const leg = (s: Side): { limb: LimbPose; foot: FootPose } => {
       const foot = this.foot(t, s, c.air);
       const hip = add(c.hips, mul(right, (s === 'R' ? 1 : -1) * b.waist * 0.45));
-      const k = add(mul(fwd, 1), mul(right, (s === 'R' ? 1 : -1) * 0.22));
+      let k = add(mul(fwd, 1), mul(right, (s === 'R' ? 1 : -1) * 0.22));
+      if (c.rest) k = lerp3(k, add(up, mul(right, (s === 'R' ? 1 : -1) * 0.2)), Math.min(1, c.rest.w * 1.6));
       const ik = twoBone(hip, foot.ankle, b.leg, b.leg, k, 1.2);
       return { limb: { a: hip, mid: ik.mid, end: ik.end }, foot };
     };
@@ -1109,7 +1327,8 @@ export class Actor implements Personality {
       const sg = s === 'R' ? 1 : -1;
       const tf = forwardOf(c.torsoYaw);
       const tr = rightOf(c.torsoYaw);
-      const pole = add(mul(tr, sg * 0.75), add(mul(tf, -0.6), [0, -0.45, 0]));
+      let pole = add(mul(tr, sg * 0.75), add(mul(tf, -0.6), [0, -0.45, 0]));
+      if (c.rest) pole = lerp3(pole, add(mul(c.side, sg), add(mul(c.front, this.covers.length ? 0.35 : -0.12), mul(c.axis, -0.3))), c.rest.w);
       const ik = twoBone(sh, this.handAt(t, s), b.arm, b.arm, pole, 1.15);
       return { a: sh, mid: ik.mid, end: ik.end };
     };
@@ -1136,11 +1355,11 @@ export class Actor implements Personality {
     };
     const pose: Pose = {
       frame: t, build: b, root: c.root, yaw: c.yaw, hips: c.hips, torsoTop: c.torsoTop, torsoYaw: c.torsoYaw, squash: c.squash,
-      headCenter, headYaw, headPitch, headRoll: ch('headRoll') + c.sway * 0.6, headPop: ch('headPop'), hairLag: clamp(lagF * 7, -0.5, 0.5),
+      headCenter, headYaw: head.yaw, headPitch: head.pitch, headRoll: head.roll, headPop: ch('headPop'), hairLag: clamp(lagF * 7, -0.5, 0.5),
       armL: arm('L'), armR: arm('R'), legL: L.limb, legR: R.limb, footL: L.foot, footR: R.foot,
       face: {
         eyes: e.eyes, mouth: e.mouth, brow: eased((x) => x.brow) + ch('brow'), browTilt: eased((x) => x.tilt) + ch('browTilt'),
-        gazeX: clamp(look.eyeX + ch('gazeX'), -1, 1), gazeY: clamp(look.eyeY + ch('gazeY'), -1, 1),
+        gazeX: clamp(eyes.x + ch('gazeX'), -1, 1), gazeY: clamp(eyes.y + ch('gazeY'), -1, 1),
         mouthOpen: clamp(open, 0, 1), talking, blink: this.blink(t), sweat: Math.max(e.sweat ?? 0, ch('sweat')), tears: Math.max(e.tears ?? 0, ch('tears')),
       },
     };
@@ -1149,8 +1368,49 @@ export class Actor implements Personality {
       pose.face.lips = lips;
       pose.face.lipMood = easeMood((pick) => eased((x) => pick(MOODS[moodName(x.mouth, x.eyes)])));
     }
+    if (c.rest || flat) pose.tipped = true;
+    if (c.rest) pose.rest = { w: c.rest.w, on: c.rest.on };
     for (const o of this.overrides) if (t >= o.t0 && t <= o.t1) o.fn(pose, t);
+    const near = c.rest?.on ?? this.beds.find((b) => t < b.t0)?.on ?? [...this.beds].reverse().find((b) => t > b.out)?.on;
+    if (near) pose.bed = near;
+    if (this.covers.length) this.spread(pose, t);
     return pose;
+  }
+
+  /** Lays the blanket over the finished pose. */
+  private spread(pose: Pose, t: number): void {
+    const { edge, moving, color } = this.coverAt(t);
+    // The blanket stays on the bed, also before somebody comes and after they have left.
+    const on = pose.bed;
+    const sits = !on && this.seats.some((s) => t > s.t0 + 10 && t < s.t1);
+    if (!on && !sits) return;
+    const w = on ? pose.rest?.w ?? 0 : 1;
+    const sheet = on ? bedSheet(this.build, on, this.sheetFor(t, w)) : lapSheet(pose, { edge, moving, seed: this.seed, color: color ?? '#5b7fb8' });
+    // Arms lie on the blanket. Once it reaches the shoulders they are under it, except a hand that holds or shows something.
+    const shoulders = edge > this.build.shoulder - 0.02 && w > 0.5;
+    const arm = (s: Side): boolean | 'fist' => {
+      const h = [...this.hands[s]].reverse().find((q) => t > q.t + q.in * 0.4 && t < q.end + q.out * 0.6);
+      return !h ? true : h.holds ? 'fist' : false;
+    };
+    pose.blanket = { color: color ?? on?.color ?? '#5b7fb8', edge, hides: w > 0.9 && edge > this.build.torso + this.build.head * 1.72, under: { L: shoulders && arm('L'), R: shoulders && arm('R') }, sheet };
+  }
+  /** The head on the pillow: the face to the viewer, or as far toward what it looks at as a neck allows. */
+  private lyingHead(t: number, on: Pick<Lying, 'face' | 'axis'>, c: ReturnType<Actor['computeCore']>): { head: { F: Vec3; U: Vec3 }; x: number; y: number } {
+    const home = squared(on.face, on.axis).F;
+    let [face, eyes] = [home, home];
+    for (const l of this.looks) {
+      if (t < l.t) break;
+      let d = home;
+      if (l.target) {
+        const q = sub(this.resolve(l.target, t), c.headBase);
+        const n = Math.max(1e-6, Math.hypot(...q));
+        d = within(home, mul(q, 1 / n), 1);
+      }
+      eyes = lerp3(eyes, d, ramp(t, l.t, l.t + 2, 'out'));
+      face = lerp3(face, lerp3(home, d, 0.5), ramp(t, l.t + 2, l.t + 10));
+    }
+    const head = squared(face, on.axis);
+    return { head, x: clamp(dot(eyes, sideOfHead(head)) / 0.5, -1, 1), y: clamp(-dot(eyes, head.U) / 0.5, -1, 1) };
   }
 
   /** Value of a channel at a frame, including pulses. */
@@ -1230,6 +1490,8 @@ export class Actor implements Personality {
       const rise = cur.pos[1] - prev.pos[1];
       if (Math.abs(rise) > 0.04) p[1] = lerp(start[1], cur.pos[1], rise > 0 ? ramp(u, 0, 0.6) : ramp(u, 0.4, 1));
       p[1] += Math.sin(Math.PI * u) * cur.height;
+      const leap = this.leapAt(t);
+      if (leap !== null) p[1] = leap + 0.09 * Math.sin(Math.PI * u);
       const pitch = lerp(-cur.heel * 0.85, cur.heel * 0.34, ramp(u, 0.1, 0.85));
       out = place(p, prev.yaw + wrapPi(cur.yaw - prev.yaw) * m, pitch);
       out.toe[1] = Math.max(out.toe[1], this.ground(out.toe[0], out.toe[2]) + 0.022);
@@ -1240,6 +1502,11 @@ export class Actor implements Personality {
       out = roll > 0.001 ? place(heelUp(cur, roll), cur.yaw, -roll) : place(cur.pos, cur.yaw, slap);
     }
     out.floor = this.ground(out.ankle[0], out.ankle[2]);
+    const rest = this.restAt(t);
+    if (rest && rest.p > 0.4) {
+      Object.assign(out, footOnBed(rest.on, s, out, rest.p, L));
+      out.planted = rest.p >= 1;
+    }
     if (air > 0) {
       out.ankle = add(out.ankle, [0, air, 0]);
       out.toe = add(out.toe, [0, air - Math.min(0.05, air * 0.3), 0]);
@@ -1256,14 +1523,16 @@ export class Actor implements Personality {
   }
   private computeCore(t: number) {
     const b = this.build;
-    const yaw = this.channel('yaw', t);
+    const bed = this.restAt(t);
+    const yaw = bed ? bedYaw(bed.on, bed.p) : this.channel('yaw', t);
     const fwd = forwardOf(yaw);
     const right = rightOf(yaw);
-    const x = monotone(this.pathX, t);
-    const z = monotone(this.pathZ, t);
+    // The middle of somebody who lies is on the bed, not beside it.
+    const x = bed ? lerp(monotone(this.pathX, t), bed.on.hips[0], settled(bed.p)) : monotone(this.pathX, t);
+    const z = bed ? lerp(monotone(this.pathZ, t), bed.on.hips[2], settled(bed.p)) : monotone(this.pathZ, t);
     const fl = this.foot(t, 'L', 0);
     const fr = this.foot(t, 'R', 0);
-    const gy = lerp(this.level(x, z), (fl.ankle[1] + fr.ankle[1]) / 2 - 0.022, 0.15);
+    const gy = this.leapAt(t) ?? (bed ? this.level(x, z) : lerp(this.level(x, z), (fl.ankle[1] + fr.ankle[1]) / 2 - 0.022, 0.15));
     const root: Vec3 = [x, gy, z];
     const lean = this.channel('lean', t);
     const sway = this.channel('sway', t);
@@ -1276,25 +1545,49 @@ export class Actor implements Personality {
     const lat = (f: FootPose) => dot(sub(f.ankle, root), right);
     const load = fl.planted === fr.planted ? 0 : (fl.planted ? lat(fl) : lat(fr)) * 0.35;
     const breathe = Math.sin(t * 0.075 + this.seed * 1.7) * 0.004;
-    const hips = add(
+    let hips = add(
       add(root, [0, b.hip - crouch - drop + air, 0]),
       add(mul(fwd, this.channel('shiftF', t) - 0.2 * Math.max(0, lean) * (1 - 0.35 * lean)), mul(right, this.channel('shiftR', t) + load)),
     );
     const squash = this.channel('squash', t) + breathe;
-    const axis = this.axis(lean, sway, fwd, right);
+    let axis = this.axis(lean, sway, fwd, right);
     // Shoulders turn against the hips while walking.
     const relL = dot(sub(fl.ankle, root), fwd);
     const relR = dot(sub(fr.ankle, root), fwd);
-    const torsoYaw = yaw + this.channel('twist', t) + clamp(relL - relR, -0.7, 0.7) * 0.16;
+    let torsoYaw = yaw + this.channel('twist', t) + clamp(relL - relR, -0.7, 0.7) * 0.16;
+    let headAxis = this.axis(lean * 0.55, sway * 0.6, fwd, right);
+    let front = forwardOf(torsoYaw);
+    let side = rightOf(torsoYaw);
+    let rest: { w: number; on: Lying } | null = null;
+    if (bed) {
+      const { on, p } = bed;
+      const w = settled(p);
+      const s = sitting(p);
+      rest = { w, on };
+      const stands = add([monotone(this.pathX, t), 0, monotone(this.pathZ, t)], [0, hips[1], 0]);
+      hips = lerp3(lerp3(stands, on.edge, s), on.hips, w);
+      // Bends forward to sit down, then leans back.
+      const bow = this.axis(lean + 0.34 * Math.sin(Math.PI * s) + 0.1 * s, sway, fwd, right);
+      axis = norm(lerp3(bow, on.back, w));
+      headAxis = norm(lerp3(headAxis, on.axis, w));
+      torsoYaw = yaw + this.channel('twist', t) + on.roll * w;
+      front = lerp3(front, tip(axis, forwardOf(torsoYaw)), w);
+      side = lerp3(side, tip(axis, rightOf(torsoYaw)), w);
+    }
     const torsoTop = add(hips, mul(axis, b.torso * squash));
-    const headAxis = this.axis(lean * 0.55, sway * 0.6, fwd, right);
-    return { root, yaw, hips, torsoTop, torsoYaw, squash, lean, sway, axis, air, relL, relR, headBase: add(torsoTop, mul(headAxis, b.head * 0.84)) };
+    const headBase = add(torsoTop, rest ? lerp3(mul(headAxis, b.head * 0.84), rest.on.neck, rest.w) : mul(headAxis, b.head * 0.84));
+    return { root, yaw, front, side, rest, hips, torsoTop, torsoYaw, squash, lean, sway, axis, air, relL, relR, headBase };
   }
   /** Ground height under the body, smoothed so stairs do not make it jump. */
   protected level(x: number, z: number): number {
     if (this.flat) return 0;
+    const here = this.ground(x, z);
     let sum = 0;
-    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) sum += this.ground(x + i * 0.11, z + j * 0.11);
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+      const h = this.ground(x + i * 0.11, z + j * 0.11);
+      // Beside the edge of a platform the body stays up there.
+      sum += Math.abs(h - here) > 0.34 ? here : h;
+    }
     return sum / 25;
   }
   private axis(lean: number, sway: number, fwd: Vec3, right: Vec3): Vec3 {
@@ -1303,11 +1596,11 @@ export class Actor implements Personality {
   }
   protected shoulder(t: number, s: Side): Vec3 {
     const c = this.core(t);
-    return add(add(c.hips, mul(c.axis, this.build.shoulder * c.squash)), mul(rightOf(c.torsoYaw), (s === 'R' ? 1 : -1) * this.build.chest * 0.92));
+    return add(add(c.hips, mul(c.axis, this.build.shoulder * c.squash)), mul(c.side, (s === 'R' ? 1 : -1) * this.build.chest * 0.92));
   }
   protected bodyPoint(t: number, right: number, up: number, forward: number): Vec3 {
     const c = this.core(t);
-    return add(add(c.hips, mul(c.axis, up)), add(mul(rightOf(c.torsoYaw), right), mul(forwardOf(c.torsoYaw), forward)));
+    return add(add(c.hips, mul(c.axis, up)), add(mul(c.side, right), mul(c.front, forward)));
   }
   protected resolve(target: Target, t: number): Vec3 {
     if (typeof target === 'function') return target(t);
@@ -1341,6 +1634,16 @@ export class Actor implements Personality {
     if (rest) p = lerp3(this.resolve(rest, t), p, clamp(amount * 1.5, 0, 1));
     // A hanging hand stops at the floor when the body is low.
     p[1] = Math.max(p[1], Math.min(c.hips[1], this.level(p[0], p[2]) + 0.035));
+    if (c.rest) {
+      // The hand on the side of the viewer lies on the belly, the other one beside the body.
+      const near = (s === 'R') === dot(c.side, c.rest.on.V) > 0;
+      const k = s === 'R' ? 1 : -1;
+      // On the blanket, when there is one.
+      const over = this.covers.length && this.coverAt(t).edge > 0.2 ? 0.055 : 0;
+      const lies = near ? this.bodyPoint(t, 0.05 * k, 0.17, thick(b) + 0.06 + over) : this.bodyPoint(t, 0.24 * k, 0.03, 0);
+      if (!near) lies[1] = c.rest.on.top + 0.05;
+      p = lerp3(p, lies, c.rest.w);
+    }
     for (const h of this.hands[s]) {
       if (t <= h.t) continue;
       const w = ramp(t, h.t, h.t + h.in, h.ease);
@@ -1349,7 +1652,7 @@ export class Actor implements Personality {
       const q = lerp3(p, this.resolve(h.target, t), w * (1 - gone));
       const travel = Math.sin(Math.PI * clamp(w, 0, 1));
       // Keep a moving hand in front of the body instead of passing through it.
-      p = add(q, add([0, h.arc * travel, 0], mul(f, 0.05 * travel)));
+      p = add(q, add([0, h.arc * travel, 0], mul(c.front, 0.05 * travel)));
     }
     return p;
   }

@@ -18,10 +18,33 @@ Give commands to each actor **in time order**.
 | `dance(t, until, { style, beat })`: `bounce disco twist bhangra` | the actor |
 | `fallOver(t, { way: 'back', until })` | `{ hit, end }` |
 | `lieDown(t, { until })` | `{ down, end }` |
+| `lieOn(t, 'bed', { leg: 'up' })`: lie in a hospital bed, on a sofa, bench or the ground | `{ down, end }` |
+| `blanket('chest', t)`: a blanket over somebody who lies or sits | the actor |
+| `jumpTo([x, z], t)`: jump down from a platform, up onto it, or over something | end frame |
 
 A walk covers about 1.5 m per second; a run, about 3.4 m. `FACE`: `camera right left away cameraRight cameraLeft`. `until` is the frame they start getting up; leave it out to stay down.
 
 To sit: `height` is the top of the seat, and the hips go `back` metres behind the feet. So put the seat's middle 0.3 m behind the actor, on the side the back faces, and turn the actor about 45 degrees to the camera (`FACE.cameraRight`). Seen from straight ahead, sitting looks like standing.
+
+### In bed, under a blanket
+
+```ts
+raju.lieOn(0, 'bed', { leg: 'up', cast: true });   // t 0: lies there from the first picture
+raju.blanket('chest', 0).face('sad', -5, 0).lookAt(doctor, 10);
+raju.blanket('over', 60);                           // both hands pull it over the face, 30 frames
+```
+
+Where: `'ground'`, the middle of any flat top `[x, y, z]`, or a berth, which says where head, feet and pillow are. A place that knows its furniture finds it by name: `'bed' 'sofa' 'bench' 'charpai' 'stretcher'`. With `t` above 0 they walk there, sit on the edge and lie down. The bed and the first `at` need not match.
+
+- `until`: starts getting up. `head: 'right'` where there is no pillow; a pillow decides by itself. `toward`: where the camera is, if not in front (`FACE.right`).
+- `leg: 'up'`: a sling over a hospital bed, a cushion elsewhere (`hold: 'cushion'`). `cast: true`: plaster on that leg.
+- The face turns to the viewer. `lookAt talk face point hand nod` work as when standing. After `fallOver` and `lieDown` it turns to the viewer too, and looks up again in `sleep`.
+- `blanket(place, t, { color })`: `off knees waist chest chin nose over`. The first call lays it there, later calls pull it with the hands. It is drawn by itself. For somebody who sits, call `sit` first.
+- Film across the bed, or from its foot. In an upright picture a whole bed is small: go close to the face for the feeling.
+
+### On a platform, up and down
+
+Actors made by a place stand on what is there: `walkTo` follows it, steps up and down stairs, and jumps where the edge is higher than 0.34 m.
 
 After a walk the character is in profile. Turn them before they talk:
 

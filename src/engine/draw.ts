@@ -5,7 +5,8 @@
  * stay glued to the floor on screen. Faces, hair, hats and clothes are placed by angle
  * around the head and body, so they slide around as the character turns.
  */
-import { add, clamp, dot, lerp, mul, norm, sub, type Vec3 } from './math.ts';
+import { add, clamp, dot, lerp, lerp3, mul, norm, sub, type Vec3 } from './math.ts';
+import { headSeen } from './rest.ts';
 import type { Pose } from './actor.ts';
 import { drawMouth } from './mouth.ts';
 import { clothPainters, dressedArt } from './wear.ts';
@@ -634,6 +635,37 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     ctx.lineCap = 'round';
   };
 
+  /** A plaster cast: thick and white from the knee to the toes, with the turns of the bandage. */
+  const plaster = (l: { a: Vec3; mid: Vec3; end: Vec3 }, f: { ankle: Vec3; toe: Vec3 }) => {
+    const [B, C, T] = [px(lerp3(l.a, l.mid, 0.86)), px(f.ankle), px(f.toe)];
+    const w = 0.115 * M * C.k;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 0.042 * M * C.k;
+    ctx.beginPath();
+    ctx.moveTo(lerp(C.x, T.x, 0.7), lerp(C.y, T.y, 0.7));
+    ctx.lineTo(lerp(C.x, T.x, 1.25), lerp(C.y, T.y, 1.25));
+    ctx.stroke();
+    for (const [color, wide] of [[INK, w + line * 2], ['#fbf7ee', w]] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = wide;
+      ctx.beginPath();
+      ctx.moveTo(B.x, B.y);
+      ctx.lineTo(C.x, C.y);
+      ctx.lineTo(lerp(C.x, T.x, 0.72), lerp(C.y, T.y, 0.72));
+      ctx.stroke();
+    }
+    const [dx, dy] = [C.x - B.x, C.y - B.y];
+    const n = Math.max(1, Math.hypot(dx, dy));
+    ctx.strokeStyle = '#b9b2c4';
+    ctx.lineWidth = line * 0.5;
+    for (const k of [0.12, 0.34, 0.56, 0.78]) {
+      const [x, y] = [B.x + dx * k, B.y + dy * k];
+      ctx.beginPath();
+      ctx.moveTo(x - (dy / n) * w * 0.45, y + (dx / n) * w * 0.45);
+      ctx.lineTo(x + (dy / n) * w * 0.45 + (dx / n) * w * 0.3, y - (dx / n) * w * 0.45 + (dy / n) * w * 0.3);
+      ctx.stroke();
+    }
+  };
   const drawLeg = (s: 'L' | 'R') => {
     const l = s === 'L' ? pose.legL : pose.legR;
     const f = s === 'L' ? pose.footL : pose.footR;
@@ -668,6 +700,10 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       paints(art.legs, 0.042 * thick, true);
     }
     if (art.trousers) sleeve(l, art.trousers, 0.058, far, line);
+    if (pose.rest?.on.cast && pose.rest.on.up === s) {
+      plaster(l, f);
+      return;
+    }
     if (art.feet || (art.footSize ?? 1) !== 1) paints(art.feet ?? color, 0.05 * (art.footSize ?? 1) * Math.max(1, thick * 0.8), true);
     limbParts('foot', s);
   };
@@ -1042,7 +1078,9 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
   // ------------------------------------------------------------ head
   const drawHead = () => {
     const c0 = px(pose.headCenter);
-    const real = wrap(pose.headYaw - view.yaw);
+    // A lying head is tipped over in the picture, so its angles are measured as the viewer sees them.
+    const lies = pose.tipped ? headSeen(pose.headYaw, pose.headPitch, pose.headRoll, view.yaw) : null;
+    const real = lies ? lies.turn : wrap(pose.headYaw - view.yaw);
     const phi = towardViewer(real);
     const pop = 1 + pose.headPop;
     const R = b.head * M * scale * pop;
@@ -1051,10 +1089,11 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     const square = clamp(b.headSquare ?? 0, 0, 1);
     const rx = R * 0.985;
     const ry = R;
-    const pitch = pose.headPitch;
+    // The drawn face stays readable from the side of the feet and from behind the pillow, as it does when somebody turns.
+    const pitch = lies ? lies.nod * 0.55 : pose.headPitch;
     ctx.save();
     ctx.translate(c0.x, c0.y);
-    ctx.rotate(Math.sin(real) * pitch * 0.75 + pose.headRoll * Math.cos(real) * -1);
+    ctx.rotate(lies ? -lies.tip : Math.sin(real) * pitch * 0.75 + pose.headRoll * Math.cos(real) * -1);
     const nod = pitch * Math.cos(real) * 0.8;
     /** A spot on the head: azimuth from the nose, elevation from the ears. */
     const at = (az: number, el: number, r = 1) => {
@@ -1551,6 +1590,72 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
   for (const s of legs) drawLeg(s);
   drawTorso();
   bodyParts('front');
-  drawHead();
-  for (const s of arms) if (handFront(s)) drawArm(s);
+  const over = pose.blanket;
+  if (!over) {
+    drawHead();
+    for (const s of arms) if (handFront(s)) drawArm(s);
+    return;
+  }
+  if (!over.hides) drawHead();
+  // The blanket is a real cloth behind this card. Whatever lies under it is taken away here, and what lies on it is drawn after.
+  if (!o.shadow) {
+    const { pos, idx, core } = over.sheet;
+    const cols = over.sheet.cols;
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.lineWidth = line * 1.5;
+    ctx.beginPath();
+    for (let i = 0; i < idx.length; i += 3) {
+      const row = core[Math.floor(idx[i] / cols)];
+      const p = [0, 1, 2].map((k): Vec3 => [pos[idx[i + k] * 3], pos[idx[i + k] * 3 + 1], pos[idx[i + k] * 3 + 2]]);
+      const middle = mul(add(p[0], add(p[1], p[2])), 1 / 3);
+      if (!over.hides && dot(sub(middle, row), view.n) < -0.05) continue;
+      const q = p.map(px);
+      // All pieces run the same way round, so that together they are one area.
+      const turn = (q[1].x - q[0].x) * (q[2].y - q[0].y) - (q[1].y - q[0].y) * (q[2].x - q[0].x);
+      if (turn < 0) q.reverse();
+      ctx.moveTo(q[0].x, q[0].y);
+      ctx.lineTo(q[1].x, q[1].y);
+      ctx.lineTo(q[2].x, q[2].y);
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    // A leg in the air is not under the blanket.
+    const up = pose.rest?.on.hold && pose.rest.w > 0.5 ? pose.rest.on.up : undefined;
+    if (up) {
+      const l = up === 'L' ? pose.legL : pose.legR;
+      const bare = px(lerp3(l.a, l.end, 0.2));
+      const tip = px(l.end);
+      const [dx, dy] = [tip.x - bare.x, tip.y - bare.y];
+      ctx.save();
+      // Only the part beyond the blanket.
+      ctx.beginPath();
+      const far = 4;
+      ctx.moveTo(bare.x - dy * far, bare.y + dx * far);
+      ctx.lineTo(bare.x + dy * far, bare.y - dx * far);
+      ctx.lineTo(bare.x + dy * far + dx * far, bare.y - dx * far + dy * far);
+      ctx.lineTo(bare.x - dy * far + dx * far, bare.y + dx * far + dy * far);
+      ctx.closePath();
+      ctx.clip();
+      drawLeg(up);
+      ctx.restore();
+    }
+  }
+  for (const s of arms) {
+    if (!over.under[s]) drawArm(s);
+    if (over.under[s] !== 'fist' || o.shadow || art.arms === false) continue;
+    // Only the fist is seen, with its fingers round the edge.
+    const h = px((s === 'L' ? pose.armL : pose.armR).end);
+    const r = 0.037 * M * h.k * (art.handSize ?? 1);
+    const skin = art.hands ?? (art.arms || INK);
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = skin;
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = line * 0.7;
+    ctx.stroke();
+  }
 }

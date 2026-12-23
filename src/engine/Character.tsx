@@ -6,6 +6,7 @@ import type { Actor } from './actor';
 import { cameraView, drawCharacter, lightView, poseArea, type Area, type Art, type Look, type View } from './draw';
 import type { Vec3 } from './math';
 import { wornParts } from './shape';
+import { Bedding } from './Bedding';
 
 function makeCard(size: number) {
   const canvas = document.createElement('canvas');
@@ -119,7 +120,8 @@ export const Character: React.FC<CharacterProps> = (props) => {
 
   const pose = actor.pose(frame);
   // The card stays on the ground while the body jumps, so shadows and contact stay right.
-  const view = cameraView(pose.root, camera);
+  // With a blanket it stands before the cloth, whose covered part is left out of the drawing.
+  const view = cameraView(pose.root, camera, pose.blanket ? 0.6 : undefined);
   const side = light[0] * view.u[0] + light[2] * view.u[2];
   const area = poseArea(pose, view, look);
   const key = `${frame}|${camera.join()}|${light.join()}|${sharpness}|${visible}`;
@@ -151,6 +153,7 @@ export const Character: React.FC<CharacterProps> = (props) => {
           <planeGeometry args={[sunArea.w, sunArea.h]} />
         </mesh>
       )}
+      {(pose.blanket || pose.bed) && <Bedding pose={pose} actor={actor} frame={frame} camera={camera} flat />}
       {visible && wornParts(look, pose.build).map((w, i) => {
         // A part that exists only as a 3D component stands just in front of the card, like an object in a hand.
         if (w.on === 'hand' || w.on === 'foot' || !w.def.Solid || w.def.sculpt || w.def.draw || w.def.behind) return null;
@@ -180,7 +183,8 @@ export const Character: React.FC<CharacterProps> = (props) => {
 
 /** Position and scale that keep a world point in the same place on screen, just in front of a character. */
 export function onCard(actor: Actor, frame: number, camera: Vec3, point: Vec3): { position: Vec3; scale: number } {
-  const v = cameraView(actor.pose(frame).root, camera, 0.4);
+  const p = actor.pose(frame);
+  const v = cameraView(p.root, camera, p.blanket ? 0.68 : 0.4);
   const q = v.project(point);
   return {
     position: [v.origin[0] + v.u[0] * q.x, v.origin[1] + q.y, v.origin[2] + v.u[2] * q.x],
