@@ -10,7 +10,7 @@ if (!ids) {
   process.exit(1);
 }
 // A port of its own, so several renders can run on one computer.
-const gl = { chromiumOptions: { gl: 'angle' }, logLevel: 'error', port: 20000 + (process.pid % 20000) };
+const gl = { chromiumOptions: { gl: process.env.RENDER_GL ?? 'angle' }, chromeMode: process.env.RENDER_CHROME ?? 'headless-shell', logLevel: 'error', port: 20000 + (process.pid % 20000) };
 const serveUrl = await bundle({ entryPoint: path.resolve('src/index.ts'), onProgress: () => {} });
 const browser = await openBrowser('chrome', gl);
 fs.mkdirSync('out/shots', { recursive: true });
