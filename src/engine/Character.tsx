@@ -20,10 +20,14 @@ function makeCard(size: number) {
 }
 type Card = ReturnType<typeof makeCard>;
 
-/** Fit a card to an area at a given sharpness. */
+/** Fit a card to an area at a given sharpness, capped safely for ultra-close cameras. */
 function fitCard(card: Card, a: Area, perMetre: number) {
-  const w = Math.max(8, Math.round(a.w * perMetre));
-  const h = Math.max(8, Math.round(a.h * perMetre));
+  const maxDim = 2048;
+  const rawW = Math.max(8, Math.round(a.w * perMetre));
+  const rawH = Math.max(8, Math.round(a.h * perMetre));
+  const scale = Math.max(rawW, rawH) > maxDim ? maxDim / Math.max(rawW, rawH) : 1;
+  const w = Math.max(8, Math.round(rawW * scale));
+  const h = Math.max(8, Math.round(rawH * scale));
   if (card.ctx.canvas.width === w && card.ctx.canvas.height === h) return;
   card.texture.dispose();
   card.ctx.canvas.width = w;
