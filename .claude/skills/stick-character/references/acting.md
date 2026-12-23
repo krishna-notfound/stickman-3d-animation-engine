@@ -20,6 +20,8 @@ Give commands to each actor **in time order**.
 
 A walk covers about 1.5 m per second; a run, about 3.4 m. `FACE`: `camera right left away cameraRight cameraLeft`. `until` is the frame they start getting up; leave it out to stay down.
 
+To sit: `height` is the top of the seat, and the hips go `back` metres behind the feet. So put the seat's middle 0.3 m behind the actor, on the side the back faces, and turn the actor about 45 degrees to the camera (`FACE.cameraRight`). Seen from straight ahead, sitting looks like standing.
+
 After a walk the character is in profile. Turn them before they talk:
 
 ```ts
@@ -39,7 +41,7 @@ Stairs: `const s = stairs({ at: [0, 0], facing: FACE.right, count: 5 })`, then `
 | `talk(t0, t1)` | Mouth movement. About 6 frames per syllable. The mood of the face stays |
 | `talk(t0, t1, (f) => loudness)` | Follow real sound, 0 to 1 |
 
-A face stays until the next one. `face(name, -5, 0)` sets the starting face with no head movement. `relax(t)` goes back to rest.
+These are the only names. Voice moods such as `excited` or `calm` belong to the voice script, not to `face`. A face stays until the next one. `face(name, -5, 0)` sets the starting face with no head movement. `relax(t)` goes back to rest.
 
 ## Gestures
 
@@ -61,7 +63,7 @@ A face stays until the next one. `face(name, -5, 0)` sets the starting face with
 |---|---|---|
 | `a.give(b, t)` | 0.8 to 1.2 m apart | `{ take, end, from, side }` |
 | `a.highFive(b, t)` | 0.7 to 1.1 m | `{ hit, end }` |
-| `a.hug(b, t, hold)` | 0.5 m, face to face | `{ close, end }` |
+| `a.hug(b, t, hold)` | 0.5 m, face to face. Gives both the `love` face | `{ close, end }` |
 | `const toss = a.throwAt(b, t)` then `b.receive(toss)` | 1.5 to 4 m | `{ release, land }` |
 
 ## Objects
