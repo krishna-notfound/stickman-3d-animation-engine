@@ -551,4 +551,16 @@ const builds3D = (a: Actor, f: number) => {
 }
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
+{
+  // Whatever the seed, nobody blinks in the first moment of a shock. Everybody still blinks in a calm face.
+  let early = 0;
+  let calm = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const a = actor({ look: ROLES.student, at: [0, 0], seed });
+    a.face('smile', 0).face('shock', 60).lookAt([3, 1, 0], 70);
+    for (let f = 0; f < 60; f++) if (a.pose(f).face.blink) calm++;
+    for (let f = 60; f < 105; f++) if (a.pose(f).face.blink) early++;
+  }
+  check('eyes stay open in a shock', early === 0 && calm > 0, `${early} blinks in the shock, ${calm} before it`);
+}
 process.exit(failed ? 1 : 0);

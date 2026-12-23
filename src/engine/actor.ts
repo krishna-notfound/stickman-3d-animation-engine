@@ -1418,6 +1418,9 @@ export class Actor implements Personality {
     return rest;
   }
   private blink(t: number): boolean {
+    // Eyes torn open in shock stay open for a while. A blink in that moment reads as calm, or even as a smile.
+    const i = this.faceIndex(t);
+    if (i >= 0 && EXPRESSIONS[this.faces[i].e].eyes === 'wide' && t < this.faces[i].t + 45) return false;
     for (const l of this.looks) if (t >= l.t && t < l.t + 2) return true;
     const period = 83 + ((this.seed * 17) % 31);
     return (t + this.seed * 37) % period < 3;
