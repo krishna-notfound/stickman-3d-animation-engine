@@ -172,6 +172,12 @@ export interface ActorOptions extends Partial<Personality> { /** A design from `
 /** Named directions for `facing` and `turnTo`, as seen by a camera on the +Z side. */
 export const FACE = { camera: 0, right: Math.PI / 2, left: -Math.PI / 2, away: Math.PI, cameraRight: 0.75, cameraLeft: -0.75 };
 
+/** Direction for `facing`: from one place toward another, a little open to the viewer. Give floor spots `[x, z]` or points `[x, y, z]`. */
+export function towardYaw(from: Vec3 | [number, number], to: Vec3 | [number, number], open = 0.35): number {
+  const at = (p: Vec3 | [number, number]) => (p.length === 3 ? [p[0], p[2]] : [p[0], p[1]]);
+  const [a, b] = [at(from), at(to)];
+  return wrapPi(Math.atan2(b[0] - a[0], b[1] - a[1])) * (1 - clamp(open, 0, 1));
+}
 export class Actor implements Personality {
   /** What this type looks like. A class lists only what differs from its parent. */
   static design: DesignChanges | undefined = undefined;
@@ -387,6 +393,14 @@ export class Actor implements Personality {
   // ---------------------------------------------------------------- attention and face
 
   /** Look at a point, another actor's head, or `null` to look ahead again. */
+  /**
+   * Turn toward the person or thing you talk to, body and eyes, but stay a little open to the viewer, so the face can be read.
+   * `open` 0 faces them fully, 1 faces the viewer. Someone behind you is turned to over the nearer shoulder. Returns the end frame.
+   */
+  turnToward(target: Vec3 | ((t: number) => Vec3) | Actor, t: number, o: { open?: number; frames?: number } = {}): number {
+    this.lookAt(target, t - 2);
+    return this.turnTo(towardYaw(this.rootAt(t), target instanceof Actor ? target.rootAt(t) : typeof target === 'function' ? target(t) : target, o.open), t, o.frames);
+  }
   lookAt(target: Target | Actor | null, t: number): this {
     const tg = target instanceof Actor ? (f: number) => target.headPoint(f) : target;
     this.looks.push({ t, target: tg });

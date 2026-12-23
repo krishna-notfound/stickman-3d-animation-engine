@@ -10,6 +10,7 @@ Give commands to each actor **in time order**.
 |---|---|
 | `walkTo([x, z], t, { style })`: `walk sneak run tired strut machine` | arrival frame |
 | `turnTo(FACE.camera, t)` | end frame |
+| `turnToward(actor or point, t)`: **turn to the one you talk to**, still a little open to us. `{ open: 0 }` faces them fully | end frame |
 | `standNear(point, t)`: where to stand to reach something | `[x, z]` |
 | `climb(stairs, t, { down })` | end frame |
 | `push((f) => [x, y, z], t, until)`: lean on something and push. Combine with `walkTo` | the actor |
