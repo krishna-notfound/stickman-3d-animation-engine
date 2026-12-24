@@ -1,5 +1,7 @@
 /** What every fight on horseback gives back: the same lists as `fight()`, and everybody and everything there is to draw. */
 import type { Actor } from '../../actor.ts';
+// The moves and answers of people on foot, and the lances. See the note in ../script.ts.
+import '../all.ts';
 import type { Creature } from '../../animals/creature.ts';
 import type { Vec3 } from '../../math.ts';
 import type { Tool } from '../blades/tool.ts';

@@ -2,6 +2,8 @@
  * One against many, as in mass cinema: they stand round him, come one after another or two at once, and are thrown to all
  * sides. He stays calm. `mob(hero, foes, { from, seconds })` writes it; everything comes back as from `fight()`.
  */
+// Whoever asks for a fight needs every move, and first of all, so that they are always entered in the same order.
+import './all.ts';
 import type { Actor } from '../actor.ts';
 import { arm, armsOf, inHand, stanceWith, type Arming } from './blades/arm.ts';
 import { draw } from './blades/acts.ts';

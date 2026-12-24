@@ -1,5 +1,4 @@
 /** Fights on horseback, and on every other animal that carries people. */
-import './all';
 
 export { Rider, type Carry, type RiderOptions } from './rider';
 export { blow, type BlowOptions, type BlowWay, type MountedBlow } from './blows';

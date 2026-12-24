@@ -1,5 +1,4 @@
 /** Fights: bodies with weight, moves and answers, whole choreographies, heroes, and one against many. */
-import './all';
 
 export * from './moves';
 export { BODY, Fighter, type Aim, type Ease, type FootAt, type Half, type Part, type Place } from './rig';

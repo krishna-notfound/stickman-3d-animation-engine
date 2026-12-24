@@ -6,6 +6,8 @@
 import { add, clamp, dot, len, mul, norm, sub, type Vec3 } from '../../math.ts';
 import { defineAnswer, defineMove, answerOf, type Hit, type MoveCall, type MoveDef, type Performed } from '../moves.ts';
 import type { Fighter, Part } from '../rig.ts';
+// The answers of empty hands have to be entered before this file takes them over.
+import '../answers.ts';
 import { between, cross, turnAbout } from '../space.ts';
 import { guard } from '../stances.ts';
 import { shuffle } from '../steps.ts';

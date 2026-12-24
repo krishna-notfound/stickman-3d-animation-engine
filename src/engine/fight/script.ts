@@ -3,6 +3,8 @@
  * `fight(a, b, { from: 30, beats: ['a jab', 'b blocks', 'b hook > a ducks', 'a uppercut!! b flies'] })` performs your own list.
  * Both return the list of beats as text, so a written fight can be printed, changed by hand, and performed again.
  */
+// Whoever asks for a fight needs every move, and first of all, so that they are always entered in the same order.
+import './all.ts';
 import type { Actor } from '../actor.ts';
 import { nearest } from '../custom.ts';
 import { add, clamp, lerp, mul, norm, rightOf, seeded, type Vec3 } from '../math.ts';
