@@ -62,17 +62,17 @@ wizard.face('happy', pick.end).dance(pick.end + 10, 200);
 
 ## Quick start
 
-You need [Node.js](https://nodejs.org) 22.18 or newer. For contact sheets you also need [FFmpeg](https://ffmpeg.org) on your path.
-
 ```bash
 git clone https://github.com/krishna-notfound/stickman-3d-animation-engine.git
 cd stickman-3d-animation-engine
-npm install
-npm run look -- Hello      # draw an example as one picture, in out/look
+npm run setup              # installs everything and draws an example. Safe to run again
+npm run look -- Hello      # one picture of a whole performance, in out/look
 npm run dev                # or open the live preview
 ```
 
-The first drawing downloads a small browser, once.
+No Node on your computer yet? `setup.cmd` on Windows, `bash setup.sh` on Mac and Linux bring it.
+
+`npm run setup` installs [FFmpeg](https://ffmpeg.org) with winget, brew or apt if it is missing, the npm packages (Remotion, three.js, React Three Fiber, React, TypeScript) and a small Chrome without a window, both into this folder. `-- --plan` only shows what is missing, `-- --no-system` leaves your computer's programs alone. For the engine alone in your own project you need none of this: see [use it in your project](#use-it-in-your-project).
 
 | Command | What it does |
 |---|---|

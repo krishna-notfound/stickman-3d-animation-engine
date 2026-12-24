@@ -28,6 +28,7 @@
     "src/engine"
   ],
   "scripts": {
+    "setup": "node scripts/setup.mjs",
     "dev": "remotion studio",
     "new": "node scripts/new.mjs",
     "look": "node scripts/look.mjs",

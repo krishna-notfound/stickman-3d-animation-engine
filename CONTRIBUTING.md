@@ -4,13 +4,10 @@ Thank you for helping. A new hat, a better walk, a clearer sentence in a guide: 
 
 ## Set up
 
-You need [Node.js](https://nodejs.org) 22.18 or newer, and [FFmpeg](https://ffmpeg.org) for contact sheets and GIFs.
-
 ```bash
 git clone https://github.com/krishna-notfound/stickman-3d-animation-engine.git
 cd stickman-3d-animation-engine
-npm install
-npm run look -- Hello   # draws an example, to see that everything works
+npm run setup           # installs everything and draws an example
 npm test                # a few minutes; npm test -- animals runs one part
 ```
 

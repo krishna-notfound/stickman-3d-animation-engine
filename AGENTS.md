@@ -21,8 +21,8 @@ The long guides lie in `.agents/skills/stick-character/references/`. Read only t
 ## Start
 
 ```bash
-npm install                       # once
-npm run look -- Hello             # draws an example; the first time it fetches a small browser
+npm run setup                     # once: installs everything and draws an example. Safe to run again
+npm run look -- Hello             # draws an example
 ```
 
 ## The way of working
