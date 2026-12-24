@@ -34,7 +34,7 @@ defineWeapon('jousting lance', {
 export const BREAK = 0.62;
 const splinters = (s: S, y: number, up: 1 | -1, r: number) => { for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; const p: Vec3 = [Math.cos(a) * r * 0.6, y, Math.sin(a) * r * 0.6]; s.tube([p, [p[0] * 1.4, y + up * (0.05 + 0.035 * ((i * 7) % 3)), p[2] * 1.4]], 0.006, { color: '#e9c48c', ink: 0.6 }, { sides: 5 }); } };
 defineWeapon('broken lance', { as: 'spear', long: BREAK + 0.1, end: 0.42, blunt: true, thick: 0.02, round: 0.017, color: '#c8463a', accent: '#f4ead2', sculpt: (s, c) => { grip(s, c.color); bands(s, 0.09, BREAK, 0.03, 0.026, c.color, c.accent); splinters(s, BREAK - 0.005, 1, 0.026); } });
-defineWeapon('lance piece', { as: 'arrow', long: LANCE - BREAK, end: 0, blunt: true, thick: 0.02, color: '#c8463a', accent: '#f4ead2', sculpt: (s, c) => {
+defineWeapon('lance piece', { as: 'arrow', long: LANCE - BREAK, end: 0.12, blunt: true, thick: 0.02, color: '#c8463a', accent: '#f4ead2', sculpt: (s, c) => {
   const L = LANCE - BREAK;
   bands(s, 0, L - 0.06, 0.026, 0.016, c.color, c.accent);
   splinters(s, 0.005, -1, 0.026);
