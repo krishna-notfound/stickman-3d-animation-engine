@@ -8,6 +8,7 @@ import { actor, character, Figure, FigureSettings, held, InHand, StageContext, t
 import { Box, Cyl } from '../demo/kit';
 import { Lights, Stage } from '../demo/Stage';
 import { HELD_ACTS } from './held-acts';
+import { BENT_POSES } from './bent-poses';
 import { WEAR_POSES } from './wear-poses';
 
 export interface WearSheetProps {
@@ -40,7 +41,7 @@ export const WearSheet: React.FC<WearSheetProps> = ({ style, rows, poses, yaw = 
   const later = useCurrentFrame();
   const { width, height } = useVideoConfig();
   const cells = useMemo(() => {
-    const list = poses ? poses.map((n) => WEAR_POSES.find((p) => p.name === n)!) : WEAR_POSES;
+    const list = poses ? poses.map((n) => [...WEAR_POSES, ...BENT_POSES].find((p) => p.name === n)!) : WEAR_POSES;
     const looks = rows.map((wear) => character({ build: build as never, wear }));
     return looks.flatMap((l) => list.flatMap((p) => (steps ?? [0]).map((d) => {
       const { who, frame } = p.make({ look: l, facing: yaw, style });

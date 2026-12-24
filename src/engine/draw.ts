@@ -11,7 +11,7 @@ import type { Pose } from './actor.ts';
 import { drawMouth } from './mouth.ts';
 import { clothPainters, dressedArt } from './wear.ts';
 import { tone } from './solid/sculpt.ts';
-import { dressLimb, limbPath, type Band, type Cuff, type Dressed } from './bands.ts';
+import { dressLimb, limbPath, trouserRadius, type Band, type Cuff, type Dressed } from './bands.ts';
 import { custom, type Brush, type ClothBrush, type PartInfo } from './custom.ts';
 import { drawPieces, pictureOf, pieces, type Piece } from './held/ink.ts';
 import { surfaces } from './held/mesh.ts';
@@ -1963,7 +1963,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
   const bodyPoint = (p: Vec3): Vec3 => add(F.at, add(mul(F.x, p[0] * F.fat), add(mul(F.y, p[1] * F.tall), mul(F.z, p[2] * F.fat))));
   let hanging: ReturnType<typeof drape> | null = null;
   const hang = (p: Vec3) => {
-    const q = (hanging ??= drape(pose, F))(p);
+    const q = (hanging ??= drape(pose, F, trouserRadius(art)))(p);
     const s = px(q.at);
     return { x: s.x, y: s.y, z: (depth(q.at) - depth(q.core)) * M, deep: depth(q.at) * M, core: depth(q.core) * M };
   };

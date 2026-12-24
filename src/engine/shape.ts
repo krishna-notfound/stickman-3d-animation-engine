@@ -102,15 +102,21 @@ export function torsoFrame(p: Pose): Frame {
 /**
  * Cloth that hangs below the waist. Each level of a skirt is a ring round both legs: it bends over the lap
  * when sitting, hangs straight when the body leans, stretches with a stride, and never goes through the floor.
+ * `legs` is the radius of trousers below it.
  */
-export function drape(p: Pose, F: Frame): (q: Vec3) => { at: Vec3; core: Vec3 } {
+export function drape(p: Pose, F: Frame, legs = 0): (q: Vec3) => { at: Vec3; core: Vec3 } {
   const curve = (l: { a: Vec3; mid: Vec3; end: Vec3 }) => (t: number): Vec3 => [0, 1, 2].map((i) => {
     const c = l.mid[i] * 1.4 - (l.a[i] + l.end[i]) * 0.2;
     return (1 - t) ** 2 * l.a[i] + 2 * t * (1 - t) * c + t * t * l.end[i];
   }) as Vec3;
   const [L, R] = [curve(p.legL), curve(p.legR)];
   const floor = Math.min(p.footL.floor ?? p.root[1], p.footR.floor ?? p.root[1]) + 0.012;
-  const levels = new Map<number, { c: Vec3; x: Vec3; z: Vec3; half: Vec3; w: number; level: number }>();
+  const levels = new Map<number, { c: Vec3; x: Vec3; z: Vec3; half: Vec3; w: number; level: number; flat: number; inner: Vec3; room: number }>();
+  // How level the thighs are, and with them the cloth on them: in a chair, squatting, on the ground, bent deep.
+  const thigh = norm(sub([0, 1, 2].map((i) => p.legL.mid[i] + p.legR.mid[i]) as Vec3, [0, 1, 2].map((i) => p.legL.a[i] + p.legR.a[i]) as Vec3));
+  const shin = norm(sub([0, 1, 2].map((i) => p.legL.end[i] + p.legR.end[i]) as Vec3, [0, 1, 2].map((i) => p.legL.mid[i] + p.legR.mid[i]) as Vec3));
+  const levelOf = (y: number) => clamp((0.86 - Math.abs(y)) / 0.36, 0, 1);
+  const [laps, shins] = [levelOf(thigh[1]), levelOf(shin[1])];
   const level = (y: number) => {
     const key = Math.round(y * 2000);
     let v = levels.get(key);
@@ -124,13 +130,20 @@ export function drape(p: Pose, F: Frame): (q: Vec3) => { at: Vec3; core: Vec3 } 
     const flat = (a: Vec3, n: Vec3): Vec3 => { const d = dot(a, n); return norm([a[0] - n[0] * d, a[1] - n[1] * d, a[2] - n[2] * d]); };
     const x = flat(F.x, up);
     const z: Vec3 = [x[1] * up[2] - x[2] * up[1], x[2] * up[0] - x[0] * up[2], x[0] * up[1] - x[1] * up[0]];
-    const rigid: Vec3 = [0, 1, 2].map((i) => F.at[i] + F.y[i] * y * F.tall) as Vec3;
+    // Where the thighs leave the trunk at an angle the cloth turns with them, right at the hips: it does not go on behind the seat.
+    const turn = Math.acos(clamp(dot(F.y, along), -1, 1));
+    const rigid: Vec3 = [0, 1, 2].map((i) => F.at[i] + F.y[i] * y * F.tall * (1 - 0.85 * laps * smooth(turn, 0.5, 1.2))) as Vec3;
     const m = mid(t);
-    v = { c: [0, 1, 2].map((i) => lerp(rigid[i], m[i], w)) as Vec3, x, z, half: [(l[0] - r[0]) / 2, (l[1] - r[1]) / 2, (l[2] - r[2]) / 2], w, level: clamp((0.8 - Math.abs(up[1])) / 0.5, 0, 1) };
+    v = { c: [0, 1, 2].map((i) => lerp(rigid[i], m[i], w)) as Vec3, x, z, half: [(l[0] - r[0]) / 2, (l[1] - r[1]) / 2, (l[2] - r[2]) / 2], w, level: clamp((0.8 - Math.abs(up[1])) / 0.5, 0, 1),
+      // Over the thighs the cloth lies flat as far as the knees, and opens again where it falls down before the shins.
+      flat: laps * smooth(-y, 0.04, 0.15) * (1 - smooth(t, 0.56, 0.8) * (1 - shins)),
+      // Between the belly and the thighs there is only so much room for the folds of the lap.
+      inner: norm(sub(F.y, along)), room: 0.13 / Math.max(0.05, turn) };
     levels.set(key, v);
     return v;
   };
   const B = beanOf(p.build);
+  const lying = Math.max(0.036, legs + 0.012);
   // On an animal it lies over the saddle and falls to both sides.
   const S = saddleOf(p);
   const ring = B.at(0);
@@ -153,6 +166,16 @@ export function drape(p: Pose, F: Frame): (q: Vec3) => { at: Vec3; core: Vec3 } 
       const side = Math.hypot(ux / lap, uz / thick);
       const round = 1 / Math.max(1e-6, side);
       reach = lerp(reach, Math.min(reach, round), v.level * smooth(-q[1], 0.05, 0.16));
+    }
+    if (q[1] < 0 && v.flat > 0) {
+      const lap = Math.abs(dot(v.half, v.x)) + 0.06;
+      // What is worn on top stays on top.
+      const over = 0.18 * Math.max(0, d * F.fat - 0.12);
+      reach = lerp(reach, Math.min(reach, 1 / Math.max(1e-6, Math.hypot(ux / lap, uz / lying)) + over), v.flat);
+    }
+    if (q[1] < 0) {
+      const into = clamp(dot(dir, v.inner) * 1.4, 0, 1) * laps;
+      if (into > 0) reach = lerp(reach, Math.min(reach, Math.max(v.room, lying, tight * 0.7) + 0.18 * Math.max(0, d * F.fat - 0.12)), into);
     }
     if (q[1] >= 0 && lies > 0 && dir[1] > 0) {
       // Cloth round a chest that lies down rests on it.

@@ -8,6 +8,7 @@ import type { Build, Pose } from './actor';
 import { clamp, mul, wrapPi, type Vec3 } from './math';
 import { Bedding } from './Bedding';
 import { clothPainters, dressedArt, hatLine } from './wear';
+import { trouserRadius } from './bands';
 import { boxy, drape, limbFrame, partSculpt, torsoFrame, trailOf, wornParts, type Place, type WornPart } from './shape';
 import { HeldSolid } from './held/HeldSolid';
 import { buildGear, buildSkull, buildTail, FACE_SPAN, TAIL_AT } from './solid/head';
@@ -224,7 +225,7 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
   );
   /** Custom parts: a component, a sculpted shape, or a 2D drawing standing up as a card. */
   const inv = new THREE.Matrix4().compose(V(pose.hips), body, new THREE.Vector3(F.fat, F.tall, F.fat)).invert();
-  const hanging = drape(pose, F);
+  const hanging = drape(pose, F, trouserRadius(art));
   // The cape and scarf of a rider fall and blow by themselves.
   const trail = trailOf(pose, F);
   /** This character's own copy of a skirt, laid over the legs for this frame. */
