@@ -49,19 +49,19 @@ export function lunge(a: Fighter, b: Fighter, t: number, c: MoveCall, o: { land?
   if (o.stay !== 'back' && off('back') > 0.05) {
     const s = spot(a, 'back', to, turn, o.wide);
     // A long way: the back foot cannot wait for the end.
-    if (D > 0.45) { const p = spot(a, 'back', [now[0] + (to[0] - now[0]) * 0.55, now[2] + (to[1] - now[2]) * 0.55], turn); a.step('back', Math.max(t, go - 2), go + (land - go) * 0.6, p.at, p.yaw, { heel: 0.5, height: 0.03 }); }
+    if (D > 0.3) { const p = spot(a, 'back', [now[0] + (to[0] - now[0]) * 0.55, now[2] + (to[1] - now[2]) * 0.55], turn); a.step('back', Math.max(t, go - 2), go + (land - go) * 0.6, p.at, p.yaw, { heel: 0.5, height: 0.03 }); }
     a.step('back', c.hit + 2, c.hit + (o.close ?? 8), s.at, s.yaw, { heel: s.heel, height: 0.03 });
   }
 }
 /** Bring the body closer, or further away, until fist or foot can just reach. */
-function fitted(limb: { hand?: Half; foot?: Half }, write: (a: Fighter, b: Fighter, t: number, c: MoveCall) => Performed | void) {
+function fitted(limb: { hand?: Half; foot?: Half; /** Metres from the shoulder, for a bent arm. */ reach?: number }, write: (a: Fighter, b: Fighter, t: number, c: MoveCall) => Performed | void) {
   return (a: Fighter, b: Fighter, t: number, c: MoveCall): Performed | void => {
     const back = a.mark();
     let gap = c.gap * (0.5 + 0.25 * (a.build.arm / 0.265 + b.build.head / 0.265));
     for (let i = 0; ; i++) {
       const out = write(a, b, t, { ...c, gap });
       let miss: number;
-      if (limb.hand) miss = len(sub(c.at, a.shoulder(c.hit, limb.hand))) - a.build.arm * 2 * 1.04;
+      if (limb.hand) miss = len(sub(c.at, a.shoulder(c.hit, limb.hand))) - (limb.reach ? limb.reach * (a.build.arm / 0.265) : a.build.arm * 2 * 1.04);
       else {
         const f = a.footAt(limb.foot!, c.hit);
         const k = a.bones(c.hit);
@@ -118,7 +118,7 @@ function punch(s: PunchShape) {
     // Through the target, further when there was nothing.
     const far = c.missed ? 2.4 : 1;
     const q = s.through ?? [0, 0, 0.05];
-    const past = add(c.at, add(mul(rightOfDir(c.dir), q[0] * a.m * far), add(mul(UP, q[1] * far), mul(c.dir, q[2] * far))));
+    const past = add(c.at, add(mul(rightOfDir(c.dir), q[0] * a.m * far), add(mul(UP, c.missed ? 0.03 : q[1]), mul(c.dir, q[2] * far))));
     const hold = (s.hold ?? 2) + (c.missed ? 1 : 0);
     a.hand(s.hand, c.hit, c.hit + hold, past, { ease: 'out', elbow: s.elbow });
     a.pulse('lean', c.hit - 1, 0.07 * far, 3, hold, 6);
@@ -236,23 +236,23 @@ define('body blow', {
   perform: punch({ hand: 'back', wind: { hip: -0.8, twist: -0.25, lean: 0.2, h: -0.17, sway: 0.1 }, land: { hip: 0.1, twist: 0.45, lean: 0.36, h: -0.19, shiftF: 0.08 }, load: [0.2, 0.16, 0.02], elbow: [0.4, -0.5, -0.7], drive: 1, through: [0, 0.02, 0.06] }),
 });
 define('elbow', {
-  styles: ['martial', 'street'], distance: 0.62, frames: { wind: 9, recover: 10 }, zone: 'head', direction: [-0.8, 0.1, 0.5], power: 0.6, answers: HEAVY, often: 0.5,
-  contact: (a, b, h) => headSpot(b, h, dirTo(a, b, h), 0.4 * a.m, 0.5),
-  // The forearm folds back, so the elbow is what arrives.
-  perform: (a, b, t, c) => {
-    const S = 3;
+  styles: ['martial', 'street'], distance: 0.74, frames: { wind: 9, recover: 10 }, zone: 'head', direction: [-0.8, 0.1, 0.5], power: 0.6, answers: HEAVY, often: 0.5,
+  contact: (a, b, h) => headSpot(b, h, dirTo(a, b, h), 0.3 * a.m, 0.3),
+  // The arm is folded, and the forearm behind the elbow arrives, flat across the face.
+  perform: fitted({ hand: 'back', reach: 0.36 }, (a, b, t, c) => {
+    const go = c.hit - 3;
     lunge(a, b, t, c);
-    const go = c.hit - S;
     const hip = a.build.hip;
     a.key('alive', t, t + 3, 0);
-    a.set(t, go - 1, { hip: -0.85, twist: -0.4, lean: 0.08, h: hip - 0.1 }, 'out').hand('back', t, go - 1, { right: 0.24, up: 0.46, forward: 0.12 }, { ease: 'out', elbow: [1, 0.3, -0.5] });
-    a.set(go - 1, c.hit - 0.5, { hip: 0.3, h: hip - 0.06, shiftF: 0.12 }).set(go, c.hit, { twist: 0.75, lean: 0.24 }, 'in');
-    // The upper arm points at the target: the hand goes to the own chest.
-    a.hand('back', go, c.hit, (f) => { const s = a.shoulder(f, 'back'); const to = norm(sub(c.at, s)); return add(add(s, mul(to, a.build.arm * 0.75)), add(mul(rightOfDir(c.dir), -0.2 * a.m), mul(UP, 0.02))); }, { ease: 'in', elbow: [0.5, 0.35, 1.2] });
+    a.set(t, go - 1, { hip: -0.85, twist: -0.4, lean: 0.04, h: hip - 0.1 }, 'out').hand('back', t, go - 1, { right: 0.26, up: 0.5, forward: 0.12 }, { ease: 'out', elbow: [1, 0.3, -0.5] });
+    a.set(go - 1, c.hit - 0.5, { hip: 0.3, h: hip - 0.05, shiftF: 0.08 }).set(go, c.hit, { twist: 0.7, lean: 0.12 }, 'in');
+    const R = mul(rightOfDir(c.dir), a.m);
+    a.hand('back', go, c.hit, add(c.at, add(mul(R, -0.1), mul(c.dir, 0.02))), { ease: 'in', elbow: [1, 0.35, 0.6] });
+    a.hand('back', c.hit, c.hit + 3, add(c.at, add(mul(R, -0.3), mul(c.dir, -0.04))), { ease: 'out', elbow: [1, 0.35, 0.6] });
     a.pivot('back', go - 1, c.hit, yawOf(c.dir) - 0.1 * a.m, 0.9);
     guard(a, c.hit + 3, c.hit + 12);
     return { end: c.hit + 10 };
-  },
+  }),
 });
 define('slap', {
   styles: ['street', 'mass'], words: ['tight slap', 'thappad'], distance: 0.88, frames: { wind: 13, recover: 12 }, zone: 'head', direction: [-0.95, 0, 0.3], power: 0.45, answers: { hit: ['snap', 'spin', 'spin'], avoid: ['duck', 'lean', 'catch'] }, often: 0.5,
@@ -298,7 +298,7 @@ define('push', {
       a.hand(h, go, c.hit, at, { ease: 'in' }).hand(h, c.hit, c.hit + 4, add(at, mul(c.dir, 0.12)), { ease: 'out' });
     }
     guard(a, c.hit + 4, c.hit + 12);
-    return { end: c.hit + 9 };
+    return { at: a.handAt(c.hit, 'back'), end: c.hit + 9 };
   }),
 });
 
@@ -311,24 +311,24 @@ define('front kick', {
 define('side kick', {
   styles: ['martial', 'hero'], kind: 'kick', distance: 1.0, frames: { wind: 14, recover: 12 }, zone: 'body', direction: [0, 0.05, 1], power: 0.75, answers: { hit: ['fold', 'stagger', 'fly'], avoid: ['back', 'sidestep', 'block'] },
   contact: (a, b, h) => bodySpot(b, h, dirTo(a, b, h), 0.55, 0.025),
-  perform: kick({ foot: 'front', hold: 4, wind: { hip: -1.2, lean: 0, h: -0.04, sway: 0.1 }, land: { hip: -1.45, lean: -0.5, h: 0.0, shiftF: 0.1, twist: 0.35 }, chamber: [0.1, -0.12, 0.2], knee: [1, 0.5, 0.4], toes: [0.12, 0.25, 0.95], turn: 1.9, rise: 0.1, through: [0, 0, 0.1], arms: { front: [-0.2, 0.36, 0.22], back: [0.14, 0.42, 0.22] } }),
+  perform: kick({ foot: 'front', hold: 4, wind: { hip: -1.2, lean: 0, h: -0.04, sway: 0.1 }, land: { hip: -1.45, lean: -0.5, h: 0.0, shiftF: 0.1, twist: 0.35 }, chamber: [0.1, -0.12, 0.2], knee: [1, 0.5, 0.4], toes: [0.12, 0.25, 0.95], turn: 1.9, rise: 0.1, through: [0, 0, 0.05], arms: { front: [-0.2, 0.36, 0.22], back: [0.14, 0.42, 0.22] } }),
 });
 define('round kick', {
   styles: ['martial', 'street', 'mass'], words: ['roundhouse', 'high kick'], kind: 'kick', distance: 0.8, frames: { wind: 14, recover: 13 }, zone: 'head', direction: [-0.85, 0, 0.5], power: 0.8, answers: { hit: ['spin', 'down', 'fly'], avoid: ['duck', 'lean', 'block', 'back'] },
   contact: (a, b, h) => headSpot(b, h, dirTo(a, b, h), 0.95 * a.m, 0.4, 0.02),
-  perform: kick({ foot: 'back', strike: 4, hold: 2, wind: { hip: 0.1, lean: -0.1, h: -0.02, sway: -0.15 }, land: { hip: 1.25, lean: -0.42, h: 0.05, sway: -0.5, shiftF: 0.08, twist: -0.75 }, chamber: [0.24, -0.02, 0.12], knee: [1, 0.6, 0.5], kneeLand: [0.5, 1, 0.5], toes: [0.75, 0.3, -0.5], turn: -1.2, rise: 0.5, by: [0.34, -0.14, -0.16], through: [-0.3, -0.05, 0.02], arms: { front: [-0.3, 0.45, 0.2], back: [0.36, 0.1, -0.16] }, down: 0.15 }),
+  perform: kick({ foot: 'back', strike: 4, hold: 2, wind: { hip: 0.1, lean: -0.1, h: -0.02, sway: -0.15 }, land: { hip: 1.25, lean: -0.42, h: 0.05, sway: -0.5, shiftF: 0.08, twist: -0.75 }, chamber: [0.24, -0.02, 0.12], knee: [1, 0.6, 0.5], kneeLand: [0.5, 1, 0.5], toes: [0.78, 0.25, 0.5], turn: -1.2, rise: 0.5, by: [0.34, -0.14, -0.16], through: [-0.3, -0.05, 0.02], arms: { front: [-0.3, 0.45, 0.2], back: [0.36, 0.1, -0.16] }, down: 0.15 }),
 });
 define('knee', {
-  styles: ['martial', 'street', 'mass'], words: ['knee strike'], kind: 'kick', distance: 0.55, frames: { wind: 10, recover: 10 }, zone: 'body', direction: [0, 0.6, 0.8], power: 0.6, answers: { hit: ['fold', 'fold', 'down'], avoid: ['back', 'block'] }, often: 0.6,
+  styles: ['martial', 'street', 'mass'], words: ['knee strike'], kind: 'kick', distance: 0.51, frames: { wind: 10, recover: 10 }, zone: 'body', direction: [0, 0.6, 0.8], power: 0.6, answers: { hit: ['fold', 'fold', 'down'], avoid: ['back', 'sidestep'] }, often: 0.6,
   contact: (a, b, h) => bodySpot(b, h, dirTo(a, b, h), 0.25, 0.02),
   perform: (a, b, t, c) => {
     const go = c.hit - 3;
     lunge(a, b, t, c, { stay: 'back' });
     a.key('alive', t, t + 3, 0);
-    a.set(t, go, { hip: -0.4, lean: 0.16, h: a.build.hip - 0.09 }, 'out').set(go, c.hit, { hip: 0.35, lean: -0.24, h: a.build.hip + 0.02, shiftF: 0.12 }, 'in');
-    for (const h of ['front', 'back'] as const) a.hand(h, t, go, { right: h === 'front' ? -0.16 : 0.16, up: 0.6, forward: 0.4 }).hand(h, go, c.hit, { right: h === 'front' ? -0.16 : 0.16, up: 0.22, forward: 0.26 }, { ease: 'in' });
+    a.set(t, go - 2, { hip: -0.4, lean: 0.0, h: a.build.hip - 0.09 }, 'out').set(go - 2, c.hit, { hip: 0.35, lean: -0.3, h: a.build.hip + 0.02, shiftF: 0.12 }, 'in');
+    for (const h of ['front', 'back'] as const) a.hand(h, t, go, { right: h === 'front' ? -0.24 : 0.24, up: 0.62, forward: 0.3 }).hand(h, go, c.hit, { right: h === 'front' ? -0.3 : 0.3, up: 0.2, forward: 0.04 }, { ease: 'in' });
     // The shin hangs back under the knee, and the knee is at the target.
-    a.foot('back', go - 2, c.hit, (f) => { const k = a.bones(f); const s = a.side('back') === 'R' ? 1 : -1; const joint = add(k.hips, mul(k.pelvis.r, s * a.build.waist * 0.45)); const to = norm(sub(c.at, joint)); const at = add(add(joint, mul(to, a.build.leg)), add(mul(UP, -a.build.leg * 0.82), mul(c.dir, -a.build.leg * 0.5))); return { p: at, d: norm(add(mul(UP, -1), mul(c.dir, 0.25))), g: 0 }; }, { ease: 'in', knee: [0, 0.5, 1] });
+    a.foot('back', go - 2, c.hit, (f) => { const k = a.bones(f); const s = a.side('back') === 'R' ? 1 : -1; const joint = add(k.hips, mul(k.pelvis.r, s * a.build.waist * 0.45)); const to = norm(sub(c.at, joint)); const at = add(add(joint, mul(to, a.build.leg)), add(mul(UP, -a.build.leg * 0.82), mul(c.dir, -a.build.leg * 0.5))); return { p: at, d: norm(add(mul(UP, -1), mul(c.dir, 0.25))), g: 0 }; }, { ease: 'fall', knee: [0, 0.5, 1] });
     a.pivot('front', go, c.hit, yawOf(c.dir), 0.5);
     const e = spot(a, 'back', a.rootAt(c.hit + 1), yawOf(c.dir));
     a.step('back', c.hit + 3, c.hit + 9, e.at, a.value('yaw', c.hit) - 0.85 * a.m, { heel: e.heel });

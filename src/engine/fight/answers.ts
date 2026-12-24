@@ -7,7 +7,7 @@ import type { Fighter, Half } from './rig.ts';
 import { flat, turnAbout, yawOf } from './space.ts';
 import { guard } from './stances.ts';
 import { facing, plant, shuffle } from './steps.ts';
-import { rightOfDir } from './strikes.ts';
+import { dirTo, rightOfDir } from './strikes.ts';
 
 /** The moment of the blow: eyes pressed shut. */
 export const OUCH = defineExpression('ouch', { eyes: 'closed', mouth: 'grit', brow: -0.3, tilt: -0.6 });
@@ -26,6 +26,9 @@ export function snapHead(b: Fighter, t: number, d: Vec3, k: number, hold = 1): v
 }
 const sore = (b: Fighter, t: number, power: number, after = 'angry') => { b.actor.face(OUCH, t, 1 + power); b.actor.face(after, t + 8 + Math.round(power * 12), 0); };
 const loose = (b: Fighter, t: number, k: number) => HALVES.forEach((h, i) => b.hand(h, t, t + 3 + i, { right: (h === 'front' ? -1 : 1) * (0.26 + 0.14 * k), up: 0.34 + 0.16 * k * (i ? 1 : 0.6), forward: 0.26 + 0.1 * k }, { ease: 'out' }));
+/** Where a blow carries somebody: along its way, but always away from the one who hit. */
+export const drift = (b: Fighter, a: Fighter, hit: Hit): Vec3 => { const f = flat(hit.dir); const q = dirTo(a, b, hit.frame); return norm([f[0] * 0.45 + q[0] * 0.75, 0, f[2] * 0.45 + q[2] * 0.75]); };
+const glide = (u: number) => u * (2 - u);
 const spotBack = (b: Fighter, t: number, d: Vec3, k: number) => ahead(b.rootAt(t), flat(d), k);
 
 // ---------------------------------------------------------------- hit
@@ -40,7 +43,7 @@ defineAnswer('flinch', { perform: (b, _a, hit) => {
   shuffle(b, t + 1, spotBack(b, t, hit.dir, 0.1 * k), 8, { yaw: b.value('yaw', t) });
   return { free: t + 9 };
 } });
-defineAnswer('snap', { perform: (b, _a, hit) => {
+defineAnswer('snap', { perform: (b, a, hit) => {
   const [t, k] = [hit.frame, 0.7 + hit.power * 0.7];
   b.cut(t);
   snapHead(b, t, hit.dir, k, 2);
@@ -50,7 +53,7 @@ defineAnswer('snap', { perform: (b, _a, hit) => {
   loose(b, t, k * 0.6);
   sore(b, t, 0.4);
   // Caught by the back foot one moment later.
-  shuffle(b, t + 1, spotBack(b, t, hit.dir, 0.24 * k), 9, { yaw: b.value('yaw', t), ease: 'out' });
+  shuffle(b, t + 1, spotBack(b, t, drift(b, a, hit), 0.24 * k), 9, { yaw: b.value('yaw', t), ease: 'out' });
   guard(b, t + 9, t + 20);
   return { free: t + 17 };
 } });
@@ -59,9 +62,9 @@ defineAnswer('fold', { perform: (b, _a, hit) => {
   b.cut(t);
   // Hips are driven back, the chest falls over them, both feet are dragged.
   b.set(t, t + 3, { lean: 0.62 * k, h: b.build.hip - 0.14, hip: -0.15, twist: 0, shiftF: -0.08 * k, neckF: 0.3, headPitch: 0.25, look: 0.3, alive: 0 }, 'out');
-  b.go(t, t + 6, spotBack(b, t, hit.dir, 0.42 * k), 'out');
+  b.go(t, t + 5, spotBack(b, t, hit.dir, 0.48 * k), 'out');
   const yaw = b.value('yaw', t);
-  plant(b, t + 0.5, 7, { at: spotBack(b, t, hit.dir, 0.42 * k), yaw, first: 'back', height: 0.03 });
+  plant(b, t + 0.5, 7, { at: spotBack(b, t, hit.dir, 0.48 * k), yaw, first: 'back', height: 0.03 });
   for (const h of HALVES) b.hand(h, t, t + 5, { right: h === 'front' ? -0.05 : 0.07, up: 0.16, forward: 0.17 }, { ease: 'out', elbow: [1, -0.2, 0] });
   b.actor.face('shock', t, 1.4).face('worried', t + 16, 0);
   const up = t + 12 + Math.round(8 * hit.power);
@@ -69,7 +72,7 @@ defineAnswer('fold', { perform: (b, _a, hit) => {
   guard(b, up, up + 13);
   return { free: up + 9 };
 } });
-defineAnswer('stagger', { perform: (b, _a, hit) => {
+defineAnswer('stagger', { perform: (b, a, hit) => {
   const [t, k] = [hit.frame, 0.6 + hit.power * 0.8];
   b.cut(t);
   const q = felt(b, t, hit.dir);
@@ -77,15 +80,15 @@ defineAnswer('stagger', { perform: (b, _a, hit) => {
   const steps = 2 + Math.round(hit.power * 2);
   const F = 6.5;
   const yaw = b.value('yaw', t);
-  const D = 0.36 * k * steps;
+  const D = 0.27 * k * steps;
   const from = b.rootAt(t);
-  const d = flat(hit.dir);
+  const d = drift(b, a, hit);
   // The body is ahead of the feet, and the feet run after it.
-  b.go(t, t + steps * F, ahead(from, d, D), 'out');
+  b.go(t, t + steps * F, ahead(from, d, D), glide);
   b.set(t, t + 3, { lean: q.f * 0.42 * k, sway: q.r * 0.2 * k, twist: -q.r * 0.4 * k, hip: -0.15, h: b.build.hip - 0.07, alive: 0 }, 'out');
   for (let i = 0; i < steps; i++) {
     const h: Half = i % 2 ? 'front' : 'back';
-    const w = 1 - (1 - Math.min(1, (i + 1.35) / steps)) ** 3;
+    const w = glide(Math.min(1, (i + 1.7) / steps));
     const at = ahead(from, d, D * w + (h === 'back' ? 0.14 : -0.02));
     const s = (b.side(h) === 'R' ? 1 : -1) * (0.1 + 0.05 * (i % 2));
     b.step(h, t + i * F + 0.5, t + (i + 1) * F, [at[0] - Math.cos(yaw) * s, at[1] + Math.sin(yaw) * s], yaw - (h === 'back' ? 0.7 : 0.2) * b.m, { height: 0.07 });
@@ -100,7 +103,7 @@ defineAnswer('stagger', { perform: (b, _a, hit) => {
   b.key('yaw', end, end + 10, facing(b, end));
   return { free: end + 11 };
 } });
-defineAnswer('spin', { perform: (b, _a, hit) => {
+defineAnswer('spin', { perform: (b, a, hit) => {
   const [t, k] = [hit.frame, 0.7 + hit.power * 0.6];
   b.cut(t);
   const q = felt(b, t, hit.dir);
@@ -108,7 +111,7 @@ defineAnswer('spin', { perform: (b, _a, hit) => {
   snapHead(b, t, hit.dir, k, 1);
   const yaw = b.value('yaw', t);
   const F = 17;
-  const d = flat(hit.dir);
+  const d = drift(b, a, hit);
   const from = b.rootAt(t);
   const D = 0.5 * k;
   b.key('yaw', t, t + F, yaw + way * Math.PI * 2, 'out').go(t, t + F, ahead(from, d, D), 'out');
@@ -123,7 +126,7 @@ defineAnswer('spin', { perform: (b, _a, hit) => {
     const s = (b.side(h) === 'R' ? 1 : -1) * 0.12;
     b.step(h, t + i * 4.2 + 0.5, t + (i + 1) * 4.2, [c[0] - Math.cos(y) * s, c[1] + Math.sin(y) * s], y, { heel: 0.5, height: 0.05 });
   }
-  for (const h of HALVES) b.hand(h, t, t + 5, { right: (h === 'front' ? -1 : 1) * 0.44, up: 0.36, forward: -0.05 }, { ease: 'out', elbow: [0.2, -0.3, -1] });
+  for (const h of HALVES) b.hand(h, t, t + 7, { right: (h === 'front' ? -1 : 1) * 0.44, up: 0.36, forward: -0.05 }, { ease: glide, elbow: [0.2, -0.3, -1] });
   b.actor.face(OUCH, t, 1.4).face('dizzy', t + 9, 0).face('angry', t + F + 18, 0);
   b.key('look', t + F, t + F + 6, 1);
   guard(b, t + F + 2, t + F + 14);
@@ -152,7 +155,7 @@ defineAnswer('knees', { down: true, words: ['knees give way', 'crumples'], perfo
   b.down = true;
   return { free: go + 20, hits: [{ frame: go + 11, at: add(b.rootAt(go + 11), [0, 0.02, 0]), dir: [0, -1, 0], power: 0.45, kind: 'fall', on: b.name, by: hit.by }] };
 } });
-defineAnswer('fly', { down: true, words: ['flies', 'is thrown back', 'flies back'], perform: (b, _a, hit) => {
+defineAnswer('fly', { down: true, words: ['flies', 'is thrown back', 'flies back'], perform: (b, a, hit) => {
   const t = hit.frame;
   b.cut(t);
   const low = hit.at[1] < b.shoulder(t, 'front')[1];
@@ -160,16 +163,16 @@ defineAnswer('fly', { down: true, words: ['flies', 'is thrown back', 'flies back
   const dist = 0.7 + 1.9 * hit.power;
   if (!low) snapHead(b, t, hit.dir, 1, 3);
   b.actor.face(low ? 'shock' : OUCH, t, 2);
-  const r = launch(b, t, hit.dir, { dist: dist * (1 - 0.35 * up), air: 13 + 8 * hit.power + 9 * up, turns: up > 0.5 && hit.power > 0.85 ? 1 : 0, shape: low ? 'fold' : 'arch', power: hit.power, by: hit.by });
+  const r = launch(b, t, drift(b, a, hit), { dist: dist * (1 - 0.35 * up), air: 13 + 8 * hit.power + 9 * up, turns: up > 0.5 && hit.power > 0.85 ? 1 : 0, shape: low ? 'fold' : 'arch', power: hit.power, by: hit.by });
   b.actor.face('dizzy', r.land + 4, 0);
   return { free: r.still, hits: r.hits };
 } });
-defineAnswer('down', { down: true, words: ['falls', 'goes down', 'knocked down'], perform: (b, _a, hit) => {
+defineAnswer('down', { down: true, words: ['falls', 'goes down', 'knocked down'], perform: (b, a, hit) => {
   const t = hit.frame;
   b.cut(t);
   snapHead(b, t, hit.dir, 0.9, 4);
   b.actor.face(OUCH, t, 1.6);
-  const r = topple(b, t + 1, hit.dir, { frames: 15, power: 0.4 + hit.power * 0.3, by: hit.by });
+  const r = topple(b, t, drift(b, a, hit), { frames: 15, driven: true, power: 0.4 + hit.power * 0.3, by: hit.by });
   b.actor.face('dizzy', r.land + 3, 0);
   return { free: r.still, hits: r.hits };
 } });
@@ -258,41 +261,41 @@ defineAnswer('parry', { avoids: true, kind: 'block', words: ['deflects', 'slaps 
 } });
 /** The hand of `a` that is nearest to a point. */
 export const handOf = (a: Fighter, t: number, at: Vec3): Half => { const far = (h: Half) => { const v = sub(a.handAt(t, h), at); return dot(v, v); }; return far('front') < far('back') ? 'front' : 'back'; };
-defineAnswer('duck', { avoids: true, words: ['ducks', 'goes under'], perform: (b, _a, hit) => {
+defineAnswer('duck', { avoids: true, words: ['ducks', 'goes under'], perform: (b, a, hit) => {
   const h = hit.frame;
   const t = Math.max(h - 7, b.start);
   b.cut(t);
   const q = felt(b, h, hit.dir);
   const away = Math.abs(q.r) > 0.3 ? -Math.sign(q.r) : 1;
   // Straight down with the knees, under the arm, and up on the other side.
-  b.set(t, h - 1.5, { h: b.build.hip * 0.5, lean: 0.62, sway: 0.1 * away, hip: -0.2, neckF: 0.12, headPitch: -0.35, alive: 0 }, 'out');
-  b.set(h + 1, h + 5, { sway: -0.2 * away });
+  b.set(t, h - 1.5, { h: b.build.hip * 0.42, lean: 0.8, sway: 0.1 * away, hip: -0.2, neckF: 0.12, headPitch: -0.35, alive: 0 }, 'out');
+  b.set(h + 1, h + 6, { sway: -0.2 * away });
   for (const k of HALVES) b.hand(k, t, h - 1, { right: k === 'front' ? -0.13 : 0.13, up: 0.42, forward: 0.3 }, { ease: 'out' });
-  b.go(t, h - 1, spotBack(b, t, hit.dir, 0.14));
-  plant(b, t, h + 1 - t, { at: spotBack(b, t, hit.dir, 0.14), yaw: b.value('yaw', t), wide: 1.35, height: 0.02 });
+  b.go(t, h - 1, spotBack(b, t, dirTo(a, b, h), 0.26));
+  plant(b, t, h + 1 - t, { at: spotBack(b, t, dirTo(a, b, h), 0.26), yaw: b.value('yaw', t), wide: 1.35, height: 0.02 });
   b.actor.face('shock', t, 0.5).face('smug', h + 5, 0);
-  guard(b, h + 4, h + 13);
-  plant(b, h + 7, 8, { at: spotBack(b, t, hit.dir, 0.14), yaw: b.value('yaw', t) });
-  return { free: h + 7 };
+  guard(b, h + 7, h + 15);
+  plant(b, h + 9, 7, { at: spotBack(b, t, dirTo(a, b, h), 0.26), yaw: b.value('yaw', t) });
+  return { free: h + 9 };
 } });
-defineAnswer('lean', { avoids: true, words: ['leans back', 'sways back', 'dodges'], perform: (b, _a, hit) => {
+defineAnswer('lean', { avoids: true, words: ['leans back', 'sways back', 'dodges'], perform: (b, a, hit) => {
   const h = hit.frame;
   const t = Math.max(h - 6, b.start);
   b.cut(t);
-  b.set(t, h - 0.5, { lean: -0.62, neckF: -0.12, headPitch: 0.3, hip: -0.7, h: b.build.hip - 0.12, shiftF: -0.05, alive: 0 }, 'out');
+  b.set(t, h - 0.5, { lean: -0.34, neckF: -0.2, headPitch: 0.25, hip: -0.7, h: b.build.hip - 0.12, shiftF: -0.05, alive: 0 }, 'out');
   b.hand('front', t, h, { right: -0.2, up: 0.14, forward: 0.32 }).hand('back', t, h, { right: 0.3, up: 0.2, forward: 0.12 });
-  b.go(t, h, spotBack(b, t, hit.dir, 0.12));
-  plant(b, t, 7, { at: spotBack(b, t, hit.dir, 0.12), yaw: b.value('yaw', t), first: 'back', wide: 1.2, height: 0.02 });
+  b.go(t, h, spotBack(b, t, dirTo(a, b, h), 0.05));
+  plant(b, t, 7, { at: spotBack(b, t, dirTo(a, b, h), 0.05), yaw: b.value('yaw', t), first: 'back', wide: 1.2, height: 0.02 });
   b.actor.face('shock', t + 1, 0.8).face('smug', h + 6, 0);
   guard(b, h + 4, h + 14);
   return { free: h + 9 };
 } });
-defineAnswer('back', { avoids: true, words: ['steps back', 'jumps back', 'backs off'], perform: (b, _a, hit) => {
+defineAnswer('back', { avoids: true, words: ['steps back', 'jumps back', 'backs off'], perform: (b, a, hit) => {
   const h = hit.frame;
   const t = Math.max(h - 8, b.start);
   b.cut(t);
-  shuffle(b, t, spotBack(b, t, hit.dir, 0.48), h - t, { ease: 'out', yaw: b.value('yaw', t), height: 0.05 });
-  b.set(t, h, { lean: -0.14, alive: 0 });
+  shuffle(b, t, spotBack(b, t, dirTo(a, b, h), 0.2), h - t, { ease: 'out', yaw: b.value('yaw', t), height: 0.05 });
+  b.set(t, h, { lean: -0.1, alive: 0 });
   for (const k of HALVES) b.hand(k, t, h, { right: k === 'front' ? -0.2 : 0.22, up: 0.44, forward: 0.28 });
   guard(b, h + 2, h + 9);
   return { free: h + 4 };

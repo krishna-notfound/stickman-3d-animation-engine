@@ -98,7 +98,7 @@ function settleDown(b: Fighter, land: number, d: Vec3, o: { bounce: number; slid
   return { end: land + n, second: hop ? land + hop : undefined };
 }
 /** Falls like a tree, stiff over the heels, or sits down hard and tips back (`soft`). */
-export function topple(b: Fighter, t: number, dir: Vec3, o: { frames?: number; soft?: boolean; power?: number; by?: string; bounce?: number; slide?: number } = {}): { land: number; still: number; hits: Hit[] } {
+export function topple(b: Fighter, t: number, dir: Vec3, o: { frames?: number; soft?: boolean; /** Knocked over: it begins fast. */ driven?: boolean; power?: number; by?: string; bounce?: number; slide?: number } = {}): { land: number; still: number; hits: Hit[] } {
   const F = o.frames ?? 15;
   const land = t + F;
   const c = b.bones(t);
@@ -108,14 +108,14 @@ export function topple(b: Fighter, t: number, dir: Vec3, o: { frames?: number; s
   const y1 = lies(b);
   const s = front ? -1 : 1;
   // Hips go round the feet on a quarter circle: slowly at first, then with all the weight.
-  const turn = (f: number) => { const u = clamp((f - t) / F, 0, 1); return u ** 2.1; };
+  const turn = (f: number) => { const u = clamp((f - t) / F, 0, 1); return o.driven ? 0.4 * u + 0.6 * u ** 2.4 : u ** 2.1; };
   const reach = b.build.leg * 1.75;
   const P = c.root;
   b.key('yaw', t, t + F * 0.7, near(b.value('yaw', t), front ? yawOf(mul(d, -1)) : yawOf(d)));
   b.go(t, t + 0.01, (f) => ahead(P, d, reach * Math.sin((turn(f) * Math.PI) / 2)), 'linear');
   b.key('h', t, t + 0.01, (f) => { const w = turn(f); return o.soft ? lerp(y0, y1, Math.min(1, w * 1.25)) : y1 + (y0 - y1) * Math.cos((w * Math.PI) / 2); }, 'linear');
   const f0 = b.value('flip', t);
-  b.key('flip', t, t + 0.01, (f) => { const u = clamp((f - t) / F, 0, 1); return lerp(f0, (s * Math.PI) / 2, o.soft ? u ** 3 : u ** 2.1); }, 'linear');
+  b.key('flip', t, t + 0.01, (f) => { const u = clamp((f - t) / F, 0, 1); return lerp(f0, (s * Math.PI) / 2, o.soft ? u ** 3 : turn(f)); }, 'linear');
   b.set(t, t + F * 0.5, { lean: o.soft ? 0.35 : 0, sway: 0, twist: 0, hip: 0, shiftF: 0, shiftR: 0, tilt: 0, spin: 0, alive: 0, look: 0, neckF: front ? 0.2 : 0, neckR: 0, headPitch: 0, headYaw: 0, headRoll: 0 });
   b.set(land - 3, land, { lean: 0, neckF: 0 });
   HALVES.forEach((h, i) => {

@@ -14,4 +14,4 @@ const opts = JSON.parse(process.env.FIGHT ?? '{}');
 const r = fight(a, b, { from: 0, style, ...(text.startsWith('auto') ? {} : { beats: text.split(';') }), ...opts });
 for (const x of r.beats) console.log(`${x.frame}-${x.end} hit ${x.hit ?? ''}: ${x.text}`);
 for (const h of r.hits) console.log(`  hit ${h.frame} ${h.kind} ${h.by}>${h.on} p${h.power.toFixed(2)}${h.missed ? ' missed' : ''} at ${h.at.map((v) => v.toFixed(2))}`);
-strip(file, [a, b], span(Number(from ?? 0), Number(to ?? r.end), Number(step ?? 1)), { view: Number(view ?? 0), marks: r.hits });
+strip(file, [a, b], span(Number(from ?? 0), Number(to ?? r.end), Number(step ?? 1)), { view: Number(view ?? 0), marks: r.hits, span: Number(process.env.SPAN ?? 2.9), cols: Number(process.env.COLS ?? 8), cell: (process.env.CELL ?? '220,200').split(',').map(Number) as [number, number] });

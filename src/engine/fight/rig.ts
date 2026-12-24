@@ -42,7 +42,10 @@ export type Aim = Vec3 | ((t: number) => Vec3) | { right: number; up: number; fo
 export interface FootAt { p: Vec3; d: Vec3; g: number }
 export interface Bones { root: Vec3; yaw: number; body: Frame3; pelvis: Frame3; trunk: Frame3; chest: Frame3; hips: Vec3; top: Vec3; neck: Vec3; headBase: Vec3; feet: Record<Side, FootAt>; squash: number; lean: number; sway: number; flip: number }
 
-interface Go<T> { t0: number; t1: number; to: T | ((t: number) => T); ease: EaseName; arc: number }
+/** How a movement begins and ends: a name, or a curve of your own from 0 to 1. */
+export type Ease = EaseName | ((u: number) => number);
+const curve = (e: Ease) => (typeof e === 'function' ? e : EASE[e]);
+interface Go<T> { t0: number; t1: number; to: T | ((t: number) => T); ease: Ease; arc: number }
 /** Moves in time. A later one takes over from the running one. */
 class Track<T> {
   list: Go<T>[] = [];
@@ -70,7 +73,7 @@ class Track<T> {
       const g = this.list[i];
       if (g.t0 >= t) break;
       const u = clamp((t - g.t0) / Math.max(1e-6, g.t1 - g.t0), 0, 1);
-      v = this.mix(v, val(g), EASE[g.ease](u));
+      v = this.mix(v, val(g), curve(g.ease)(u));
       if (g.arc && lift) v = lift(v, g.arc * Math.sin(Math.PI * u));
     }
     return v;
@@ -144,13 +147,13 @@ export class Fighter {
   // ---------------------------------------------------------------- writing
   private touch(): this { this.cache.clear(); return this; }
   /** A number of the body goes to `v` between two frames. `right` numbers are written for a left lead. */
-  key(ch: Part, t0: number, t1: number, v: number | ((t: number) => number), ease: EaseName = 'inOut'): this {
+  key(ch: Part, t0: number, t1: number, v: number | ((t: number) => number), ease: Ease = 'inOut'): this {
     const k = mirrored[ch] ? this.m : 1;
     this.parts[ch].add({ t0, t1, to: typeof v === 'function' ? (t) => k * v(t) : v * k, ease, arc: 0 });
     return this.touch();
   }
   /** Several at once: `set(10, 16, { lean: 0.3, h: 0.55 }, 'in')`. */
-  set(t0: number, t1: number, v: Partial<Record<Part, number>>, ease: EaseName = 'inOut'): this {
+  set(t0: number, t1: number, v: Partial<Record<Part, number>>, ease: Ease = 'inOut'): this {
     for (const [k, x] of Object.entries(v)) this.key(k as Part, t0, t1, x as number, ease);
     return this;
   }
@@ -165,14 +168,14 @@ export class Fighter {
     return (t) => { const c = this.bones(t); return inFrame(c.hips, a.chest ? c.chest : c.trunk, a.right * this.m, a.up * c.squash, a.forward); };
   }
   /** A hand goes somewhere and stays there. `elbow` is where it points: [outward, up, forward]. */
-  hand(h: Half | Side, t0: number, t1: number, to: Aim, o: { ease?: EaseName; arc?: number; elbow?: Vec3 } = {}): this {
+  hand(h: Half | Side, t0: number, t1: number, to: Aim, o: { ease?: Ease; arc?: number; elbow?: Vec3 } = {}): this {
     const s = this.side(h);
     this.hands[s].add({ t0, t1, to: this.aim(to), ease: o.ease ?? 'inOut', arc: o.arc ?? 0 });
     this.elbows[s].add({ t0, t1, to: o.elbow ?? [0.55, -0.65, -0.5], ease: 'inOut', arc: 0 });
     return this.touch();
   }
   /** A free foot: a kick, or a leg in the air. `d` is where the toes point. `knee`: [outward, up, forward]. */
-  foot(h: Half | Side, t0: number, t1: number, to: FootAt | ((t: number) => FootAt), o: { ease?: EaseName; arc?: number; knee?: Vec3 } = {}): this {
+  foot(h: Half | Side, t0: number, t1: number, to: FootAt | ((t: number) => FootAt), o: { ease?: Ease; arc?: number; knee?: Vec3 } = {}): this {
     const s = this.side(h);
     this.feet[s].add({ t0, t1, to, ease: o.ease ?? 'inOut', arc: o.arc ?? 0 });
     this.knees[s].add({ t0, t1, to: o.knee ?? [0.25, 0, 1], ease: 'inOut', arc: 0 });
@@ -189,7 +192,7 @@ export class Fighter {
     return { p: [x, this.actor.groundAt(x, z) + 0.022, z], d: [f[0] * Math.cos(heel), -Math.sin(heel), f[2] * Math.cos(heel)], g: 1 };
   }
   /** A step: the foot leaves the ground at `lift` and stands at `land`. */
-  step(h: Half | Side, lift: number, land: number, at: [number, number], yaw: number, o: { heel?: number; height?: number; ease?: EaseName } = {}): this {
+  step(h: Half | Side, lift: number, land: number, at: [number, number], yaw: number, o: { heel?: number; height?: number; ease?: Ease } = {}): this {
     return this.foot(h, lift, land, this.stand(at[0], at[1], yaw, o.heel ?? 0), { arc: o.height ?? 0.05, ease: o.ease });
   }
   /** Turn a standing foot on its ball. */
@@ -198,7 +201,7 @@ export class Fighter {
     return this.foot(h, t0, t1, this.stand(p[0], p[2], yaw, heel), { ease: 'out' });
   }
   /** Move the middle of the body over the ground. Feet are planned apart: see `travel` in steps.ts. */
-  go(t0: number, t1: number, to: [number, number] | ((t: number) => [number, number]), ease: EaseName = 'inOut'): this {
+  go(t0: number, t1: number, to: [number, number] | ((t: number) => [number, number]), ease: Ease = 'inOut'): this {
     const at = (p: [number, number]): Vec3 => [p[0], 0, p[1]];
     this.roots.add({ t0, t1, to: typeof to === 'function' ? (t: number) => at(to(t)) : at(to), ease, arc: 0 });
     return this.touch();
@@ -279,8 +282,17 @@ export class Fighter {
       const f = this.footAt(s, t);
       feet[s] = f;
       if (f.g <= 0) continue;
-      const ankle = sub(f.p, mul(f.d, b.foot));
       const joint = add(hips, mul(pelvis.r, (s === 'R' ? 1 : -1) * b.waist * 0.45));
+      let ankle = sub(f.p, mul(f.d, b.foot));
+      // A leg that is left behind rolls over its toes first.
+      const long = b.leg * 1.985;
+      if (dist(joint, ankle) > long) {
+        const up = mul(norm(sub(joint, f.p)), -1);
+        let k = 1;
+        for (let w = 0.125; w < 1; w += 0.125) if (dist(joint, sub(f.p, mul(swing(f.d, up, w), b.foot))) <= long) { k = w; break; }
+        feet[s] = { ...f, d: swing(f.d, up, k * clamp(f.g, 0, 1)) };
+        ankle = sub(f.p, mul(feet[s].d, b.foot));
+      }
       const across = flatDist(joint, ankle);
       const most = ankle[1] + Math.sqrt(Math.max(0.03, (b.leg * 1.985) ** 2 - across ** 2));
       drop = Math.max(drop, (joint[1] - most) * f.g);
