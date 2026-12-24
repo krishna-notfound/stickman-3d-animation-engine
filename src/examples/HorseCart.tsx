@@ -1,53 +1,12 @@
-/** Ropes, carts and ploughs as React Three Fiber parts, in the same two styles as the animals. */
-import React, { useEffect, useMemo } from 'react';
-import * as THREE from 'three';
-import { useStage } from '../Character';
-import { INK } from '../draw';
-import { add, lerp, lerp3, mul, norm, sub, type Vec3 } from '../math';
-import { inkMaterial, solidMaterial } from '../solid/materials';
-import { tone } from '../solid/sculpt';
-import type { Cart, Plough } from './cart';
-import { bitAt } from './gear';
-import { Loft, type Hoop, type LoftPaint } from './loft';
-import { boneAt, cross, onBone, type Bone } from './pose';
-
-/** A mesh drawn with `Loft` on every frame. `draw` must make the same number of points each time. */
-export const LoftMesh: React.FC<{ draw: (o: Loft) => void; ink?: number; tint?: string; shadow?: boolean }> = ({ draw, ink = 1, tint, shadow = true }) => {
-  const stage = useStage();
-  const own = useMemo(() => ({ loft: new Loft(), g: null as THREE.BufferGeometry | null, solid: solidMaterial({ vertexColors: true, shine: true, gloss: 0.08, rim: 0.04 }), line: inkMaterial() }), []);
-  useEffect(() => () => {
-    own.g?.dispose();
-    own.solid.material.dispose();
-    own.line.material.dispose();
-  }, [own]);
-  own.loft.inkColor = stage.art?.inkColor ?? INK;
-  own.loft.begin();
-  draw(own.loft);
-  own.loft.end();
-  if (!own.g) own.g = own.loft.geometry();
-  else {
-    own.g.getAttribute('position').needsUpdate = true;
-    own.g.getAttribute('normal').needsUpdate = true;
-  }
-  own.solid.material.color.set(tint ?? '#ffffff');
-  own.solid.fill.set(tint ?? stage.tint);
-  own.solid.floor.value = (stage.readable ?? 0) * 0.6;
-  own.line.width.value = (stage.art?.ink ?? 1) * ink;
-  return (
-    <group dispose={null}>
-      <mesh geometry={own.g} material={own.solid.material} castShadow={shadow} receiveShadow frustumCulled={false} />
-      {ink > 0 && <mesh geometry={own.g} material={own.line.material} frustumCulled={false} />}
-    </group>
-  );
-};
-
-const thread = (o: Loft, pts: Vec3[], r: number, paint: LoftPaint) => o.tube(pts.map((c, i): Hoop => {
-  const d = norm(sub(pts[Math.min(pts.length - 1, i + 1)], pts[Math.max(0, i - 1)]));
-  const x = norm(cross(d, Math.abs(d[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0]));
-  return { c, x: mul(x, r), u: mul(cross(d, x), r) };
-}), 6, paint);
-/** A rope through points: `<Rope points={lead.rope(f)} />`. */
-export const Rope: React.FC<{ points: Vec3[]; color?: string; width?: number }> = ({ points, color = '#d8c39a', width = 0.011 }) => <LoftMesh ink={0.45} draw={(o) => thread(o, points, width, { color })} />;
+/**
+ * A sample of things that animals pull: a cart and a plough. Vehicles are not part of the engine, which gives only the harness and
+ * the pull (`pullOf`). Copy this file, or hang your own cart on the same points.
+ */
+import React from 'react';
+import { useCurrentFrame } from 'remotion';
+import { add, bitAt, boneAt, cross, FACE, Figure, FigureSettings, horse, lerp, lerp3, LoftMesh, mul, norm, onBone, role, sub, thread, tone, type Bone, type Hoop, type Loft, type LoftPaint, type Vec3 } from '../engine';
+import { Stage, usePlay } from '../demo/Stage';
+import { cart, type Cart, type Plough } from './cart';
 
 const box = (o: Loft, b: Bone, x: [number, number], y: [number, number], z: [number, number], paint: LoftPaint) => o.sheet((u, v) => onBone(b, lerp(...x, u), y[1], lerp(...z, v)), (u, v) => onBone(b, lerp(...x, u), y[0], lerp(...z, v)), 2, 2, paint);
 const beam = (o: Loft, a: Vec3, b: Vec3, r: number, paint: LoftPaint) => thread(o, [a, lerp3(a, b, 0.33), lerp3(a, b, 0.67), b], r, paint);
@@ -110,3 +69,27 @@ export const PloughFigure: React.FC<{ plough: Plough; frame: number }> = ({ plou
     o.tube([[-0.2, 0.012, 0.1], [-0.08, 0.075, 0.08], [0.04, 0.05, 0.04], [0.13, 0.008, 0.008]].map(([z, x, y]): Hoop => ({ c: onBone(B, 0, y * 0.4, z), x: mul(B.x, x), u: mul(B.y, y) })), 8, { color: '#9aa1ad', shine: 0.8 });
   }} />
 );
+
+export const HorseCart: React.FC = () => {
+  const f = useCurrentFrame();
+  const s = usePlay(() => {
+    const h = horse({ at: [-4, 0], facing: FACE.right, wear: ['harness', 'bridle'] });
+    h.trotTo([5, 0.4], 4);
+    const c = cart(h);
+    const driver = role('farmer', {});
+    driver.ride(c, 0);
+    const child = role('child', {});
+    child.ride(c, 0, Infinity, { seat: 1 });
+    child.wave(30, 5);
+    return { h, c, driver, child };
+  });
+  return (
+    <FigureSettings style="3d">
+      <Stage shots={[{ f: 0, pos: [0, 1.7, 9.5], look: [0, 0.9, 0] }]} span={7}>
+        {[s.h, s.driver, s.child].map((a, i) => <Figure key={i} actor={a} frame={f} />)}
+        <CartFigure cart={s.c} frame={f} />
+      </Stage>
+    </FigureSettings>
+  );
+};
+export const demo = { id: 'HorseCart', width: 1280, height: 720, frames: 120, component: HorseCart };

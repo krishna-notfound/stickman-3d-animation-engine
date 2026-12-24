@@ -2,6 +2,7 @@
 import { nearest } from '../custom.ts';
 import { add, lerp, lerp3, mul, norm, sub, type Vec3 } from '../math.ts';
 import { tone } from '../solid/sculpt.ts';
+import type { Creature } from './creature.ts';
 import type { AnimalDesign } from './design.ts';
 import type { Hoop, Loft, LoftPaint } from './loft.ts';
 import { boneAt, cross, onBone, skinAt, stationAt, type AnimalPose, type Bone, type Station } from './pose.ts';
@@ -212,6 +213,34 @@ defineGear('harness', {
 });
 /** Where a cart, a plough or a rope is fastened on each side: behind the hips, at the end of the harness straps. */
 export const drawPoint = (pose: AnimalPose, k: 1 | -1): Vec3 => skinAt(trunkAt(pose, -0.2), 0.5 - k * 0.27, 0.02 * pose.size).at;
+
+/** The pull of one animal, or of a team side by side, on a frame: all that a cart, a plough or a sledge needs to know. */
+export interface Pull {
+  /** The middle point where the load is hitched, at the height of the straps. It moves with the way, without the shaking of the steps. */
+  at: Vec3;
+  /** Direction of the pull along the ground, and speed in metres per frame. */
+  dir: Vec3; speed: number;
+  /** Ends of the harness on both sides of every animal, for shafts and chains. These move with the body. */
+  ties: { L: Vec3; R: Vec3 }[];
+}
+export function pullOf(team: Creature | Creature[], frame: number): Pull {
+  const all = Array.isArray(team) ? team : [team];
+  let [x, z, s, c, v] = [0, 0, 0, 0, 0];
+  const ties = all.map((a) => { const p = a.pose(frame); return { L: drawPoint(p, 1), R: drawPoint(p, -1) }; });
+  for (const a of all) {
+    const p = a.rootAt(frame);
+    const yaw = a.yawAt(frame);
+    const back = a.look.build.length * a.size * 0.7;
+    x += (p[0] - Math.sin(yaw) * back) / all.length;
+    z += (p[2] - Math.cos(yaw) * back) / all.length;
+    v += a.speedAt(frame) / all.length;
+    s += Math.sin(yaw);
+    c += Math.cos(yaw);
+  }
+  const l = Math.hypot(s, c) || 1;
+  const high = ties.reduce((h, t) => h + t.L[1] + t.R[1], 0) / (2 * ties.length);
+  return { at: [x, high, z], dir: [s / l, 0, c / l], speed: v, ties };
+}
 
 defineGear('howdah', {
   about: 'seat with rails and a roof for an elephant, on a decorated cloth', color: '#b3262e', accent: '#f0b93a', seat: { high: 0.16, place: 0.5 },

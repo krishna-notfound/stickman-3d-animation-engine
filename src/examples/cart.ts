@@ -1,12 +1,12 @@
 /**
- * Things that animals pull: a cart with two wheels, and a plough. They follow the animal like real ones, by the point where they are hitched,
+ * SAMPLE, not part of the engine. Things that animals pull: a cart with two wheels, and a plough. They follow the animal like real ones, by the point where they are hitched,
  * and the wheels turn by the distance they roll. The path is worked out once, from the first frame, and kept.
  */
-import type { Actor, Carrier, Core, FootPose, Side } from '../actor.ts';
-import { add, clamp, forwardOf, lerp, lerp3, mul, norm, ramp, rightOf, sub, wrapPi, type Vec3 } from '../math.ts';
-import type { Creature } from './creature.ts';
-import { drawPoint } from './gear.ts';
-import type { Ride } from './ride.ts';
+import type { Actor, Carrier, Core, FootPose, Side } from '../engine/actor.ts';
+import type { Creature } from '../engine/animals/creature.ts';
+import { drawPoint, pullOf } from '../engine/animals/gear.ts';
+import type { Ride } from '../engine/animals/ride.ts';
+import { add, clamp, forwardOf, lerp, lerp3, mul, norm, ramp, rightOf, sub, wrapPi, type Vec3 } from '../engine/math.ts';
 
 export interface CartOptions {
   /** Radius of the wheels, distance between them, length of the shafts from the axle to the animal, and size of the box, in metres. */
@@ -30,19 +30,10 @@ export class Trailer {
     this.long = long;
     this.ground = ground ?? ((x, z) => this.team[0].floor(x, z));
   }
-  /** The middle between all points where it is fastened, without the shaking of the steps. */
+  /** The point where it is hitched, without the shaking of the steps. */
   private hitch(f: number): { x: number; z: number; yaw: number } {
-    let [x, z, s, c] = [0, 0, 0, 0];
-    for (const a of this.team) {
-      const p = a.rootAt(f);
-      const yaw = a.yawAt(f);
-      const back = a.look.build.length * a.size * 0.7;
-      x += (p[0] - Math.sin(yaw) * back) / this.team.length;
-      z += (p[2] - Math.cos(yaw) * back) / this.team.length;
-      s += Math.sin(yaw);
-      c += Math.cos(yaw);
-    }
-    return { x, z, yaw: Math.atan2(s, c) };
+    const p = pullOf(this.team, f);
+    return { x: p.at[0], z: p.at[2], yaw: Math.atan2(p.dir[0], p.dir[2]) };
   }
   /** Where its axle is on a frame. Any frame gives the same answer in any order. */
   at(f: number): TrailPoint {
@@ -69,7 +60,7 @@ export class Trailer {
   }
   /** The points on the animals, left and right, for shafts, chains and ropes. */
   ties(f: number): { L: Vec3; R: Vec3 }[] {
-    return this.team.map((a) => { const p = a.pose(f); return { L: drawPoint(p, 1), R: drawPoint(p, -1) }; });
+    return pullOf(this.team, f).ties;
   }
 }
 

@@ -1,7 +1,9 @@
 /** Sheets for animals: every side of a kind, and strips of neighbouring frames for judging movement. */
 import React from 'react';
 import { useCurrentFrame } from 'remotion';
-import { add, type Actor, type Bird, brush, cart, CartFigure, feed, fetch, herd, hold, hug, jumpUp, lead, LoftMesh, milk, type Pawed, perchOn, pet, plough, PloughFigure, Rope, type AnimalOptions, ANIMALS, Beast, FACE, Figure, FigureSettings, type Quadruped, role, StageContext, useStage, type Creature, type FigureStyle, type RoleName, standBeside, type Vec3 } from '../engine';
+import { add, type Actor, type Bird, brush, feed, fetch, herd, hold, hug, jumpUp, lead, LoftMesh, milk, type Pawed, perchOn, pet, Rope, type AnimalOptions, ANIMALS, Beast, FACE, Figure, FigureSettings, type Quadruped, role, StageContext, useStage, type Creature, type FigureStyle, type RoleName, standBeside, type Vec3 } from '../engine';
+import { cart, plough } from '../examples/cart';
+import { CartFigure, PloughFigure } from '../examples/HorseCart';
 import { Stage, usePlay } from '../demo/Stage';
 
 export const KIND_CLASSES = ANIMALS as unknown as Record<string, new (o?: object) => Creature>;
