@@ -299,10 +299,10 @@ export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (
       q[i * 3] = p.x;
       q[i * 3 + 1] = p.y;
       q[i * 3 + 2] = p.z;
-      if (piece.hang && 'deep' in p) {
-        (deep ??= new Float32Array(n))[i] = (p as { deep: number }).deep;
-        const c = (p as { core: number }).core;
-        [low0, high0] = [Math.min(low0, c), Math.max(high0, c)];
+      const { deep: own, core } = p as ReturnType<NonNullable<typeof o.hang>>;
+      if (piece.hang && own !== undefined && core !== undefined) {
+        (deep ??= new Float32Array(n))[i] = own;
+        [low0, high0] = [Math.min(low0, core), Math.max(high0, core)];
       }
     }
   }
@@ -371,9 +371,18 @@ const round = !hangs && !!o.around && s.round[at] && high - low > o.around;
     if (p.ink > 0 && o.line > 0.01) {
       // Only the edges where the shape turns away from us.
       const E = edges[at];
+      // Where a card holds only the nearer part of a skirt, its folds would end in stray lines: the hem alone is drawn.
+      let [low, high] = [-Infinity, Infinity];
+      if (o.beyond !== undefined && p.hang) {
+        [low, high] = [Infinity, -Infinity];
+        for (let i = p.v0; i < p.v1; i++) { low = Math.min(low, pos[i * 3 + 1]); high = Math.max(high, pos[i * 3 + 1]); }
+        low += 0.004;
+        high -= 0.004;
+      }
       ctx.beginPath();
       for (let e = 0; e < E.length; e += 4) {
         const [a, b] = [E[e] * 3, E[e + 1] * 3];
+        if (o.beyond !== undefined && p.hang && !(Math.max(pos[a + 1], pos[b + 1]) < low || Math.min(pos[a + 1], pos[b + 1]) > high)) continue;
         const [f1, f2] = [front[E[e + 2]], E[e + 3] < 0 ? 0 : front[E[e + 3]]];
         if (f1 === f2 || (f1 && f2)) continue;
         if (f1 + f2 === 2) continue;
@@ -460,6 +469,13 @@ function bentSkirt(ctx: CanvasRenderingContext2D, s: Sculpt, q: Float32Array, de
   const cut = (l: number) => Math.floor((all.length * l) / layers);
   const layer = new Int8Array(idx.length).fill(-1);
   for (let l = 0; l < layers; l++) for (let j = cut(l); j < cut(l + 1); j++) layer[all[j].i] = l;
+  // The nearest layer round each point, also of the neighbour a hem is sewn to.
+  const place = new Map<string, number>();
+  const at = (v: number) => `${Math.round(pos[v * 3] * 500)},${Math.round(pos[v * 3 + 1] * 500)},${Math.round(pos[v * 3 + 2] * 500)}`;
+  const near = new Int8Array(pos.length / 3).fill(-1);
+  for (const t of all) for (let k = 0; k < 3; k++) near[idx[t.i + k]] = Math.max(near[idx[t.i + k]], layer[t.i]);
+  for (const p of pieces) if (p.hang) for (let v = p.v0; v < p.v1; v++) { const k = at(v); place.set(k, Math.max(place.get(k) ?? -1, near[v])); }
+  for (const p of pieces) if (p.hang) for (let v = p.v0; v < p.v1; v++) near[v] = place.get(at(v))!;
   const lines: { a: number; b: number; l: number; ink: number }[] = [];
   if (o.line > 0.01) pieces.forEach((p, n) => {
     if (!p.hang || p.ink <= 0) return;
@@ -472,20 +488,19 @@ function bentSkirt(ctx: CanvasRenderingContext2D, s: Sculpt, q: Float32Array, de
       // The hem keeps its line over what lies behind it. All other lines only go round the whole.
       const [y1, y2] = [pos[E[e] * 3 + 1], pos[E[e + 1] * 3 + 1]];
       const hem = Math.max(y1, y2) < low + 0.004 || Math.min(y1, y2) > high - 0.004;
-      lines.push({ a: E[e] * 3, b: E[e + 1] * 3, l: hem ? layer[f1 ? E[e + 2] : E[e + 3]] : -1, ink: p.ink });
+      lines.push({ a: E[e] * 3, b: E[e + 1] * 3, l: hem ? Math.max(near[E[e]], near[E[e + 1]]) : -1, ink: p.ink });
     }
   });
-  const rule = (l: number) => {
+  const rule = (l: number, width: number) => {
     ctx.beginPath();
     let ink = 0;
     for (const e of lines) if (e.l === l) { ctx.moveTo(q[e.a], q[e.a + 1]); ctx.lineTo(q[e.b], q[e.b + 1]); ink = Math.max(ink, e.ink); }
-    if (ink) { ctx.lineCap = 'round'; ctx.strokeStyle = o.ink; ctx.lineWidth = o.line * 1.5 * ink; ctx.stroke(); }
+    if (ink) { ctx.lineCap = 'round'; ctx.strokeStyle = o.ink; ctx.lineWidth = o.line * width * ink; ctx.stroke(); }
   };
   coat(0, all.length);
-  rule(-1);
+  rule(-1, 1.5);
   for (let l = 0; l < layers; l++) {
-    rule(l);
-    if (o.solid) continue;
+    if (o.solid) { rule(l, 1.5); continue; }
     coat(cut(l), cut(l + 1));
     pieces.forEach((p, n) => {
       if (!p.hang) return;
@@ -503,5 +518,7 @@ function bentSkirt(ctx: CanvasRenderingContext2D, s: Sculpt, q: Float32Array, de
         ctx.fill();
       }
     });
+    // Over the cloth, and half as wide: of other lines the inner half is hidden.
+    rule(l, 0.9);
   }
 }

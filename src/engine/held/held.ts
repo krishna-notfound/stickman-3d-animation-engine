@@ -862,12 +862,13 @@ export class Held {
       // Flat as on a hanger. Its hem comes after its collar.
       const u = ramp(pose.frame, this.slung.from, this.slung.to + 3);
       const lag = 1.1 * Math.sin(Math.PI * u) * (1 - u * 0.4);
+      const tuck = ramp(pose.frame, this.slung.from, this.slung.from + 5) * (1 - ramp(pose.frame, this.slung.to, this.slung.to + 6));
       const top = beanOf(pose.build).spot(0, 0.62)[1];
       const sheet = p.sheet!.nu * p.sheet!.nv;
       return list.map((i) => {
         const down = top - r[i * 3 + 1];
         // The sleeve beside the head is drawn in, or it would catch on the body.
-        const x = r[i * 3] * (i < sheet ? 0.95 : r[i * 3] * this.slung.k > 0 ? 1.12 - 0.9 * Math.sin(Math.PI * u) : 1.12);
+        const x = r[i * 3] * (i < sheet ? 0.95 : r[i * 3] * this.slung.k > 0 ? 1.12 - 0.95 * tuck : 1.12);
         const z = i < sheet ? r[i * 3 + 2] * 0.3 + 0.02 : -0.012;
         return add(add(mul(F.x, x), mul(F.y, -down * Math.cos(lag))), mul(F.z, z + Math.max(0, down) * Math.sin(lag)));
       });

@@ -7,6 +7,13 @@
 3. `src/engine/animals/creature.ts`, `handsAt`: a hand that is raised gives its rein to the other one. Without it the rein flies up with the sword.
 4. `package.json`: `"test"` gets ` && node scripts/test-polish.ts` at its end.
 
+5. `.claude/skills/stick-character/references/animals.md`, after the line about `ride`:
+   `- Skirts, coat tails, capes and scarfs of a rider lie over the saddle and blow back in a gallop by themselves. Your own cape needs `t.cape()`, your own skirt `t.skirt()`.`
+   and after the line about `pet`:
+   `- A bird sits on `on: 'hand'`, `'arm'` or `'head'`. There is no room on a shoulder: take the arm.`
+
+`JOIN/PolishTmp.tsx.txt` is the picture sheet used for judging (copy it to `src/examples/PolishTmp.tsx`, then `node scripts/shot.mjs PolishTmp 0,1,2 0.5`; frames 0 to 95). It is not meant for `main`.
+
 ## Wishes for files of others
 
 - `work/own.mjs`: `git()` trims its output, so the first path of `git status --porcelain` loses its first letter when it is not staged (`rc/engine/...`, "NOT YOURS"). Trim only the end. Staging first avoids it.
