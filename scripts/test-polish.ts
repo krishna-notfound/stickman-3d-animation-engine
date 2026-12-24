@@ -3,6 +3,9 @@ import { actor, type Actor } from '../src/engine/actor.ts';
 import type { Wear } from '../src/engine/draw.ts';
 import { dist, dot, sub, type Vec3 } from '../src/engine/math.ts';
 import type { AnimalPose } from '../src/engine/animals/pose.ts';
+import type { Walker } from '../src/engine/animals/quadruped.ts';
+import { animal } from '../src/engine/animals/kinds/index.ts';
+import { lead } from '../src/engine/animals/together.ts';
 import { horse } from '../src/engine/animals/kinds/horse.ts';
 import { drape, partSculpt, torsoFrame, trailOf, wornParts } from '../src/engine/shape.ts';
 import '../src/engine/wardrobe.ts';
@@ -239,6 +242,29 @@ for (const style of ['dress', 'long kurta', 'tunic']) for (const facing of [0, 0
   const n = low.length;
   const [ends, middle] = [Math.max(...low.slice(0, n * 0.2), ...low.slice(n * 0.8)), Math.max(...low.slice(n * 0.4, n * 0.6))];
   check(`${style} of somebody who sits, turned ${facing}: the hem is closed, no flaps`, ends - middle < 0.025 * m, `ends of the hem ${cm((ends - middle) / m)} below its middle`);
+}
+
+// ---------------------------------------------------------------- e. a stubborn animal on a rope
+for (const kind of ['donkey', 'goat', 'cow'] as const) for (const way of ['walks before it', 'looks at it'] as const) {
+  const a = animal(kind, { at: [-1.6, 0], facing: Math.PI / 2 }) as Walker;
+  const who = person([], { at: [way === 'looks at it' ? 0.35 : 0, 0], facing: way === 'looks at it' ? -Math.PI / 2 : Math.PI / 2 });
+  if (way !== 'looks at it') who.walkTo([1.5, 0], 10);
+  const [s0, s1] = way === 'looks at it' ? [4, 80] : [80, 140];
+  const l = lead(who, a, 2, 220, { stubborn: [s0, s1] });
+  let [sag, slack, leans, jump, off] = [0, 0, 0, 0, 0];
+  for (let f = 2; f < 210; f++) {
+    const r = l.rope(f);
+    jump = Math.max(jump, dist(who.handPoint(f, l.hand), who.handPoint(f - 1, l.hand)));
+    off = Math.max(off, dist(r[0], who.handPoint(f, l.hand)));
+    if (f < s0 + 14 || f > s1 - 2) continue;
+    const [p, q] = [r[0], r[r.length - 1]];
+    r.forEach((c, i) => { sag = Math.max(sag, p[1] + ((q[1] - p[1]) * i) / (r.length - 1) - c[1]); });
+    slack = Math.max(slack, r.slice(1).reduce((m, c, i) => m + dist(c, r[i]), 0) / dist(p, q) - 1);
+    const b = who.bodyAt(f);
+    const d = sub(a.rootAt(f), who.rootAt(f));
+    leans += -((b.torsoTop[0] - b.hips[0]) * d[0] + (b.torsoTop[2] - b.hips[2]) * d[2]) / Math.hypot(d[0], d[2]) / (s1 - 2 - s0 - 14);
+  }
+  check(`stubborn ${kind}, somebody ${way}: the rope is tight and they lean away`, sag < 0.02 && slack < 0.01 && leans > 0.1 && jump < 0.12 && off < 1e-6, `sags ${cm(sag)}, ${(slack * 100).toFixed(1)} % longer than the way, body ${cm(leans)} away from the animal, hand at most ${cm(jump)} a frame`);
 }
 
 console.log(failed ? `${failed} checks failed` : 'All polish checks passed');
