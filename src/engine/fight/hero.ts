@@ -46,7 +46,7 @@ export function kneelDown(a: Fighter, t0: number, t1: number, at: [number, numbe
   a.foot('back', t0, t1, { p: [back[0], a.actor.groundAt(back[0], back[1]) + 0.03, back[1]], d: norm([f[0] * 0.5, -0.85, f[2] * 0.5]), g: 0 }, { ease: 'in', knee: [0.1, -0.5, 1] });
   const fist = wide(ahead(P, f, 0.3), s * 0.12);
   a.hand('back', t0, t1, [fist[0], a.actor.groundAt(fist[0], fist[1]) + 0.036, fist[1]], { ease: 'in', elbow: [0.6, 0.2, -0.6] });
-  a.hand('front', t0, t1 + 2, { right: -0.44, up: 0.62, forward: -0.24 }, { ease: 'out', elbow: [0.4, 0.4, -0.8] });
+  a.hand('front', t0, t1 + 2, { right: -0.5, up: 0.28, forward: -0.26 }, { ease: 'out', elbow: [0.4, 0.2, -0.9] });
   a.set(t0, t1, { headPitch: 0.35, look: 0 });
 }
 /** Slowly up from the knee: the eyes first. */
