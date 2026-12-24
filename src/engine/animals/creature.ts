@@ -9,6 +9,7 @@ import { mergeAnimal, young, type AnimalChanges, type AnimalDesign, type AnimalF
 import { ANIMAL_GAITS, LEGS, mixGaits, type AnimalGait, type AnimalGaitName, type LegName } from './gaits.ts';
 import { gearNames, gearOf, trunkAt } from './gear.ts';
 import { skinAt, stationAt, type AnimalPose } from './pose.ts';
+import { onHead } from './skin.ts';
 import { rideOn, type Ride, type RideOptions } from './ride.ts';
 import { makePace, makeWay, paceAt, speedAt, type P2, type Pace, type Way } from './track.ts';
 
@@ -62,6 +63,8 @@ type Move = Go | Turn | Leap | Fly;
 /** A foot that leaves its place for a while: `at` is in the frame of its end of the body, or in the world. */
 export interface FreeFoot { leg: LegName; t: number; in: number; until: number; out: number; /** Left, up and forward from below the joint, in metres of a grown animal; `y` is the height above the ground. */ at: (f: number) => Vec3; pitch: number; world?: boolean }
 interface Reach { t: number; in: number; until: number; out: number; at: (f: number) => Vec3 }
+export const SPOTS = ['neck', 'shoulder', 'back', 'flank', 'rump', 'belly', 'udder', 'chest', 'forehead', 'cheek', 'muzzle', 'tail'] as const;
+export type AnimalSpot = (typeof SPOTS)[number];
 /** One time of a foot on the ground: from the frame it touches until the frame it leaves. */
 export interface AnimalStep { leg: LegName; frame: number; until: number; at: Vec3; dir: Vec3; load: number; size: [halfLength: number, halfWidth: number]; kind: string }
 export type AnimalSound = { frame: number; kind: string; until: number };
@@ -405,6 +408,20 @@ export abstract class Creature {
 
   // ---------------------------------------------------------------- where it is
 
+  private holds: Hold[] = [];
+  /** Somebody carries it: it hangs in their arms instead of standing. */
+  heldBy(h: Hold): this {
+    this.holds.push(h);
+    return this.touch();
+  }
+  protected holdAt(t: number): Hold | undefined {
+    return this.holds.find((h) => t >= h.from && t < h.until);
+  }
+  /** Be somewhere else from a frame on, unseen: after being carried, or out of a box. */
+  placeFrom(t: number, at: [number, number], yaw: number): this {
+    this.moves.push({ kind: 'turn', t0: t, t1: t, at, from: yaw, to: yaw });
+    return this.touch();
+  }
   /** Add a flight. Birds use this. */
   protected fly(m: Omit<Fly, 'kind'>): number {
     this.moves.push({ kind: 'fly', ...m });
@@ -426,6 +443,8 @@ export abstract class Creature {
   }
   /** A place `ahead` metres before the middle of the body, on the way it goes. */
   protected placeAt(t: number, ahead = 0): { x: number; z: number; yaw: number } {
+    const held = this.holdAt(t);
+    if (held) { const h = held.at(t); const f = forwardOf(h.yaw); return { x: h.at[0] + f[0] * ahead, z: h.at[2] + f[2] * ahead, yaw: h.yaw }; }
     const straight = (x: number, z: number, yaw: number) => {
       const f = forwardOf(yaw);
       return { x: x + f[0] * ahead, z: z + f[2] * ahead, yaw };
@@ -690,6 +709,8 @@ export abstract class Creature {
   }
   /** Extra height of the forehand and the hindquarters in a jump, and how far the legs are folded. */
   protected airAt(t: number): { fore: number; hind: number; tuck: number; base: number | null } {
+    const held = this.holdAt(t);
+    if (held) { const y = held.at(t).at[1] - this.look.build.hip * this.size; return { fore: y + (this.look.build.hip - this.look.build.withers) * this.size, hind: y, tuck: 0, base: 0 }; }
     const m = this.moveAt(t);
     const none = { fore: 0, hind: 0, tuck: 0, base: null };
     if (!m) return none;
@@ -909,6 +930,31 @@ export abstract class Creature {
     const at = lerp3(lap, over, 0.25 + 0.6 * ahead);
     const x = p.withers.x;
     return { L: add(at, mul(x, 0.055)), R: add(at, mul(x, -0.055)), at, dir: s.dir };
+  }
+  /**
+   * A point on the coat to touch, with the direction out of it: `neck shoulder back flank rump belly chest forehead cheek muzzle udder tail`.
+   * `slide` moves along the hair, from -1 to 1: for stroking and brushing.
+   */
+  spot(t: number, name: AnimalSpot, side: 'L' | 'R' = 'L', slide = 0): { at: Vec3; out: Vec3 } {
+    const p = this.pose(t);
+    const k = side === 'L' ? 1 : -1;
+    const n = p.neck.length - 1;
+    const on = (place: number, v: number, far = 0.16) => skinAt(trunkAt(p, place - slide * far), v);
+    switch (name) {
+      case 'neck': return skinAt(stationAt(p.neck, n * (0.45 - slide * 0.24)), 0.5 - k * 0.2);
+      case 'shoulder': return on(0.95, 0.5 - k * 0.2, 0.1);
+      case 'back': return on(0.55, 0.5 - k * 0.04, 0.24);
+      case 'flank': return on(0.45, 0.5 - k * 0.21, 0.26);
+      case 'rump': return on(0, 0.5 - k * 0.13, 0.13);
+      case 'belly': return on(0.5, 0.5 - k * 0.42);
+      case 'udder': return on(0.1, 0.5 - k * 0.44, 0.02);
+      case 'chest': return skinAt(p.trunk[p.trunk.length - 3], k * 0.03);
+      case 'forehead': return onHead(p, 0.24 + slide * 0.1, 0.5 - k * 0.02);
+      case 'cheek': return onHead(p, 0.36 + slide * 0.12, 0.5 - k * 0.27);
+      case 'muzzle': return onHead(p, 0.9, 0.5 - k * 0.04);
+      case 'tail': return { at: p.tail[2] ?? p.tail[0], out: [0, 1, 0] };
+      default: throw new Error(`There is no spot "${name}" on an animal. Use one of: ${SPOTS.join(', ')}.`);
+    }
   }
   /** A handful of mane, or the skin before the seat when there is none. */
   grip(t: number, side: 'L' | 'R', n = 0): Vec3 {

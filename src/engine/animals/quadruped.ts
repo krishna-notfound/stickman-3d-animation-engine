@@ -161,6 +161,13 @@ export abstract class Walker extends Creature {
     let foot = turnBone(boneAt([0, 0, 0], forwardOf(yaw), UP), pitch);
     foot = { ...foot, at: sub(toe, mul(foot.z, s)) };
 
+    if (this.holdAt(t)) {
+      // Carried: the legs hang and dangle a little.
+      const hang = onBone(J, k * track, 0, 0);
+      const swing = 0.08 * Math.sin(t * 0.16 + (fore ? 0 : 1.4) + k);
+      foot = turnBone(boneAt([hang[0] + flat[0] * swing * leg, J.at[1] - leg * 0.86, hang[2] + flat[2] * swing * leg], flat, UP), 0.7);
+      planted = false;
+    }
     // Feet that were taken off the ground on purpose: pawing, kicking, lying down.
     for (const q of this.free) {
       if (q.leg !== name || t <= q.t || t >= q.until + q.out) continue;
@@ -495,6 +502,10 @@ export abstract class Quadruped extends Walker {
   protected riseHind(t: number): number {
     const F = this.frame(t);
     return (F.hips.at[1] - this.level(F.hips.at[0], F.hips.at[2])) / this.size;
+  }
+  /** Put a forefoot on a point in the world. */
+  pawOn(leg: 'LF' | 'RF', t: number, at: (f: number) => Vec3, o: { in?: number; until?: number; out?: number } = {}): this {
+    return this.foot(leg, t, at, { ...o, world: true, pitch: -0.7 });
   }
   /** Throw both hind legs up and out. Once is a kick, several times is bucking. */
   kick(t: number, o: { high?: number } = {}): { hit: number; end: number } {

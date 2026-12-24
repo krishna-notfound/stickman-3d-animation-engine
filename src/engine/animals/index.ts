@@ -1,5 +1,6 @@
 /** Animals: classes, gaits, looks, gear and everything between them and people. */
-export { Creature, ANIMAL_CHANNELS, ANIMAL_MOODS, defineAnimalMood, animalDesign, type AnimalChannel, type AnimalClass, type AnimalMood, type AnimalOptions, type AnimalSound, type AnimalStep, type Footfall, type Point } from './creature';
+export { Creature, ANIMAL_CHANNELS, ANIMAL_MOODS, defineAnimalMood, animalDesign, type AnimalChannel, type AnimalClass, type AnimalMood, type AnimalOptions, type AnimalSound, type AnimalStep, SPOTS, type AnimalSpot, type Hold, type Footfall, type Point } from './creature';
+export * from './together';
 export { Quadruped, Walker } from './quadruped';
 export { Bird, perchOn, type FlyOptions } from './bird';
 export { Hoofed, Pawed } from './families';
@@ -13,3 +14,6 @@ export { Beast, type BeastProps } from './Beast';
 export * from './kinds/horse';
 export { riderAt, standBeside, type Ride, type RideOptions } from './ride';
 export * from './kinds/index';
+export { Cart, Plough, Trailer, cart, plough, type CartOptions, type SharePoint, type TrailPoint, type WheelPoint } from './cart';
+export { CartFigure, LoftMesh, PloughFigure, Rope } from './Pulled';
+export { herd, type HerdOptions } from './herd';

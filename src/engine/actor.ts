@@ -1304,6 +1304,13 @@ export class Actor implements Personality {
 
   // ---------------------------------------------------------------- helpers for staging
 
+  /** Bend just as far as a hand needs to reach a point, and stay so until `until`. The hand itself is moved with `hand()`. */
+  bendTo(target: Vec3, t: number, until: number, o: { side?: Side; frames?: number; out?: number } = {}): this {
+    const need = this.reachFor(target, t, o.side ?? this.nearSide(target, t));
+    const [n, stay] = [o.frames ?? 14, Math.max(0, until - t - (o.frames ?? 14))];
+    return this.pulse('lean', t, need.lean, n, stay, o.out ?? 14).pulse('crouch', t, need.crouch, n, stay, o.out ?? 14);
+  }
+
   /** Where to stand so `target` is comfortably in reach, coming from the current side. */
   standNear(target: Vec3, t: number, gap = 0.34): [number, number] {
     const from: Vec3 = [monotone(this.pathX, t), 0, monotone(this.pathZ, t)];

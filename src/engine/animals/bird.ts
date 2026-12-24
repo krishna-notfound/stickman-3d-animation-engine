@@ -196,14 +196,17 @@ export class Bird extends Walker {
     return this.flyTo([now.x + d[0] * far, 2.6, now.z + d[2] * far] as Vec3, t + 3, { high: 1 });
   }
 }
-/** The top of somebody's shoulder, or their hand, for a bird to land on. Put the hand there first: `hero.hand('R', 10, { right: 0.35, up: 0.5, forward: 0.3 })`. */
-export function perchOn(who: Actor, where: 'shoulder' | 'hand' | 'head' = 'shoulder', side: 'L' | 'R' = 'R'): (t: number) => Vec3 {
+/** Something of a person for a bird to land on. Heads are wide, so an arm has to be held out to the side: `landOn()` does all of it. */
+export function perchOn(who: Actor, where: 'hand' | 'arm' | 'head' = 'hand', side: 'L' | 'R' = 'R'): (t: number) => Vec3 {
   return (t) => {
     const p = who.pose(t);
-    if (where === 'hand') return add((side === 'L' ? p.armL : p.armR).end, [0, 0.034, 0]);
+    const arm = side === 'L' ? p.armL : p.armR;
+    if (where === 'hand') return add(arm.end, [0, 0.034, 0]);
     if (where === 'head') return add(p.headCenter, [0, p.build.head * (p.build.headTall ?? 1) * 1.02, 0]);
-    const y = norm(sub(p.torsoTop, p.hips));
-    const r = [-Math.cos(p.torsoYaw), 0, Math.sin(p.torsoYaw)] as Vec3;
-    return add(add(p.hips, mul(y, p.build.shoulder + 0.035)), mul(r, (side === 'R' ? 1 : -1) * p.build.chest * 1.12));
+    // On the forearm, along the curve in which arms are drawn.
+    const u = 0.72;
+    const c = lerp3(lerp3(arm.a, arm.end, 0.5), arm.mid, 1.4);
+    const q = [0, 1, 2].map((i) => (1 - u) ** 2 * arm.a[i] + 2 * u * (1 - u) * c[i] + u * u * arm.end[i]) as Vec3;
+    return add(q, [0, 0.02, 0]);
   };
 }
