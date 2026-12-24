@@ -4,7 +4,7 @@ import { Composition, Folder } from 'remotion';
 import { Actions, CastSheet, GALLERY_FRAMES, Turnaround } from './sheets/Sheets';
 import { Heads, Options, Poses, Talking, Wardrobe } from './sheets/Studio';
 import { Loose, Pairs, Solo } from './sheets/Acting';
-import { RideCam, Strip, Turn } from './sheets/Animals';
+import { HerdSpeed, RideCam, Strip, Turn } from './sheets/Animals';
 import { BeastFaces, BeastGrid, BeastRow } from './sheets/Beasts';
 import { Crowd } from './examples/Crowd';
 import { Invented } from './examples/Invented';
@@ -24,6 +24,10 @@ export const RemotionRoot: React.FC = () => (
       {([1, 10, 30] as const).flatMap((count) => (["2d", "3d"] as const).map((style) => (
         <Composition key={`${count}${style}`} id={`Speed-${count}-${style}`} component={Crowd} width={1080} height={1920} fps={30} durationInFrames={60} defaultProps={{ count, style }} />
       )))}
+      {([1, 12] as const).flatMap((count) => (["2d", "3d"] as const).map((style) => (
+        <Composition key={`h${count}${style}`} id={`Speed-herd-${count}-${style}`} component={HerdSpeed} width={1080} height={1920} fps={30} durationInFrames={60} defaultProps={{ count, style }} />
+      )))}
+      {(["2d", "3d"] as const).map((style) => <Composition key={`p${style}`} id={`Speed-people-12-${style}`} component={HerdSpeed} width={1080} height={1920} fps={30} durationInFrames={60} defaultProps={{ count: 12, style, people: true }} />)}
     </Folder>
     <Folder name="Animals">
       <Composition id="Turn" component={Turn} width={1920} height={560} fps={30} durationInFrames={300} defaultProps={{}} />

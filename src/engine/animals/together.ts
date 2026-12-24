@@ -62,7 +62,9 @@ function bestSide(who: Actor, a: Creature, t: number): Side {
 function comeTo(who: Actor, a: Creature, spot: AnimalSpot, side: Side, t: number, gap = 0.3): number {
   const p = a.spot(t, spot, side);
   const out = Math.hypot(p.out[0], p.out[2]) > 0.3 ? flat(p.out) : mul(rightOf(a.yawAt(t)), side === 'R' ? 1 : -1);
-  const at = add(p.at, mul(out, gap + (spot === 'back' ? a.look.build.trunk[4][2] * a.size : 0)));
+  let at = add(p.at, mul(out, gap + (spot === 'back' ? a.look.build.trunk[4][2] * a.size : 0)));
+  // Beside a big neck one stands a little behind it, and the arm reaches forward, where it can be seen.
+  if (spot === 'neck' && gap >= 0.3 && a.size * a.look.build.withers > 0.7) at = add(at, mul(forwardOf(a.yawAt(t)), -0.24));
   return come(who, [at[0], at[2]], p.at, t, a);
 }
 /** A hand that keeps to the coat, wherever the animal moves. */
@@ -182,20 +184,23 @@ export function ropeBetween(a: Vec3, b: Vec3, long: number, floor = 0.012, n = 1
  */
 export function lead(who: Actor, a: Walker, t: number, until: number, o: { hand?: Side; long?: number; stubborn?: [number, number]; gap?: number } = {}): Lead {
   const hand = o.hand ?? 'R';
-  const reach = a.look.build.length * a.size * 0.5 + a.look.build.neck.length * a.size * 0.75;
-  const gap = o.gap ?? reach + 0.35;
+  const b = a.look.build;
+  const reach = (b.length * 0.5 + b.neck.at[0] + b.neck.length * 0.8 + b.head.length * 0.8) * a.size;
+  const gap = o.gap ?? reach + 0.38;
   const long = o.long ?? Math.max(0.9, 0.75 + a.size * 0.35);
   const k = hand === 'R' ? 1 : -1;
+  // Behind the hand that holds the rope, not behind the back.
+  const side = k * 0.2;
   let from = t;
   if (o.stubborn) {
     const [s0, s1] = o.stubborn;
-    if (s0 > t + 10) a.follow(who, t, s0, { gap });
-    a.mood('angry', s0).pulse('front', s0, 0.07, 10, s1 - s0 - 10, 12).pulse('anchor', s0, -0.4, 10, s1 - s0 - 10, 12).pulse('shift', s0, -0.1, 10, s1 - s0 - 10, 12).pulse('neck', s0, -0.3, 10, s1 - s0 - 10, 12).pulse('face', s0, -0.45, 10, s1 - s0 - 10, 12);
+    if (s0 > t + 10) a.follow(who, t, s0, { gap, side });
+    a.mood('angry', s0).pulse('front', s0, 0.1, 10, s1 - s0 - 10, 12).pulse('anchor', s0, -0.4, 10, s1 - s0 - 10, 12).pulse('shift', s0, -0.16, 10, s1 - s0 - 10, 12).pulse('neck', s0, -0.3, 10, s1 - s0 - 10, 12).pulse('face', s0, -0.45, 10, s1 - s0 - 10, 12);
     who.pulse('lean', s0, -0.34, 10, s1 - s0 - 10, 10).pulse('crouch', s0, 0.09, 10, s1 - s0 - 10, 10);
     a.mood('calm', s1);
     from = s1;
   }
-  const end = a.follow(who, from, until, { gap });
+  const end = a.follow(who, from, until, { gap, side });
   who.hand(hand, t - 8, { right: 0.26 * k, up: 0.2, forward: -0.02 }, { frames: 8, until });
   const ring = (f: number) => onHead(a.pose(f), 0.62, 0, 0.012 * a.size).at;
   return { hand, end: Math.max(end, until), rope: (f) => ropeBetween(who.handPoint(f, hand), ring(f), long, a.floor(0, 0) + 0.012) };

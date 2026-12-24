@@ -138,33 +138,33 @@ export const ACTS: Record<string, Act> = {
   },
   hold: (kind, o, who) => {
     const a = beast(kind, { age: 0.2, ...o });
-    const h = role(who, { at: [0.9, 0.6], facing: -1.5 });
+    const h = role(who, { at: [0.7, -0.7], facing: -1.5 });
     const r = hold(h, a, 0, 80);
     void r;
     return [a, h];
   },
   jumpUp: (kind, o, who) => {
-    const a = beast(kind, { ...o, at: [-1.6, 0] }) as Pawed;
-    const h = role(who, { at: [0, 0], facing: -1.2 });
+    const a = beast(kind, { ...o, at: [-0.9, 0] }) as Pawed;
+    const h = role(who, { at: [0.75, 0], facing: -1.1 });
     jumpUp(a, h, 4);
     return [a, h];
   },
   fetch: (kind, o, who) => {
-    const a = beast(kind, { ...o, at: [0.4, 0.55] }) as Pawed;
-    const h = role(who, { at: [0, 0], facing: 0.6 });
-    const g = fetch(h, a, [4, 0.3], 0);
+    const a = beast(kind, { ...o, at: [-1.1, 0.45], facing: 1 }) as Pawed;
+    const h = role(who, { at: [-1.5, 0], facing: 0.6 });
+    const g = fetch(h, a, [2.4, 0.3], 0);
     return Object.assign([a, h], { more: (f: number) => <Ball at={g.at(f)} /> });
   },
   lead: (kind, o, who) => {
-    const a = beast(kind, { wear: ['halter'], ...o, at: [-1.6, 0] });
-    const h = role(who, { at: [0, 0], facing: 1.57 });
-    h.walkTo([5, 0], 6);
+    const a = beast(kind, { wear: ['halter'], ...o, at: [-3, 0.1] });
+    const h = role(who, { at: [-0.9, 0.1], facing: 1.57 });
+    h.walkTo([4, 0.1], 6);
     const l = lead(h, a, 6, 150, {});
     return Object.assign([a, h], { more: (f: number) => <Rope points={l.rope(f)} /> });
   },
   stubborn: (kind, o, who) => {
-    const a = beast(kind, { wear: ['halter'], ...o, at: [-1.5, 0] });
-    const h = role(who, { at: [0, 0], facing: -1.57 });
+    const a = beast(kind, { wear: ['halter'], ...o, at: [-0.6, 0] });
+    const h = role(who, { at: [1.35, 0.1], facing: -1.4 });
     const l = lead(h, a, 2, 90, { stubborn: [4, 80], long: 1.1 });
     return Object.assign([a, h], { more: (f: number) => <Rope points={l.rope(f)} /> });
   },
@@ -224,6 +224,21 @@ export const RideCam: React.FC<RideCamProps> = ({ kind = 'horse', style = '3d', 
       <Stage shots={[{ f: 0, pos: add(at, [Math.sin(dir) * far, high - look, Math.cos(dir) * far]), look: at }]} fov={20} span={4} fog={[14, 34]} wall="#efe6d6" floor="#e3c9a2">
         {cast.map((c, i) => <Figure key={i} actor={c} frame={f} />)}
         {cast.more?.(f)}
+      </Stage>
+    </FigureSettings>
+  );
+};
+
+/** For `npm run speed`: a running herd, or as many people walking in the same place. */
+export const HerdSpeed: React.FC<{ count?: number; style?: FigureStyle; people?: boolean; kind?: string }> = ({ count = 12, style = '3d', people = false, kind = 'cow' }) => {
+  const f = useCurrentFrame();
+  const all = usePlay((): (Actor | Creature)[] => people
+    ? Array.from({ length: count }, (_, i) => { const a = role((['farmer', 'student', 'doctor', 'king'] as RoleName[])[i % 4], { at: [((i % 4) - 1.5) * 0.9, -Math.floor(i / 4) * 1.4], facing: 0.4, seed: i }); a.walkTo([((i % 4) - 1.5) * 0.9 + 2, -Math.floor(i / 4) * 1.4 + 1], 0); return a; })
+    : herd(kind, count, { at: [-1, -2], wide: 6, to: [6, -1], doing: 'trot' }));
+  return (
+    <FigureSettings style={style}>
+      <Stage shots={[{ f: 0, pos: [1.5, 2.4, 9], look: [0, 0.7, -1.5] }]} fov={36} span={7} wall="#8fb7e8" floor="#c9c48f">
+        {all.map((a, i) => <Figure key={i} actor={a} frame={f} />)}
       </Stage>
     </FigureSettings>
   );

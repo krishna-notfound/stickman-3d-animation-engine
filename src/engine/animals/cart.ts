@@ -76,11 +76,15 @@ export class Trailer {
 export interface WheelPoint { side: Side; /** The middle of the wheel, and where it touches the ground. */ hub: Vec3; at: Vec3; radius: number; /** How far it has turned, in radians. */ turn: number; /** Half width of the rim, and the load on it in kilograms. */ wide: number; load: number }
 export class Cart extends Trailer {
   readonly o: Required<Omit<CartOptions, 'ground'>>;
+  /** Slope of the shafts when everything stands still. */
+  private readonly rise: number;
   private people: { who: Actor; from: number; until: number }[] = [];
   constructor(team: Creature | Creature[], o: CartOptions = {}) {
     const first = Array.isArray(team) ? team[0] : team;
     const shaft = o.shaft ?? 0.75 * first.look.build.length * first.size + 0.45;
     super(team, shaft, o.ground);
+    const p = drawPoint(first.pose(0), 1);
+    this.rise = (p[1] - (o.wheel ?? 0.36)) / shaft;
     this.o = { wheel: 0.36, wide: 0.92, long: 1.05, color: '#b07a45', accent: '#c8473a', ...o, shaft };
   }
   /** The two wheels on a frame: for drawing, and for ground that gives way. */
@@ -108,7 +112,10 @@ export class Cart extends Trailer {
     const ties = this.ties(f);
     const all = ties.flatMap((t) => [t.L, t.R]);
     const mid = mul(all.reduce((s, p) => add(s, p), [0, 0, 0] as Vec3), 1 / all.length);
-    const z = norm(sub(mid, add(at, [0, 0.06, 0])));
+    // The box stays level and only nods with the animal; the shafts rise to it.
+    const pull = sub(mid, at);
+    const flat = Math.hypot(pull[0], pull[2]);
+    const z = norm([pull[0], flat * (0.02 + 0.12 * (pull[1] / flat - this.rise)), pull[2]]);
     const across = norm(sub(l.hub, r.hub));
     const y = norm([z[1] * across[2] - z[2] * across[1], z[2] * across[0] - z[0] * across[2], z[0] * across[1] - z[1] * across[0]]);
     return { at, x: across, y, z, ties };
