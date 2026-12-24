@@ -36,6 +36,11 @@ export interface Hold {
 const G = 9.8 / 900;
 const STEPS = 6;
 const ROUNDS = 5;
+/** The most a hand or body draws cloth to itself in one frame, in metres. */
+const PULL = 0.1;
+/** The fastest free cloth moves in one frame. */
+const TOP = 0.17;
+const aim = [0, 0, 0];
 
 export class Simulation {
   readonly cloth: Cloth;
@@ -160,14 +165,26 @@ export class Simulation {
           const q = w >= 0.999 ? 1 : 1 - (1 - w) ** (1.6 / ROUNDS);
           // Where a point was not held before there is nothing to travel from.
           const go = was.firm[i] > 0;
+          let far = 0;
+          let own = 0;
           for (let k = 0; k < 3; k++) {
             const t = go ? was.to[j + k] + (to[j + k] - was.to[j + k]) * u : to[j + k];
-            x[j + k] += (t - x[j + k]) * q;
+            aim[k] = (t - x[j + k]) * q;
+            far += aim[k] * aim[k];
+            if (go && w >= 0.999 && was.firm[i] >= 0.999) own += (to[j + k] - was.to[j + k]) ** 2;
           }
+          // What is far from its place comes there quickly, but never in one jump.
+          const reach = (PULL + Math.sqrt(own) * 1.3) / STEPS / (ROUNDS * 0.6);
+          const cut = far > reach * reach ? reach / Math.sqrt(far) : 1;
+          for (let k = 0; k < 3; k++) x[j + k] += aim[k] * cut;
         }
       }
       for (let i = 0; i < N; i++) {
         const j = i * 3;
+        // A thread that was pulled tight and let go does not shoot off.
+        const d = Math.hypot(x[j] - old[j], x[j + 1] - old[j + 1], x[j + 2] - old[j + 2]);
+        const cap = (next.firm[i] >= 0.999 && was.firm[i] >= 0.999 ? 9 : TOP + 0.08 * next.firm[i]) / STEPS;
+        if (d > cap) for (let k = 0; k < 3; k++) x[j + k] = old[j + k] + ((x[j + k] - old[j + k]) * cap) / d;
         if (next.push && next.firm[i] < 0.6 && next.push(x, j, c.thick[i])) {
           // Cloth that touches something slides slowly.
           for (let k = 0; k < 3; k++) old[j + k] += (x[j + k] - old[j + k]) * 0.35;

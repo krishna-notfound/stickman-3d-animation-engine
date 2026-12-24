@@ -18,6 +18,8 @@ import { makeLimbs, poseLimbs, solidHand } from '../src/engine/solid/limbs.ts';
 import { buildOutfit, buildTorso } from '../src/engine/solid/torso.ts';
 import { dressLimb, limbPath } from '../src/engine/bands.ts';
 import { SLOTS } from '../src/engine/custom.ts';
+import { held } from '../src/engine/held/held.ts';
+import { HELD_ACTS } from '../src/sheets/held-acts.ts';
 import { WEAR_POSES } from '../src/sheets/wear-poses.ts';
 import { COVERS, headAngles, headFrame, headSeen, type Berth } from '../src/engine/rest.ts';
 
@@ -731,5 +733,70 @@ const insideOf = (P: ArrayLike<number>, tris: number[], p: Vec3): boolean => {
   }
   check('feet stay inside their shoes, legs inside their boots, in every pose', shoes.length >= 5 && seen > 5000 && !out, `${out} of ${seen} points come out of ${shoes.length} kinds in ${WEAR_POSES.length} poses ${worst}`);
   check('boot shafts and cuffs fit the leg and bend with the shin', loose < 0.0145 && askew < 0.45, `at most ${mm(loose)} of room, ${((askew * 180) / Math.PI).toFixed(0)} degrees off a bent shin`);
+}
+{
+  // Clothes in the hands: they hang from the hands, stay out of the body, never jump, and end exactly as the worn ones.
+  let miss = 0;
+  let missAt = '';
+  let inside = 0;
+  let insideAt = '';
+  let fast = 0;
+  let fastAt = '';
+  let end = 0;
+  let endAt = '';
+  const wrong: string[] = [];
+  const t0 = performance.now();
+  let frames = 0;
+  for (const [name, act] of Object.entries(HELD_ACTS)) for (const style of ['2d', '3d'] as const) {
+    const a = act({ facing: 0.5, style });
+    const on = a.marks.on;
+    if (on !== undefined) {
+      const has = (f: number) => JSON.stringify(a.thing.dressOf(a.who.look, f)).includes(`"${a.thing.name}"`);
+      if (has(on - 1) || !has(on) || a.thing.shows(on) || !a.thing.shows(on - 1)) wrong.push(name);
+    }
+    if (a.thing.kind === 'hat') {
+      if (on === undefined) continue;
+      const p = a.who.pose(on);
+      const h = a.thing.hatAt(on, p);
+      const d = dist(h.at, p.headCenter) + Math.hypot(...h.turn);
+      if (d > end) [end, endAt] = [d, name];
+      continue;
+    }
+    let last: Float32Array | undefined;
+    for (let f = 0; f < a.end; f++) {
+      if (!a.thing.shows(f)) { last = undefined; continue; }
+      frames++;
+      const { x, pattern } = a.thing.at(f, style);
+      const m = a.thing.misses(f, style);
+      if (m > miss) [miss, missAt] = [m, `${name} ${f}`];
+      if (last) for (let j = 0; j < x.length; j += 3) { const v = Math.hypot(x[j] - last[j], x[j + 1] - last[j + 1], x[j + 2] - last[j + 2]); if (!(v <= fast)) [fast, fastAt] = [v, `${name} ${f}`]; }
+      last = Float32Array.from(x);
+      const p = a.who.pose(f);
+      const F = torsoFrame(p);
+      const B = beanOf(p.build);
+      let deep = 0;
+      for (let j = 0; j < x.length; j += 3) {
+        const d = sub([x[j], x[j + 1], x[j + 2]], F.at);
+        const h = dot(d, F.y) / F.tall;
+        if (h < 0.02 || h > B.y1 - 0.08) continue;
+        const [w, dp] = B.at(h);
+        if (Math.hypot(dot(d, F.x) / (w * F.fat), dot(d, F.z) / (dp * F.fat)) < 0.9) deep++;
+      }
+      if (deep / pattern.cloth.n > inside) [inside, insideAt] = [deep / pattern.cloth.n, `${name} ${f}`];
+    }
+    if (on !== undefined) { const d = a.thing.offBody(on, style); if (d > end) [end, endAt] = [d, `${name} ${style}`]; }
+  }
+  check('held cloth hangs from the hands', miss < 0.005, `at most ${mm(miss)} away (${missAt})`);
+  check('held cloth stays outside the body', inside < 0.08, `at most ${(inside * 100).toFixed(0)}% of its points inside (${insideAt})`);
+  check('held cloth never jumps', fast < 0.3, `fastest point ${mm(fast)} in one frame (${fastAt}); ${((performance.now() - t0) / frames).toFixed(1)} ms a frame`);
+  check('putOn ends exactly as the worn garment, and only then it is worn', end < 0.004 && !wrong.length, `${mm(end)} off (${endAt}) ${wrong.join()}`);
+  const [u, v] = [HELD_ACTS['jacket on']({}), HELD_ACTS['jacket on']({})];
+  const late = u.thing.at(70, '2d').x;
+  v.thing.at(20, '2d');
+  const same = [70, 33, 70].every((f) => { const q = v.thing.at(f, '2d').x; return f !== 70 || q.every((n, i) => n === late[i]); });
+  check('held cloth is the same in any order of frames', same, 'frame 70 asked first and last');
+  let said = '';
+  try { held(actor({}), 'boots'); } catch (e) { said = (e as Error).message; }
+  check('what cannot be held is refused in plain words', /hand or foot/.test(said), said);
 }
 process.exit(failed ? 1 : 0);

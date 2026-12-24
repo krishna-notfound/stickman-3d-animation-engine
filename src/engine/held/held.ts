@@ -206,7 +206,7 @@ export class Held {
       if (first && this.o.from && this.o.from !== 'hands') this.reach(s, p, t, n);
       else if (!first) this.takeHold(s, p, t + n * 0.5);
     }
-    if (!first) this.letGo(t + n * 0.5 + 6, 4, (g) => !(g.side && (g.at === l || g.at === r) && g.t1 === Infinity));
+    if (!first) this.letGo(t + n * 0.5 + 6, 4, (g) => !((g.side === 'L' && g.at === l) || (g.side === 'R' && g.at === r)));
     a.lookAt((f) => a.bodyPoint(f, side, up * 0.7, fwd), t + 3);
     a.note('holdUp', t, t + n);
     return { start: t, end: t + n };
@@ -214,7 +214,7 @@ export class Held {
   /** The hand takes a place of the cloth: the cloth comes to it within a few frames. */
   private takeHold(s: Side, at: string, t: number, frames = 7): void {
     if (this.grips.some((g) => g.side === s && g.at === at && g.t1 > t)) return;
-    this.letGo(t + frames, 3, (g) => g.side === s && g.at !== at);
+    this.letGo(t + frames * 0.4, frames * 0.5, (g) => (g.side === s) !== (g.at === at));
     this.grip(at, s, t, { in: frames });
   }
   private reach(s: Side, at: string, t: number, n: number): void {
@@ -800,7 +800,9 @@ export class Held {
           if (w > 0) pull(t.first + i, lerp3(path[k], path[k + 1], x - k), w >= 0.999 && go >= 0.12 ? 1 : w * 0.9);
         }
       }
-      for (const g of this.grips) {
+      const kept = new Set<number>();
+      // Hands first: what they hold firmly nothing else can pull away.
+      for (const g of [...this.grips].sort((a, b) => (b.side ? 1 : 0) - (a.side ? 1 : 0))) {
         const w = g.firm * (g.t0 < -1e5 ? 1 : ramp(f, g.t0, g.t0 + g.in)) * (Number.isFinite(g.t1) ? 1 - ramp(f, g.t1, g.t1 + g.out) : 1);
         if (w <= 0) continue;
         let list = points.get(g.at);
@@ -808,13 +810,15 @@ export class Held {
         const q = g.to(f, pose, style);
         const spread = list.length > 1 ? this.along(list, p, pose, g.at) : undefined;
         list.forEach((i, j) => {
-          // A firm hand wins over everything else.
+          if (kept.has(i)) return;
           const v = spread ? add(q, spread[j]) : q;
-          if (w >= 0.999) { firm[i] = 0; pull(i, v, 1); } else pull(i, v, w * w * 1.2);
+          if (w >= 0.999) { firm[i] = 0; pull(i, v, 1); kept.add(i); } else pull(i, v, w * w * 1.2);
         });
       }
       for (let i = 0; i < n; i++) firm[i] = Math.min(1, firm[i]);
-      const left = p.sheet?.az.length ? this.facing(p, pose, f) : undefined;
+      // While it is being put on, the body gives it its shape.
+      const busy = on > 0 || this.sleeves.L.at(f) > 0 || this.sleeves.R.at(f) > 0;
+      const left = p.sheet?.az.length && !busy ? this.facing(p, pose, f) : undefined;
       return { to, firm, front: left, floor: pose.root[1], wind: this.o.wind, push: outOf(pose, { style, head: !this.overHead(f), arms: this.arms(f) }) };
     };
     // The first shape: as worn when it is taken off, otherwise hanging from where it is held.
@@ -970,7 +974,7 @@ export class Held {
     const pose = this.actor.pose(f);
     let worst = 0;
     for (const g of this.grips) {
-      if (!g.side || f < g.t0 + g.in || f > g.t1) continue;
+      if (!g.side || f < g.t0 + g.in + 3 || f > g.t1) continue;
       const i = this.pick(pattern, g.at)[0];
       worst = Math.max(worst, Math.hypot(...sub([x[i * 3], x[i * 3 + 1], x[i * 3 + 2]], g.to(f, pose, style))));
     }
@@ -979,6 +983,19 @@ export class Held {
   /** Hands at the rim of a hat. */
   fistsAt(f: number): Side[] {
     return (['L', 'R'] as const).filter((s) => this.rimHands.some((r) => r.sides.includes(s) && f >= r.t0 && f < r.t1));
+  }
+  /** How far the cloth is from where it lies when it is worn, at most, in metres. For checks. */
+  offBody(f: number, style: Style): number {
+    const { x, pattern } = this.at(f, style);
+    const pose = this.actor.pose(f);
+    let worst = 0;
+    const far = (i: number, q: Vec3) => { worst = Math.max(worst, Math.hypot(x[i * 3] - q[0], x[i * 3 + 1] - q[1], x[i * 3 + 2] - q[2])); };
+    this.dressed(pattern, pose, f, 1, pattern.sheet?.az.map(() => 0) ?? [], style, (i, q) => far(i, q));
+    for (const t of pattern.tubes) if (t.side) {
+      const path = armOf(pose, t.side, style, this.actor.look.art?.limb ?? 1);
+      for (let i = 0; i < t.n; i++) { const u = ((t.reach! * i) / (t.n - 1)) * (path.length - 1); const k = Math.min(path.length - 2, Math.floor(u)); far(t.first + i, lerp3(path[k], path[k + 1], u - k)); }
+    }
+    return worst;
   }
   /** The design of the wearer with or without this piece. */
   dressOf(base: Look, f: number, on = this.isWorn(f)): Look {
