@@ -61,7 +61,7 @@ export class Upright extends Pawed {
     const up = -b.length * 0.955;
     this.pulse('front', from, up, 14, hold, out).pulse('anchor', from, -0.5, 8, hold + 4, out).pulse('hind', from, -0.02 * b.hip, 12, hold, out);
     // The head looks ahead again, and the arms hang before the belly.
-    this.pulse('neck', from, 0.1, 12, hold, out).pulse('face', from, -0.1, 12, hold, out);
+    this.pulse('neck', from, 0.1, 12, hold, out).pulse('face', from, 0.42, 12, hold, out);
     const hands = b.fore.blade + b.fore.arm + b.fore.cannon;
     for (const [leg, d] of [['LF', 0], ['RF', 1.7]] as const) {
       this.foot(leg, from + 1, (f) => [b.track[1] * 1.25, b.hip + b.length * 0.94 - hands * 0.82 + 0.03 * hands * Math.sin(f * 0.07 + d), hands * 0.42 + 0.04 * hands * Math.sin(f * 0.05 + d)], { in: 12, until, out, pitch: 1.25 });

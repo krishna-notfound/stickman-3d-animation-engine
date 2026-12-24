@@ -1,7 +1,7 @@
 /** Sheets for judging the looks of animals: every side of several kinds, a true-size row beside a person, and faces. */
 import React from 'react';
 import { useCurrentFrame, useVideoConfig } from 'remotion';
-import { animal, Beast, Figure, FigureSettings, role, StageContext, useStage, type AnimalOptions, type Creature, type FigureStyle, type Vec3 } from '../engine';
+import { add, animal, Beast, Figure, FigureSettings, mul, role, StageContext, useStage, type AnimalOptions, type Creature, type FigureStyle, type Vec3 } from '../engine';
 import { Stage, usePlay } from '../demo/Stage';
 
 /** Shows a piece of the world at another place and size. */
@@ -42,27 +42,30 @@ export const BeastGrid: React.FC<BeastGridProps> = ({ kinds = ['cow'], style = '
 };
 
 /** Several kinds in one line at their true size, with a person. */
-export const BeastRow: React.FC<{ kinds?: string[]; style?: FigureStyle; facing?: number; gap?: number; tall?: number; options?: AnimalOptions; each?: Record<string, AnimalOptions>; at?: number }> = ({ kinds = ['cow'], style = '2d', facing = Math.PI / 2, gap = 0.3, tall = 2.4, options = {}, each = {}, at = 0 }) => {
+export const BeastRow: React.FC<{ kinds?: string[]; style?: FigureStyle; facing?: number; gap?: number; tall?: number; options?: AnimalOptions; each?: Record<string, AnimalOptions>; at?: number; /** Size of the picture, when it is one row of several. */ box?: [number, number] }> = ({ kinds = ['cow'], style = '2d', facing = Math.PI / 2, gap = 0.3, tall = 2.4, options = {}, each = {}, at = 0, box }) => {
   const f = useCurrentFrame() + at;
   const all = usePlay(() => {
-    const turned = Math.abs(Math.sin(facing));
     let x = 0.9;
     const list = kinds.map((k) => {
-      const probe = animal(k);
-      const b = probe.look.build;
-      const w = probe.size * (turned * (b.length + b.neck.length * 1.2 + b.head.length) + (1 - turned) * 0.9) * 0.5;
-      const a = animal(k, { ...options, ...each[k], at: [x + w, 0], facing });
-      x += w * 2 + gap;
+      // As much room as it needs before and behind its middle.
+      const p = animal(k, { ...options, ...each[k], facing }).pose(0);
+      const tips = [...p.trunk.map((t) => t.at), ...p.tail, add(p.head.at, mul(p.head.z, p.build.head.length * p.size))].map((q) => q[0] - p.root[0]);
+      // The train is gear, longer than the tail itself.
+      if (k === 'peacock') tips.push(-1.55);
+      const side = Math.max(...p.trunk.map((t) => t.half)) * Math.abs(Math.cos(facing));
+      const a = animal(k, { ...options, ...each[k], at: [x + side - Math.min(...tips), 0], facing });
+      x += Math.max(...tips) - Math.min(...tips) + side * 2 + gap;
       return a;
     });
     return { list, wide: x, who: role('farmer', { at: [0.35, 0], facing: 0.3 }) };
   });
   const c = all.wide / 2;
-  const video = useVideoConfig();
+  const full = useVideoConfig();
+  const video = { width: box?.[0] ?? full.width, height: box?.[1] ?? full.height };
   const high = Math.max(tall, (all.wide + 0.3) * (video.height / video.width));
   return (
     <FigureSettings style={style}>
-      <Stage shots={[{ f: 0, pos: [c, high * 0.62, 24], look: [c, high * 0.45, 0] }]} fov={(2 * Math.atan(high / 2 / 24) * 180) / Math.PI} span={Math.max(6, all.wide * 0.6)} focus={[c, 0.8, 0]} wall="#efe6d6" floor="#e6cfae" fog={[60, 90]}>
+      <Stage shots={[{ f: 0, pos: [c, high * 0.56, 24], look: [c, high * 0.44, 0] }]} fov={(2 * Math.atan(high / 2 / 24) * 180) / Math.PI} span={Math.max(6, all.wide * 0.6)} focus={[c, 0.8, 0]} wall="#efe6d6" floor="#e6cfae" fog={[60, 90]} width={video.width} height={video.height}>
         <Figure actor={all.who} frame={f} />
         {all.list.map((a, i) => <Beast key={i} animal={a} frame={f} style={style} />)}
       </Stage>
@@ -92,4 +95,17 @@ export const BeastFaces: React.FC<{ kinds?: string[]; moods?: string[]; style?: 
       })}
     </FigureSettings>
   );
+};
+
+/** All kinds at their true size, sorted into rows by size, each row with the same person. */
+export const SHEET_ROWS: [string[], number, number][] = [
+  [['elephant', 'african elephant', 'camel'], 3.5, 0.45], [['horse', 'cow', 'zebu', 'bull', 'buffalo'], 2, 0.3], [['ox', 'bactrian camel', 'donkey', 'mule', 'elephant calf'], 2, 0.3],
+  [['deer', 'doe', 'tiger', 'lion', 'lioness', 'bear'], 2, 0.25], [['calf', 'goat', 'sheep', 'ram', 'pig', 'boar', 'sloth bear'], 1.4, 0.25],
+  [['dog', 'shepherd', 'dachshund', 'monkey', 'langur', 'fawn', 'kid', 'piglet'], 1, 0.2], [['peacock', 'eagle', 'owl', 'rooster', 'hen', 'duck', 'cat', 'puppy'], 0.8, 0.14],
+  [['crow', 'pigeon', 'parrot', 'sparrow', 'chick', 'duckling', 'kitten', 'rabbit', 'mouse', 'fish'], 0.42, 0.06], [['snake', 'cobra'], 0.6, 0.1],
+];
+export const BeastSheet: React.FC<{ style?: FigureStyle; facing?: number }> = ({ style = '2d', facing = 1.15 }) => {
+  const { width, height } = useVideoConfig();
+  const [w, h] = [width / 2, height / 5];
+  return <>{SHEET_ROWS.map(([kinds, tall, gap], i) => <div key={i} style={{ position: 'absolute', left: (i % 2) * w, top: Math.floor(i / 2) * h, width: w - 4, height: h - 4, overflow: 'hidden' }}><BeastRow kinds={kinds} tall={tall} gap={gap} style={style} facing={facing} box={[Math.round(w), Math.round(h)]} at={20} /></div>)}</>;
 };
