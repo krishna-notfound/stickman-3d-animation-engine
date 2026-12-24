@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { useCurrentFrame } from 'remotion';
-import { actor, Figure, FigureSettings, horse, type Actor, type FigureStyle, type Vec3, type Wear } from '../engine';
+import { actor, animal, brush, InHand, lead, role, Rope, type Creature, type Walker, Bull, Figure, FigureSettings, horse, type Actor, type FigureStyle, type Vec3, type Wear } from '../engine';
 import { forwardOf, rightOf, twoBone } from '../engine/math';
 import { Stage } from '../demo/Stage';
 import { HELD_ACTS } from '../sheets/held-acts';
@@ -47,5 +47,34 @@ const SitCase: React.FC<{ n: number }> = ({ n }) => {
   const a = useMemo(() => { const who = actor({ look: { hair: { style: 'short', color: '#4a2c1d' }, hat: { style: 'none' }, outfit: { style: 'plain', color: '#dfe6f0' }, wear: [{ style: SKIRTS[Math.floor(n / 4) % 4] }] } as never, facing: yaw }); if (n % 2) kneelDown(who); else who.sit(0, { height: 0.45 }); return who; }, [n]);
   return <FigureSettings style={style}><Stage shots={[{ f: 0, pos: [0, 1.2, 4], look: [0, 0.75, 0] }]} span={3}><Figure actor={a} frame={60} /></Stage></FigureSettings>;
 };
-const PolishTmp: React.FC = () => { const n = useCurrentFrame(); return n < 48 ? <Case key={n} n={n} /> : n < 64 ? <HeldCase key={n} n={n - 48} /> : <SitCase key={n} n={n - 64} />; };
-export const demo = { id: 'PolishTmp', width: 800, height: 800, frames: 96, component: PolishTmp };
+const PAIRS: [string, number, '2d' | '3d'][] = [['pull', 110, '2d'], ['pull', 110, '3d'], ['look', 50, '2d'], ['look', 50, '3d'], ['two', 62, '2d'], ['two', 62, '3d'], ['two', 70, '3d'], ['sword', 62, '2d'], ['sword', 62, '3d'], ['brush', 76, '2d'], ['brush', 76, '3d'], ['charge', 76, '3d']];
+const PairCase: React.FC<{ n: number }> = ({ n }) => {
+  const [what, f, style] = PAIRS[n];
+  const p = useMemo((): { all: (Actor | Creature)[]; rope?: (f: number) => Vec3[]; mid: Vec3; sword?: Actor } => {
+    if (what === 'pull' || what === 'look') {
+      const a = animal('donkey', { at: [-1.6, 0], facing: Math.PI / 2, wear: ['halter'] }) as Walker;
+      const h = role('farmer', { at: [what === 'look' ? 0.35 : 0, 0], facing: what === 'look' ? -Math.PI / 2 : Math.PI / 2 });
+      if (what === 'pull') h.walkTo([1.5, 0], 10);
+      const l = lead(h, a, 2, 220, { stubborn: what === 'look' ? [4, 80] : [80, 140] });
+      const m = h.rootAt(f);
+      return { all: [a, h], rope: l.rope, mid: [m[0] - 0.7, 0.8, 0] };
+    }
+    if (what === 'brush') { const a = horse({ coat: 'grey', at: [0, 0], facing: Math.PI / 2 }); const h = role('farmer', { at: [0, -1.4], facing: 0 }); brush(h, a, 0, 130); return { all: [a, h], mid: [0, 1, 0] }; }
+    if (what === 'charge') { const a = animal('bull', { at: [-5, 0], facing: Math.PI / 2 }) as Bull; const h = role('student', { at: [0, 0], facing: -Math.PI / 2 }); a.charge(h, 0); return { all: [a, h], mid: [-1, 0.9, 0] }; }
+    const h = horse({ coat: 'chestnut', wear: ['saddle', 'bridle'] });
+    h.go([[9, 0], [60, 0]], 0, { gait: 'gallop' });
+    const a = role('warrior', {});
+    a.ride(h, 0);
+    const all: (Actor | Creature)[] = [h, a];
+    if (what === 'two') { const k = role('child', {}); k.ride(h, 0, Infinity, { seat: 1 }); all.push(k); } else a.hand('R', 30, { right: 0.35, up: 0.95, forward: 0.1 }, { frames: 10 });
+    const m = a.pose(f).hips;
+    return { all, mid: [m[0], 1.1, m[2]], sword: what === 'sword' ? a : undefined };
+  }, [n]);
+  return <FigureSettings style={style}><Stage shots={[{ f: 0, pos: [p.mid[0] + 0.8, 1.6, p.mid[2] + 6], look: p.mid }]} span={4} focus={p.mid}>
+    {p.all.map((a, i) => <Figure key={i} actor={a as Actor} frame={f} />)}
+    {p.rope && <Rope points={p.rope(f)} />}
+    {p.sword && <InHand actor={p.sword} frame={f} side="R"><mesh position={[0, 0.35, 0]}><boxGeometry args={[0.05, 0.8, 0.015]} /><meshStandardMaterial color="#cfd6e2" /></mesh></InHand>}
+  </Stage></FigureSettings>;
+};
+const PolishTmp: React.FC = () => { const n = useCurrentFrame(); return n < 48 ? <Case key={n} n={n} /> : n < 64 ? <HeldCase key={n} n={n - 48} /> : n < 96 ? <SitCase key={n} n={n - 64} /> : <PairCase key={n} n={n - 96} />; };
+export const demo = { id: 'PolishTmp', width: 800, height: 800, frames: 108, component: PolishTmp };

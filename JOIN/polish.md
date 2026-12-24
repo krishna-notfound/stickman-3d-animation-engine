@@ -12,7 +12,11 @@
    and after the line about `pet`:
    `- A bird sits on `on: 'hand'`, `'arm'` or `'head'`. There is no room on a shoulder: take the arm.`
 
-`JOIN/PolishTmp.tsx.txt` is the picture sheet used for judging (copy it to `src/examples/PolishTmp.tsx`, then `node scripts/shot.mjs PolishTmp 0,1,2 0.5`; frames 0 to 95). It is not meant for `main`.
+`JOIN/PolishTmp.tsx.txt` is the picture sheet used for judging (copy it to `src/examples/PolishTmp.tsx`, then `node scripts/shot.mjs PolishTmp 0,1,2 0.5`; frames 0 to 107). It is not meant for `main`. `JOIN/PolishBench.tsx.txt` measures the parts of an ink figure with held clothes inside the browser.
+
+## Speed of held clothes in ink: what is left
+
+Measured in the browser for ten people: a bare figure 95 ms, with held cloth 298 ms, of which about 140 ms are the browser filling some 1500 small triangles a person. Fewer, larger paths do not help (tried). What would: filling the triangles ourselves into a pixel buffer and drawing that as one image.
 
 ## Wishes for files of others
 
