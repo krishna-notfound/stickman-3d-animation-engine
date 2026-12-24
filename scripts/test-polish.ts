@@ -214,5 +214,32 @@ function inked(act: ReturnType<(typeof HELD_ACTS)[string]>, f: number, m: number
   check('scarf on: shaded alike before and after it changes to the worn one', sum / n / 3 < 10, `colours differ by ${(sum / n / 3).toFixed(1)} of 255 on ${n} pixels`);
 }
 
+// ---------------------------------------------------------------- d. skirts of people who sit
+for (const style of ['dress', 'long kurta', 'tunic']) for (const facing of [0, 0.5]) {
+  const who = person([{ style }], { facing });
+  who.sit(0, { height: 0.45 });
+  const p = who.pose(40);
+  const F = torsoFrame(p);
+  const c = new Canvas(300);
+  const v = cameraView(p.root, [0, 1.2, 6]);
+  const eye = v.toEye!(p.hips);
+  const m = 420;
+  const deep = (q: Vec3) => dot(sub(q, p.hips), eye) * m;
+  const flat = (q: Vec3) => { const s = v.project(q); return { x: 150 + s.x * m, y: 150 - (s.y - 0.45) * m }; };
+  const hang = drape(p, F);
+  const w = wornParts(who.look, p.build).find((q) => q.name === style)!;
+  for (const half of ['behind', 'front'] as const) sketch(c as unknown as CanvasRenderingContext2D, partSculpt(w, p.build, true)!, {
+    half, eps: 0.02 * m, near: half === 'front', around: 0.12 * m, line: 0.0135 * m, ink: INK, lit: -1,
+    project: (q) => { const e = [0, 1, 2].map((k) => F.at[k] + F.x[k] * q[0] + F.y[k] * q[1] + F.z[k] * q[2]) as Vec3; return { ...flat(e), z: deep(e) }; },
+    hang: (q) => { const e = hang(q); return { ...flat(e.at), z: deep(e.at) - deep(e.core), deep: deep(e.at), core: deep(e.core) }; },
+  });
+  // The lower edge of the cloth, column by column: a hem that goes all the way round is lowest in the middle, not at both ends.
+  const low: number[] = [];
+  for (let x = 0; x < 300; x++) { let y = -1; for (let i = 0; i < 300; i++) if (c.img[(i * 300 + x) * 3] >= 0) y = i; if (y >= 0) low.push(y); }
+  const n = low.length;
+  const [ends, middle] = [Math.max(...low.slice(0, n * 0.2), ...low.slice(n * 0.8)), Math.max(...low.slice(n * 0.4, n * 0.6))];
+  check(`${style} of somebody who sits, turned ${facing}: the hem is closed, no flaps`, ends - middle < 0.025 * m, `ends of the hem ${cm((ends - middle) / m)} below its middle`);
+}
+
 console.log(failed ? `${failed} checks failed` : 'All polish checks passed');
 process.exit(failed ? 1 : 0);

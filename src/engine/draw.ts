@@ -1965,7 +1965,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
   const hang = (p: Vec3) => {
     const q = (hanging ??= drape(pose, F))(p);
     const s = px(q.at);
-    return { x: s.x, y: s.y, z: (depth(q.at) - depth(q.core)) * M };
+    return { x: s.x, y: s.y, z: (depth(q.at) - depth(q.core)) * M, deep: depth(q.at) * M, core: depth(q.core) * M };
   };
   const loosely = saddleOf(pose) ? trailOf(pose, F) : null;
   /** Capes and scarf ends of a rider. */

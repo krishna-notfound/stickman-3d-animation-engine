@@ -146,6 +146,14 @@ export function drape(p: Pose, F: Frame): (q: Vec3) => { at: Vec3; core: Vec3 } 
     const full = Math.max(d * F.fat, tight);
     // Over level thighs the cloth lies down: it rests on the legs and does not stand open like a bell.
     let reach = lerp(full, Math.max(tight, full * 0.3), q[1] < 0 ? v.level * Math.abs(dir[1]) * (dir[1] > 0 ? 1 : 0.55) : 0);
+    // It falls down beside level thighs and lies on the seat: no flap stands out at the sides or hangs under them.
+    if (q[1] < 0 && v.level > 0) {
+      const lap = Math.abs(dot(v.half, v.x)) + 0.075;
+      const thick = 0.062;
+      const side = Math.hypot(ux / lap, uz / thick);
+      const round = 1 / Math.max(1e-6, side);
+      reach = lerp(reach, Math.min(reach, round), v.level * smooth(-q[1], 0.05, 0.16));
+    }
     if (q[1] >= 0 && lies > 0 && dir[1] > 0) {
       // Cloth round a chest that lies down rests on it.
       const [bw, bd] = B.at(q[1]);
@@ -278,10 +286,12 @@ export function turn3(p: Vec3, r: Vec3): Vec3 {
  * Draw a sculpted part as ink art: soft flat colour with an outline round every piece.
  * This is how one 3D definition also appears on the 2D figure.
  */
-export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; /** For cloth that hangs: `z` measured from the middle of the skirt. */ trail?: (t: Trail) => (p: Vec3) => { x: number; y: number; z: number }; hang?: (p: Vec3) => { x: number; y: number; z: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; eps?: number; /** Pieces deeper than this, in pixels, that go round the wearer are split into a far and a near side. */ around?: number; /** Leave out faces on the far side: the inside of a belt or skirt behind the body. */ near?: boolean; flat?: boolean; /** For shadows: the outline shape only. */ solid?: boolean; /** Only the loose cloth on the left (1) or right (-1) of a rider, for the card on that side of the animal. */ side?: 1 | -1 | 0; /** Only what is nearer than this, in pixels. */ beyond?: number }): void {
+export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; /** For cloth that hangs: `z` measured from the middle of the skirt. */ trail?: (t: Trail) => (p: Vec3) => { x: number; y: number; z: number }; hang?: (p: Vec3) => { x: number; y: number; z: number; /** Depth of the point itself and of the middle of its ring, both from the hips. */ deep?: number; core?: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; eps?: number; /** Pieces deeper than this, in pixels, that go round the wearer are split into a far and a near side. */ around?: number; /** Leave out faces on the far side: the inside of a belt or skirt behind the body. */ near?: boolean; flat?: boolean; /** For shadows: the outline shape only. */ solid?: boolean; /** Only the loose cloth on the left (1) or right (-1) of a rider, for the card on that side of the animal. */ side?: 1 | -1 | 0; /** Only what is nearer than this, in pixels. */ beyond?: number }): void {
   const { pos, idx, pieces, edges } = s.mesh();
   const n = pos.length / 3;
   const q = new Float32Array(n * 3);
+  let deep: Float32Array | undefined;
+  let [low0, high0] = [Infinity, -Infinity];
   for (const piece of pieces) {
     const put = (piece.hang && o.hang) || (piece.trail && o.trail?.(piece.trail)) || o.project;
     for (let i = piece.v0; i < piece.v1; i++) {
@@ -289,8 +299,15 @@ export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (
       q[i * 3] = p.x;
       q[i * 3 + 1] = p.y;
       q[i * 3 + 2] = p.z;
+      if (piece.hang && 'deep' in p) {
+        (deep ??= new Float32Array(n))[i] = (p as { deep: number }).deep;
+        const c = (p as { core: number }).core;
+        [low0, high0] = [Math.min(low0, c), Math.max(high0, c)];
+      }
     }
   }
+  // Somebody sits or kneels: the skirt runs toward us or away. Its far side lies behind the legs, and what is nearer covers the rest.
+  const bent = !!deep && !!o.around && o.side === undefined && high0 - low0 > o.around;
   const front = new Uint8Array(idx.length);
   const only = o.side !== undefined;
   const own = only ? pieces.filter((p) => p.hang || p.trail) : pieces;
@@ -311,7 +328,14 @@ const round = !hangs && !!o.around && s.round[at] && high - low > o.around;
     if (o.around && s.round[a.at] && s.round[b.at] && a.at > b.at && b.z - a.z < Math.min(0.3 * Math.min(a.span, b.span), 0.16 * Math.max(a.span, b.span))) [order[i - 1], order[i]] = [b, a];
   }
   ctx.lineJoin = 'round';
+  let folded = false;
+  if (bent && o.half === 'behind') bentSkirt(ctx, s, q, deep!, o), folded = true;
   for (const { p, at, round } of order) {
+    if (bent && p.hang) {
+      if (!folded) bentSkirt(ctx, s, q, deep!, o);
+      folded = true;
+      continue;
+    }
     const tri: { i: number; z: number; tone: number }[] = [];
     ctx.beginPath();
     for (let i = p.from; i < p.to; i += 3) {
@@ -391,3 +415,93 @@ const round = !hangs && !!o.around && s.round[at] && high - low > o.around;
   }
 }
 
+/** Shades of a colour from dark to light, as `sketch` lays them on. */
+const elevenOf = (color: string, shine: number) => Array.from({ length: 11 }, (_, i) => (i <= 6 ? tone(color, -0.27 * (1 - i / 6) ** 1.2) : tone(color, (0.12 + 0.4 * shine) * ((i - 6) / 4))));
+/** All pieces of a skirt that runs toward us or away, together from far to near, each layer with its outline. */
+function bentSkirt(ctx: CanvasRenderingContext2D, s: Sculpt, q: Float32Array, deep: Float32Array, o: Parameters<typeof sketch>[2]): void {
+  const { pos, idx, pieces, edges } = s.mesh();
+  const all: { i: number; z: number; tone: number; piece: number }[] = [];
+  const front = new Uint8Array(idx.length);
+  pieces.forEach((p, n) => {
+    if (!p.hang) return;
+    for (let i = p.from; i < p.to; i += 3) {
+      const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3];
+      const [ux, uy, uz] = [q[b] - q[a], q[b + 1] - q[a + 1], q[b + 2] - q[a + 2]];
+      const [vx, vy, vz] = [q[c] - q[a], q[c + 1] - q[a + 1], q[c + 2] - q[a + 2]];
+      const nz = -(ux * vy - uy * vx);
+      if (nz <= 0) continue;
+      const far = q[a + 2] + q[b + 2] + q[c + 2] < -3 * (o.eps ?? 0);
+      // What the other half draws is no edge.
+      front[i] = 2;
+      if (far !== (o.half === 'behind')) continue;
+      front[i] = 1;
+      const [nx, ny] = [-(uy * vz - uz * vy), -(uz * vx - ux * vz)];
+      const light = (nx * o.lit * 0.6 - ny * 0.55 + nz * 0.5) / (Math.hypot(nx, ny, nz) || 1);
+      all.push({ i, z: deep[a / 3] + deep[b / 3] + deep[c / 3], tone: o.flat ? 6 : Math.round(clamp((light + 0.15) / 0.95, 0, 1) * 10), piece: n });
+    }
+  });
+  if (!all.length) return;
+  all.sort((a, b) => a.z - b.z);
+  const trace = (i: number) => {
+    const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3];
+    ctx.moveTo(q[a], q[a + 1]);
+    ctx.lineTo(q[b], q[b + 1]);
+    ctx.lineTo(q[c], q[c + 1]);
+    ctx.closePath();
+  };
+  const coat = (from: number, to: number) => pieces.forEach((p, n) => {
+    if (!p.hang) return;
+    ctx.beginPath();
+    for (let j = from; j < to; j++) if (all[j].piece === n) trace(all[j].i);
+    ctx.fillStyle = o.solid ? o.ink : p.color;
+    ctx.fill();
+  });
+  const layers = o.solid ? 1 : 12;
+  const cut = (l: number) => Math.floor((all.length * l) / layers);
+  const layer = new Int8Array(idx.length).fill(-1);
+  for (let l = 0; l < layers; l++) for (let j = cut(l); j < cut(l + 1); j++) layer[all[j].i] = l;
+  const lines: { a: number; b: number; l: number; ink: number }[] = [];
+  if (o.line > 0.01) pieces.forEach((p, n) => {
+    if (!p.hang || p.ink <= 0) return;
+    const E = edges[n];
+    let [low, high] = [Infinity, -Infinity];
+    for (let i = p.v0; i < p.v1; i++) { low = Math.min(low, pos[i * 3 + 1]); high = Math.max(high, pos[i * 3 + 1]); }
+    for (let e = 0; e < E.length; e += 4) {
+      const [f1, f2] = [front[E[e + 2]], E[e + 3] < 0 ? 0 : front[E[e + 3]]];
+      if (f1 + f2 !== 1) continue;
+      // The hem keeps its line over what lies behind it. All other lines only go round the whole.
+      const [y1, y2] = [pos[E[e] * 3 + 1], pos[E[e + 1] * 3 + 1]];
+      const hem = Math.max(y1, y2) < low + 0.004 || Math.min(y1, y2) > high - 0.004;
+      lines.push({ a: E[e] * 3, b: E[e + 1] * 3, l: hem ? layer[f1 ? E[e + 2] : E[e + 3]] : -1, ink: p.ink });
+    }
+  });
+  const rule = (l: number) => {
+    ctx.beginPath();
+    let ink = 0;
+    for (const e of lines) if (e.l === l) { ctx.moveTo(q[e.a], q[e.a + 1]); ctx.lineTo(q[e.b], q[e.b + 1]); ink = Math.max(ink, e.ink); }
+    if (ink) { ctx.lineCap = 'round'; ctx.strokeStyle = o.ink; ctx.lineWidth = o.line * 1.5 * ink; ctx.stroke(); }
+  };
+  coat(0, all.length);
+  rule(-1);
+  for (let l = 0; l < layers; l++) {
+    rule(l);
+    if (o.solid) continue;
+    coat(cut(l), cut(l + 1));
+    pieces.forEach((p, n) => {
+      if (!p.hang) return;
+      const tones = elevenOf(p.color, p.shine);
+      for (let k = 0; k < 11; k++) {
+        let any = false;
+        for (let j = cut(l); j < cut(l + 1); j++) {
+          if (all[j].piece !== n || all[j].tone !== k) continue;
+          if (!any) ctx.beginPath();
+          any = true;
+          trace(all[j].i);
+        }
+        if (!any) continue;
+        ctx.fillStyle = tones[k];
+        ctx.fill();
+      }
+    });
+  }
+}
