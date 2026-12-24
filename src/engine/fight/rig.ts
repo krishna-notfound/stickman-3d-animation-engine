@@ -31,6 +31,8 @@ export const BODY = {
   alive: 1,
   squash: 1,
 } as const;
+/** Solid things of the place, for falls against a wall or through a table. `facing` points out of the wall, `size` is half of the top. */
+export interface Place { walls?: { at: Vec3; facing: Vec3 }[]; tables?: { at: Vec3; height: number; size?: number }[] }
 export type Part = keyof typeof BODY;
 export type Half = 'front' | 'back';
 /**
@@ -100,6 +102,7 @@ export class Fighter {
   free: number;
   /** Lies on the ground since the last fall. */
   down = false;
+  place: Place = {};
   /** Room for what others hang on a fighter: a sword, a shield, a cape. The fight itself never reads it. */
   gear: Record<string, unknown> = {};
   /** Called for each frame after the body is placed, to correct hands that hold something. */

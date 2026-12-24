@@ -8,7 +8,7 @@ import { nearest } from '../custom.ts';
 import { add, clamp, lerp, mul, norm, rightOf, seeded, type Vec3 } from '../math.ts';
 import { getUp } from './falls.ts';
 import { allActs, allAnswers, allMoves, answerOf, findAct, findAnswer, findMove, movesOf, styleOf, type AnswerName, type Hit, type Move, type StanceName, type StyleName, type Zone } from './moves.ts';
-import { Fighter } from './rig.ts';
+import { Fighter, type Place } from './rig.ts';
 import { flatDist } from './space.ts';
 import { guard, stanceOf } from './stances.ts';
 import { circle, facing, plant, shuffle, travel } from './steps.ts';
@@ -40,6 +40,8 @@ export interface FightOptions {
   stances?: [StanceName, StanceName];
   /** Direction to the viewer, so that chests and faces stay open to the camera. +Z is usual. */
   view?: Vec3;
+  /** Walls and tables to be thrown against or through: `{ walls: [{ at, facing }], tables: [{ at, height }] }`. */
+  place?: Place;
   /** The one who lost gets up again at the end. */
   rise?: boolean;
 }
@@ -75,7 +77,7 @@ export function exchange(a: Fighter, b: Fighter, m: Move, t: number, o: { answer
   const done = m.perform(a, b, t, { hit, at, dir, gap: m.distance, power, answer: name, missed }) || {};
   const h: Hit = { frame: hit, at: done.at ?? at, dir: force, power, kind: answer.kind ?? m.kind, by: a.name, on: b.name, ...(missed ? { missed: true } : {}) };
   a.free = done.end ?? hit + m.frames.recover;
-  if (m.holds) { b.free = done.free ?? a.free; return { hit: h, hits: [h, ...(done.hits ?? [])], end: a.free, free: b.free, start: t }; }
+  if (m.holds && !missed) { b.free = done.free ?? a.free; return { hit: h, hits: [h, ...(done.hits ?? [])], end: a.free, free: b.free, start: t }; }
   const r2 = answer.perform(b, a, h, m);
   b.free = r2.free ?? hit + 12;
   if (r2.end) a.free = r2.end;
@@ -105,6 +107,7 @@ export class Ring {
     };
     this.a = make(A, 0, p, q);
     this.b = make(B, 1, q, p);
+    this.a.place = this.b.place = o.place ?? {};
     this.a.foe = this.b;
     this.b.foe = this.a;
     A.lookAt(B, o.from - 4);
@@ -157,7 +160,8 @@ export class Ring {
     // Nobody is hit twice in the same instant: the last blow has to be seen first.
     t = Math.max(t, on.free - m.frames.wind - 4);
     const D = flatDist(who.rootAt(t), on.rootAt(t + m.frames.wind));
-    if (D > m.distance + 0.6 || Math.abs(near(facing(who, t) - who.value('yaw', t))) > 0.6 || D < 0.4) t = Math.max(t, this.settle(who, t, clamp(D, m.distance, m.distance + 0.3)));
+    if (m.start) { if (Math.abs(D - m.start) > 0.35) t = this.settle(who, t, m.start); }
+    else if (D > m.distance + 0.6 || Math.abs(near(facing(who, t) - who.value('yaw', t))) > 0.6 || D < 0.4) t = Math.max(t, this.settle(who, t, clamp(D, m.distance, m.distance + 0.3)));
     if (Math.abs(near(facing(on, t) - on.value('yaw', t))) > 0.6 && on.free < t + 4) this.settle(on, Math.max(t - 2, on.free));
     t = Math.round(t);
     const r = exchange(who, on, m, t, o);

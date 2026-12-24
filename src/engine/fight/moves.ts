@@ -49,6 +49,8 @@ export interface MoveDef {
   words?: string[];
   /** Metres between the middles of the two on the frame of the contact, for people of normal size. */
   distance: number;
+  /** Metres between the two when it begins, for a run or a leap. Without it, `distance` and a little more. */
+  start?: number;
   /** Frames before the contact (anticipation and strike), and after it until the next move may begin. */
   frames: { wind: number; recover: number };
   zone: Zone;

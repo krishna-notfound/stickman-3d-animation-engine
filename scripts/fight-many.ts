@@ -2,6 +2,8 @@
 import '../src/engine/fight/strikes.ts';
 import '../src/engine/fight/answers.ts';
 import '../src/engine/fight/acts.ts';
+import '../src/engine/fight/leaps.ts';
+import '../src/engine/fight/throws.ts';
 import { actor } from '../src/engine/actor.ts';
 import { measure } from '../src/engine/fight/check.ts';
 import { fight } from '../src/engine/fight/script.ts';

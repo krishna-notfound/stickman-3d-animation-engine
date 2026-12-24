@@ -138,6 +138,8 @@ interface KickShape {
   toes: Vec3;
   /** Direction the standing foot turns to on the strike, to the right. */
   turn?: number; rise?: number;
+  /** Whole turns to the left before the kick arrives. */
+  spin?: number;
   by?: Vec3; through?: Vec3;
   arms?: { front?: Vec3; back?: Vec3 };
   /** Where the kicking foot comes down: forward of the middle, metres. */
@@ -156,14 +158,16 @@ function kick(s: KickShape) {
     const yaw0 = a.value('yaw', t);
     const yaw = yaw0 + Math.atan2(Math.sin(yawOf(c.dir) - yaw0), Math.cos(yawOf(c.dir) - yaw0));
     const lift = t + (go - t) * 0.38;
-    a.key('yaw', t, lift + 1, yaw);
+    if (s.spin) { a.key('yaw', t, lift, yaw - 0.35 * a.m * Math.sign(s.spin), 'inOut').key('yaw', lift, c.hit, yaw + s.spin * a.m * Math.PI * 2, 'fall').key('yaw', c.hit + 1, c.hit + 1.01, yaw, 'linear'); a.key('look', lift, lift + 2, 0).key('look', go - 1, c.hit, 1); }
+    else a.key('yaw', t, lift + 1, yaw);
     a.key('alive', t, t + 3, 0);
     // The standing foot steps under the body first.
     a.go(t, go, to, 'inOut');
     const base: [number, number] = [to[0] + c.dir[0] * 0.02, to[1] + c.dir[2] * 0.02];
     const p = a.footAt(stands, t).p;
     if (Math.hypot(p[0] - base[0], p[2] - base[1]) > 0.07) a.step(stands, t, lift + 0.5, base, yaw - 0.4 * a.m, { height: 0.03 });
-    a.pivot(stands, go - 1, c.hit, yaw - (s.turn ?? 0.6) * a.m, s.rise ?? 0.25);
+    if (s.spin) for (let i = 1; i <= 4; i++) a.pivot(stands, lift + ((c.hit - lift) * (i - 1)) / 4 + 0.5, lift + ((c.hit - lift) * i) / 4 + 0.5, yaw + (s.spin * Math.PI * 2 * (i / 4) ** 2 - (s.turn ?? 0.6)) * a.m, 0.6);
+    else a.pivot(stands, go - 1, c.hit, yaw - (s.turn ?? 0.6) * a.m, s.rise ?? 0.25);
     a.set(t, lift, { h: h - 0.06, lean: 0.08 }, 'out');
     a.set(lift, go, body(s.wind), 'inOut');
     const [kx, ky, kz] = s.chamber;
@@ -317,6 +321,12 @@ define('round kick', {
   styles: ['martial', 'street', 'mass'], words: ['roundhouse', 'high kick'], kind: 'kick', distance: 0.8, frames: { wind: 14, recover: 13 }, zone: 'head', direction: [-0.85, 0, 0.5], power: 0.8, answers: { hit: ['spin', 'down', 'fly'], avoid: ['duck', 'lean', 'block', 'back'] },
   contact: (a, b, h) => headSpot(b, h, dirTo(a, b, h), 0.95 * a.m, 0.4, 0.02),
   perform: kick({ foot: 'back', strike: 4, hold: 2, wind: { hip: 0.1, lean: -0.1, h: -0.02, sway: -0.15 }, land: { hip: 1.25, lean: -0.42, h: 0.05, sway: -0.5, shiftF: 0.08, twist: -0.75 }, chamber: [0.24, -0.02, 0.12], knee: [1, 0.6, 0.5], kneeLand: [0.5, 1, 0.5], toes: [0.78, 0.25, 0.5], turn: -1.2, rise: 0.5, by: [0.34, -0.14, -0.16], through: [-0.3, -0.05, 0.02], arms: { front: [-0.3, 0.45, 0.2], back: [0.36, 0.1, -0.16] }, down: 0.15 }),
+});
+define('spin kick', {
+  styles: ['martial', 'hero', 'mass'], words: ['spinning kick', 'spinning back kick', 'turning kick', 'tornado kick'], kind: 'kick', distance: 0.8, frames: { wind: 19, recover: 14 }, zone: 'head', direction: [-0.85, 0.05, 0.5], power: 0.9, part: 'end', often: 0.8,
+  answers: { hit: ['spin', 'down', 'fly', 'fly'], avoid: ['duck', 'lean', 'back'] },
+  contact: (a, b, h) => headSpot(b, h, dirTo(a, b, h), 0.95 * a.m, 0.35, 0.02),
+  perform: kick({ foot: 'back', spin: 1, strike: 4, hold: 2, wind: { hip: 0.2, lean: 0.1, h: -0.04, sway: -0.1 }, land: { hip: 1.25, lean: -0.42, h: 0.06, sway: -0.45, shiftF: 0.08, twist: -0.75 }, chamber: [0.22, -0.2, 0.1], knee: [1, 0.4, 0.5], kneeLand: [0.5, 1, 0.5], toes: [0.78, 0.25, 0.5], turn: -1.2, rise: 0.5, by: [0.34, -0.12, -0.16], through: [-0.3, -0.05, 0.02], arms: { front: [-0.36, 0.45, 0.1], back: [0.4, 0.3, -0.1] }, down: 0.15 }),
 });
 define('knee', {
   styles: ['martial', 'street', 'mass'], words: ['knee strike'], kind: 'kick', distance: 0.51, frames: { wind: 10, recover: 10 }, zone: 'body', direction: [0, 0.6, 0.8], power: 0.6, answers: { hit: ['fold', 'fold', 'down'], avoid: ['back', 'sidestep'] }, often: 0.6,
