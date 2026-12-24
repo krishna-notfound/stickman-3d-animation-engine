@@ -63,6 +63,7 @@ export interface Piece { /** Nearness to the eye. */ z: number; arm?: Side; draw
 export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { project: (p: Vec3) => { x: number; y: number; z: number }; line: number; /** Pixels in a metre. */ m: number; ink: string; lit: number; shade: number; soft: number; shadow?: boolean; /** Does this direction point to the eye? */ nearer: (d: Vec3) => boolean; picture?: (s: Surface) => Picture }): Piece[] {
   const out: Piece[] = [];
   for (const s of list) {
+    if (s.arm?.on) continue;
     const n = s.pos.length / 3;
     const q = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
@@ -152,7 +153,7 @@ export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { proj
       // The line belongs to the nearer of the two.
       const [z1, z2] = [b1 || at[t1] < 0 ? -1e9 : out[at[t1]].z, b2 || at[t2] < 0 ? -1e9 : out[at[t2]].z];
       if (Math.max(z1, z2) < -1e8) continue;
-      const z = Math.max(z1, z2, Math.min(top[i / 3], top[j / 3], Math.max(z1, z2) + (s.kind === 'tube' ? 0.05 : 0.03)));
+      const z = Math.max(z1, z2, Math.min(top[i / 3], top[j / 3], Math.max(z1, z2) + (s.kind === 'tube' ? 0.05 : 0.02)));
       const skin = s.skins[s.skin[z1 >= z2 ? t1 : t2]];
       if (skin.ink <= 0) continue;
       out.push({ z: z + 0.004, arm: s.arm?.side, draw: () => {
@@ -160,7 +161,8 @@ export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { proj
         ctx.moveTo(q[i], q[i + 1]);
         ctx.lineTo(q[j], q[j + 1]);
         ctx.strokeStyle = o.ink;
-        ctx.lineWidth = o.line * (s.raised ? 0.75 * skin.ink : skin.ink);
+        // The border of the cloth is a full line, a fold inside it a thin one.
+        ctx.lineWidth = o.line * (s.raised ? (0.7 - 0.22 * o.soft) * skin.ink : s.kind === 'tube' || b1 || b2 ? skin.ink : 0.6);
         ctx.stroke();
       } });
     }

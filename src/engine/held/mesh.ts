@@ -23,7 +23,7 @@ export interface Surface {
   /** Rows and columns of a sheet, for the solid style. */
   grid?: { nu: number; nv: number; loop: boolean; /** Rows below this one are drawn by the details. */ from: number };
   /** The arm that is in this sleeve, and how far. */
-  arm?: { side: Side; go: number };
+  arm?: { side: Side; go: number; /** The whole sleeve is on: it can be drawn like any worn sleeve. */ on: boolean };
   /** Lies on another surface: how far before it a point is drawn, and which way is out. */
   raised: boolean;
   lift?: Float32Array;
@@ -75,6 +75,14 @@ function shapeOf(p: Pattern, key: string, make: () => Shape): Shape {
   if (!m) shapes.set(p, (m = new Map()));
   let v = m.get(key);
   if (!v) m.set(key, (v = make()));
+  return v;
+}
+
+const lifts = new WeakMap<object, Float32Array>();
+/** The drawn edge of a pocket or collar lies under it. */
+function liftOf(mesh: { pieces: { v0: number; v1: number; ink: number }[] }, n: number): Float32Array {
+  let v = lifts.get(mesh);
+  if (!v) { lifts.set(mesh, (v = new Float32Array(n).fill(0.034))); for (const q of mesh.pieces) if (q.ink === 0) v.fill(0.02, q.v0, q.v1); }
   return v;
 }
 
@@ -158,7 +166,7 @@ export function surfaces(h: Held, f: number, style: Style, front: Vec3): Surface
       }
       return { idx: new Uint32Array(idx), edges: edgesOf(idx), skin: new Uint8Array(skin) };
     });
-    out.push({ ...shape, kind: 'tube', pos, open: true, skins: [{ color: p.color, ink: 0.95, shine: 0 }, { color: p.tip ?? p.color, ink: 0.95, shine: 0 }], lining: tone(p.color, -0.45), arm: t.side && go > 0.02 ? { side: t.side, go } : undefined, raised: false });
+    out.push({ ...shape, kind: 'tube', pos, open: true, skins: [{ color: p.color, ink: 0.95, shine: 0 }, { color: p.tip ?? p.color, ink: 0.95, shine: 0 }], lining: tone(p.color, -0.45), arm: t.side && go > 0.02 ? { side: t.side, go, on: go > 0.97 } : undefined, raised: false });
   }
   if (p.details && p.sheet) {
     const coarse = style === '2d';
@@ -171,7 +179,7 @@ export function surfaces(h: Held, f: number, style: Style, front: Vec3): Surface
         return { idx: mesh.idx, edges: new Int32Array(edges), skin };
       });
       const { pos, away } = carried(p.details.bind(coarse), p.sheet, x);
-      out.push({ ...shape, kind: 'detail', pos, away, lift: new Float32Array(pos.length / 3).fill(0.02), open: false, skins: mesh.pieces.map((q) => ({ color: q.color, ink: q.ink, shine: q.shine })), lining, raised: true });
+      out.push({ ...shape, kind: 'detail', pos, away, lift: liftOf(mesh, pos.length / 3), open: false, skins: mesh.pieces.map((q) => ({ color: q.color, ink: q.ink, shine: q.shine })), lining, raised: true });
     }
   }
   return out;

@@ -57,7 +57,7 @@ function shell(s: Surface, shape: { out: Mesh; rest: Mesh; line: Mesh }, painted
   const N = new Float32Array(n * 3);
   normals(s.pos as Float32Array, N, s.idx);
   // At its border the outline has to stand out sideways too.
-  const side = new Float32Array(N);
+  const side = new Float32Array(n * 3);
   for (let e = 0; e < s.edges.length; e += 4) if (s.edges[e + 3] < 0) {
     const [a, b, t] = [s.edges[e], s.edges[e + 1], s.edges[e + 2]];
     const c = [s.idx[t], s.idx[t + 1], s.idx[t + 2]].find((i) => i !== a && i !== b)!;
@@ -66,14 +66,19 @@ function shell(s: Surface, shape: { out: Mesh; rest: Mesh; line: Mesh }, painted
     const d = sub(P(a), P(c));
     const k = d[0] * along[0] + d[1] * along[1] + d[2] * along[2];
     const out = norm([d[0] - along[0] * k, d[1] - along[1] * k, d[2] - along[2] * k]);
-    for (const i of [a, b]) for (let j = 0; j < 3; j++) side[i * 3 + j] += out[j] * 1.6;
+    for (const i of [a, b]) for (let j = 0; j < 3; j++) side[i * 3 + j] += out[j];
   }
   const lining = colorOf(s.lining);
   const skin = colorOf(s.skins[0].color);
   const inner = new Float32Array(n * 3);
   const back = new Float32Array(n * 3);
   const edge = new Float32Array(n * 3);
-  for (let i = 0; i < n * 3; i++) { inner[i] = s.pos[i] - N[i] * THICK; back[i] = -N[i]; edge[i] = side[i] - 2 * N[i]; }
+  for (let i = 0; i < n; i++) {
+    const d = norm([side[i * 3], side[i * 3 + 1], side[i * 3 + 2]]);
+    const M: Vec3 = [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]];
+    const [f, b] = d[0] || d[1] || d[2] ? [norm([M[0] + d[0], M[1] + d[1], M[2] + d[2]]), norm([d[0] - M[0], d[1] - M[1], d[2] - M[2]])] : [M, [-M[0], -M[1], -M[2]] as Vec3];
+    for (let k = 0; k < 3; k++) { inner[i * 3 + k] = s.pos[i * 3 + k] - M[k] * THICK; back[i * 3 + k] = -M[k]; side[i * 3 + k] = f[k]; edge[i * 3 + k] = b[k]; }
+  }
   const o0 = shape.out.n;
   const r0 = shape.rest.n;
   const l0 = shape.line.n;

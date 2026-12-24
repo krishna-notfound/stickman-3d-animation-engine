@@ -37,7 +37,7 @@ export interface Bound { cell: Int16Array; u: Float32Array; v: Float32Array; off
 const COLUMNS = 20;
 
 /** Clothes for the upper body, cut to the size of their wearer. */
-export function garment(look: Look, b: Build, art: Art, name: string, open: number): Pattern {
+export function garment(look: Look, b: Build, art: Art, name: string, open: number, under = 0): Pattern {
   const part = wornParts(look, b).find((w) => w.name === name && w.on === 'body')!;
   const B = beanOf(b);
   const sculpt = partSculpt(part, b, true);
@@ -95,10 +95,11 @@ export function garment(look: Look, b: Build, art: Art, name: string, open: numb
     const full: number[] = [];
     for (let i = 0; i < knots; i++) {
       put(first + i, [k * (b.chest * 0.95 + 0.02 * i), b.shoulder - i * step, 0]);
-      full.push(R * (0.92 + (0.12 * i) / (knots - 1)));
+      // Over the sleeve of a shirt it has to be a little wider.
+      full.push(Math.max(R * (0.92 + (0.12 * i) / (knots - 1)), under));
       thick[first + i] = 0.016;
       if (i) links.push({ a: first + i - 1, b: first + i, d: step, k: 1, kind: 0 });
-      if (i > 1) links.push({ a: first + i - 2, b: first + i, d: step * 1.75, k: 0.12, kind: 2 });
+      if (i > 1) links.push({ a: first + i - 2, b: first + i, d: step * 1.8, k: 0.4, kind: 2 });
     }
     tubes.push({ n: knots, first, wide: full.map((r) => r * 1.36), flat: full.map((r) => r * 0.42), full, side, reach });
     // The top of the sleeve is sewn to the cloth round the shoulder.

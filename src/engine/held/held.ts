@@ -10,13 +10,14 @@
 import type { Actor, Pose, Side, Target } from '../actor.ts';
 import { custom, nearest, SLOTS } from '../custom.ts';
 import { mergeDesign } from '../design.ts';
-import { HATS, type Art, type Look, type Wear } from '../draw.ts';
+import { HATS, type Art, type LimbCloth, type Look, type Wear } from '../draw.ts';
 import { add, clamp, EASE, forwardOf, lerp, lerp3, mul, norm, ramp, rightOf, sub, type EaseName, type Vec3 } from '../math.ts';
 import { beanOf, partSculpt, torsoFrame } from '../shape.ts';
 import { paintOutfit } from '../solid/torso.ts';
 import { cross } from '../solid/sculpt.ts';
 import { tailor } from '../tailor.ts';
 import { dressedArt, wearing } from '../wear.ts';
+import { SLEEVE } from '../bands.ts';
 import { armOf, garment, handOf, onBody, outOf, rectangle, scarf, scarfLine, type Pattern, type Style } from './shape.ts';
 import { Simulation, type Hold } from './solver.ts';
 
@@ -74,6 +75,8 @@ export class Held {
   private first: Side = 'R';
   /** Shirts without an opening come over the head: how high above its place. */
   private above = new Curve(1);
+  /** And how far before the body, on its way there. */
+  private ahead = new Curve(0);
   private over: { t0: number; t1: number }[] = [];
   private wornFrom: { t0: number; t1: number }[] = [];
   private hatKeys: { t0: number; t1: number; to: HatWhere; turn: Vec3; arc: number; on: number }[] = [];
@@ -162,7 +165,17 @@ export class Held {
   private begin(t: number, at: string[], sides: Side[] = ['L', 'R']): void {
     if (this.grips.length || this.wornFrom.length) return;
     const from = this.o.from ?? 'hands';
-    if (from === 'hands') at.forEach((p, i) => this.grip(p, sides[i], -1e6, { in: 1 }));
+    if (from === 'hands') {
+      // Held before the belly, so that long things do not lie on the floor.
+      const b = this.actor.build;
+      const two = at.length > 1;
+      const high = this.kind === 'cloth' ? b.torso * 0.5 : b.torso * 0.3;
+      at.forEach((p, i) => {
+        const k = sides[i] === 'R' ? 1 : -1;
+        this.actor.handFrom(sides[i], { right: k * (two ? Math.min(0.24, this.reachWide * 0.4) : 0.3), up: high, forward: b.depth + 0.17 });
+        this.grip(p, sides[i], -1e6, { in: 1 });
+      });
+    }
     else {
       this.grip(this.kind === 'cloth' ? 'middle' : 'collar', () => from, -1e6, { in: 1, until: t + 2, out: 4 });
     }
@@ -184,8 +197,8 @@ export class Held {
     const n = o.frames ?? 12;
     if (this.kind === 'hat') return this.hatTo(t, n, { right: o.aside ?? 0, up: o.up ?? b.torso * 0.62, forward: o.forward ?? 0.36 }, 'holdUp');
     const [l, r] = this.corners;
-    const half = (o.wide ?? (this.kind === 'scarf' ? 0.34 : this.kind === 'cloth' ? this.size[0] * 0.92 : this.shoulders)) / 2;
-    const [up, fwd, side] = [o.up ?? b.torso * 0.86, o.forward ?? b.depth * (b.waist / 0.165) + 0.25, o.aside ?? 0];
+    const half = (o.wide ?? this.reachWide) / 2;
+    const [up, fwd, side] = [o.up ?? b.torso * 0.74, o.forward ?? b.depth * (b.waist / 0.165) + 0.25, o.aside ?? 0];
     const first = !this.grips.length && !this.wornFrom.length;
     this.begin(t, [l, r]);
     for (const [k, s, p] of [[-1, 'L', l], [1, 'R', r]] as const) {
@@ -207,6 +220,10 @@ export class Held {
   private reach(s: Side, at: string, t: number, n: number): void {
     this.grip(at, s, t + n * 0.3, { in: n * 0.5 });
   }
+  /** Between the two hands that hold it up. */
+  private get reachWide(): number {
+    return this.kind === 'cloth' ? this.size[0] * 0.92 : this.kind === 'scarf' ? 0.34 : this.shoulders;
+  }
   /** From one shoulder of a garment to the other, along its back. */
   private get shoulders(): number {
     const B = beanOf(this.actor.build);
@@ -227,12 +244,12 @@ export class Held {
     const [l, r] = this.corners;
     this.begin(t, [l, r]);
     const half = (this.kind === 'cloth' ? this.size[0] * 0.9 : this.shoulders) / 2;
-    const [up, fwd] = [a.build.torso * 0.86, a.build.depth * (a.build.waist / 0.165) + 0.25];
+    const [up, fwd] = [a.build.torso * 0.74, a.build.depth * (a.build.waist / 0.165) + 0.25];
     for (let i = 0; i < times; i++) {
       const f = t + i * n;
       for (const [q, s] of [[-1, 'L'], [1, 'R']] as const) {
-        a.hand(s, f, this.pointOf(q * half, up + 0.17 * k, fwd - 0.05), { frames: 5, ease: 'out' });
-        a.hand(s, f + 5, this.pointOf(q * half, up - 0.1 * k, fwd + 0.06), { frames: 3, ease: 'in' });
+        a.hand(s, f, this.pointOf(q * half, up + 0.12 * k, fwd - 0.04), { frames: 5, ease: 'out' });
+        a.hand(s, f + 5, this.pointOf(q * half, up - 0.05 * k, fwd + 0.05), { frames: 3, ease: 'in' });
         if (i === times - 1) a.hand(s, f + 9, this.pointOf(q * half, up, fwd), { frames: 8 });
       }
       a.pulse('lean', f + 4, 0.1 * k, 4, 0, 5);
@@ -376,18 +393,22 @@ export class Held {
     this.begin(t, this.corners);
     const top = (f: number) => this.above.at(f);
     // Both hands lift it over the head, then draw it down.
-    this.above.go(T(0), T(1), 1.25 * b.torso + b.head * 1.7, 'step');
-    this.above.go(T(16), T(40), 0, 'inOut');
-    this.over.push({ t0: T(10), t1: T(44) });
-    this.body.go(T(8), T(20), 1, 'inOut');
+    const high = 1.05 * b.torso + b.head * 1.75;
+    this.above.go(T(-2), T(-1), -0.2 * b.torso, 'step');
+    this.ahead.go(T(-2), T(-1), b.depth + 0.25, 'step');
+    this.above.go(T(0), T(14), high, 'inOut');
+    this.ahead.go(T(6), T(16), 0, 'inOut');
+    this.above.go(T(17), T(40), 0, 'inOut');
+    this.over.push({ t0: T(0), t1: T(44) });
+    this.body.go(T(0), T(8), 1, 'inOut');
     for (const s of ['L', 'R'] as const) {
       const k = s === 'R' ? 1 : -1;
-      const hem = (f: number): Vec3 => a.bodyPoint(f, k * lerp(b.head * 0.9, b.waist * 0.95, ramp(top(f), b.torso, 0)), Math.min(b.torso * 0.86 + top(f) * 0.86, b.torso + b.head * 1.9), lerp(0.16, 0.13, ramp(f, T(16), T(40))));
+      const hem = (f: number): Vec3 => a.bodyPoint(f, k * lerp(b.head * 0.9, b.waist * 0.95, ramp(top(f), b.torso, 0)), clamp(b.torso * 0.86 + top(f) * 0.86, b.torso * 0.5, b.torso + b.head * 1.9), 0.13 + this.ahead.at(f));
       a.hand(s, T(0), hem, { frames: 16 * q, until: T(46), out: 12 });
       this.sleeves[s].go(T(26), T(42), 1, 'inOut');
     }
-    this.letGo(T(16), 8);
-    a.lookAt((f) => a.bodyPoint(f, 0, b.torso + 0.5, 0.4), T(0)).lookAt(null, T(26));
+    this.letGo(T(3), 8);
+    a.lookAt((f) => a.bodyPoint(f, 0, b.torso + 0.5, 0.4), T(4)).lookAt(null, T(26));
     a.pulse('squash', T(6), 0.05, 8, 8, 10).pulse('headPitch', T(40), 0.16, 6, 4, 8);
     const end = Math.round(T(50));
     this.wornFrom.push({ t0: end, t1: Infinity });
@@ -399,16 +420,20 @@ export class Held {
     const a = this.actor;
     const b = a.build;
     const T = (n: number) => t + n * q;
-    this.over.push({ t0: t, t1: T(34) });
-    this.above.go(T(4), T(27), 1.15 * b.torso + b.head * 1.7, 'inOut');
-    this.body.go(T(26), T(34), 0, 'inOut');
+    this.over.push({ t0: t, t1: T(44) });
+    this.above.go(T(4), T(22), 1.05 * b.torso + b.head * 1.75, 'inOut');
+    this.ahead.go(T(21), T(31), b.depth + 0.25, 'inOut');
+    this.above.go(T(24), T(38), -0.2 * b.torso, 'inOut');
+    this.body.go(T(35), T(43), 0, 'inOut');
     for (const s of ['L', 'R'] as const) {
       const k = s === 'R' ? 1 : -1;
       a.hand(s, T(-8), this.pointOf(k * b.waist * 0.8, 0.06, b.depth + 0.06), { frames: 8 });
-      a.hand(s, T(3), (f) => a.bodyPoint(f, k * lerp(b.waist * 0.9, b.head * 0.9, ramp(this.above.at(f), 0, b.torso)), Math.min(0.06 + this.above.at(f) * 0.86, b.torso + b.head * 1.9), 0.14), { frames: 4 });
+      a.hand(s, T(3), (f) => a.bodyPoint(f, k * lerp(b.waist * 0.9, b.head * 0.9, ramp(this.above.at(f), 0, b.torso)), clamp(0.06 + this.above.at(f) * 0.92, 0.06, b.torso + b.head * 1.9), 0.14), { frames: 4 });
       this.sleeves[s].go(T(6), T(20), 0, 'inOut');
-      this.grip(s === 'L' ? 'left' : 'right', s, T(24), { in: 8 * q });
-      a.hand(s, T(32), this.pointOf(k * 0.15, 0.6 * b.torso, 0.34), { frames: 12 * q });
+      this.grip(s === 'L' ? 'left' : 'right', s, T(24), { in: 14 * q });
+      // Over the head they change from the hem to the shoulders, and bring it down before the chest.
+      a.hand(s, T(18), (f) => a.bodyPoint(f, k * this.shoulders * 0.48, clamp(0.87 * b.torso + this.above.at(f), 0.6 * b.torso, b.torso + b.head * 1.9), 0.04 + this.ahead.at(f)), { frames: 6 * q });
+      a.hand(s, T(38), this.pointOf(k * this.shoulders * 0.5, 0.7 * b.torso, b.depth + 0.27), { frames: 6 * q });
     }
     const end = Math.round(T(44));
     a.note('takeOff', t, end);
@@ -446,11 +471,17 @@ export class Held {
     const b = a.build;
     const q = n / 26;
     const T = (k: number) => t + k * q;
-    a.hand('R', T(-8), this.pointOf(0.05, b.torso * 0.6, b.depth + 0.09), { frames: 8 });
-    this.grip('right', 'R', T(2), { in: 6 * q });
-    this.body.go(T(3), T(18), 0, 'linear');
-    a.hand('R', T(4), this.pointOf(0.34, b.torso * 0.95, 0.26), { frames: 13 * q, arc: 0.1 });
-    a.hand('R', T(18), this.pointOf(0.26, b.torso * 0.75, 0.28), { frames: 8 * q });
+    // Both hands take it at the neck, lift it over the head and bring it down in front.
+    this.over.push({ t0: T(2), t1: T(20) });
+    for (const [k, s] of [[-1, 'L'], [1, 'R']] as const) {
+      a.hand(s, T(-8), this.pointOf(k * 0.12, b.torso * 0.84, b.depth + 0.06), { frames: 8 });
+      this.grip(s === 'L' ? 'left' : 'right', s, T(1), { in: 5 * q });
+      a.hand(s, T(2), this.pointOf(k * 0.29, b.torso + b.head * 1.8, 0.14), { frames: 8 * q });
+      a.hand(s, T(11), this.pointOf(k * 0.17, b.torso * 0.7, b.depth + 0.25), { frames: 12 * q });
+    }
+    this.grip('middle', (f, p) => { const u = ramp(f, T(2), T(10)), v = ramp(f, T(10), T(20)); return add(p.torsoTop, add(mul(torsoFrame(p).z, lerp(-b.depth - 0.04, 0.42, v)), [0, lerp(-0.02, b.head * 2.15, u) * (1 - v), 0])); }, T(0), { in: 3, until: T(17), out: 6 * q, fist: false });
+    this.body.go(T(1), T(9), 0, 'linear');
+    a.pulse('headPitch', T(2), 0.22, 6, 4, 8);
     const end = Math.round(T(26));
     a.note('takeOff', t, end);
     this.touch();
@@ -480,6 +511,21 @@ export class Held {
     if (flat) {
       this.grip('across', shoulder, T(12), { in: 6 * q });
       this.letGo(T(17), 4, (g) => !!g.side);
+    } else {
+      // It swings over the shoulder and hangs down the back; the hand keeps its collar in front.
+      this.grip('yoke', (f, p) => {
+        const F = torsoFrame(p);
+        const u = ramp(f, T(4), T(15), 'inOut');
+        const [x, y, z] = [b.chest * lerp(1.5, 0.8, u), lerp(b.torso * 0.75, b.shoulder + 0.045, u) + 0.2 * Math.sin(Math.PI * u), lerp(0.24, -b.depth * 0.45, u)];
+        return [0, 1, 2].map((i) => F.at[i] - F.x[i] * k * x + F.y[i] * y + F.z[i] * z) as Vec3;
+      }, T(4), { in: 5 * q, firm: 1, fist: false });
+      this.grip('waist', (f, p) => {
+        const F = torsoFrame(p);
+        const u = ramp(f, T(6), T(19));
+        const a0 = lerp(0.3, -2.6, u);
+        const [x, y, z] = [0.3 * Math.cos(a0 * 0.5) * 0.8, lerp(0.3, 0.12, u) + 0.35 * Math.sin(Math.PI * u), lerp(0.4, -b.depth - 0.16, u)];
+        return [0, 1, 2].map((i) => F.at[i] - F.x[i] * k * x + F.y[i] * y + F.z[i] * z) as Vec3;
+      }, T(6), { in: 5 * q, until: T(19), out: 6, firm: 0.7, fist: false });
     }
     a.pulse('twist', T(3), -0.2 * k, 6, 3, 9);
     const end = Math.round(T(18));
@@ -569,8 +615,14 @@ export class Held {
     const R = a.build.head;
     // The place is that of the middle of the hat; its own middle sits above the middle of the head.
     const where: HatWhere = (f) => add(a.bodyPoint(f, to.right, to.up, to.forward), [0, -R * 0.75, 0]);
-    this.hatKeys.push({ t0: this.hatKeys.length ? t : -1e6, t1: this.hatKeys.length ? t + n : -1e6 + 1, to: where, turn: [0.12, 0, 0], arc: 0, on: 0 });
-    this.rims(t, n, one);
+    if (!this.hatKeys.length) {
+      // In both hands before the belly, from the first picture.
+      this.hatKeys.push({ t0: -1e6, t1: -1e6 + 1, to: (f) => add(a.bodyPoint(f, 0, a.build.torso * 0.3, 0.34), [0, -R * 0.75, 0]), turn: [0.12, 0, 0], arc: 0, on: 0 });
+      for (const s of ['L', 'R'] as const) a.handFrom(s, (f) => this.rimAt(f, s));
+      this.rimHands.push({ sides: ['L', 'R'], t0: -1e6, t1: t });
+    }
+    this.hatKeys.push({ t0: t, t1: t + n, to: where, turn: [0.12, 0, 0], arc: 0, on: 0 });
+    this.rims(t, one ? n : 3, one);
     a.note(name, t, t + n);
     this.touch();
     return { start: t, end: t + n };
@@ -579,8 +631,9 @@ export class Held {
   private rims(t: number, n: number, one?: Side, until?: number): void {
     const a = this.actor;
     for (const s of one ? [one] : (['L', 'R'] as const)) a.hand(s, t, (f) => this.rimAt(f, s), { frames: n, until, out: 12 });
+    const before = this.rimHands.some((r) => r.t1 >= t && r.t0 < t);
     for (const r of this.rimHands) r.t1 = Math.min(r.t1, t);
-    this.rimHands.push({ sides: one ? [one] : ['L', 'R'], t0: t + n * 0.8, t1: until ?? Infinity });
+    this.rimHands.push({ sides: one ? [one] : ['L', 'R'], t0: t + (before ? 0 : n * 0.5), t1: until ?? Infinity });
     if (one) a.releaseHand(one === 'L' ? 'R' : 'L', t, 8);
   }
   private rimAt(f: number, s: Side): Vec3 {
@@ -652,6 +705,12 @@ export class Held {
 
   // ---------------------------------------------------------------- the cloth itself
 
+  /** Sleeves of this garment by itself, not those of the shirt under it. */
+  get sleeve(): LimbCloth | undefined {
+    if (!this.entry || this.kind !== 'clothes') return undefined;
+    return (this.own ??= dressedArt(mergeDesign({ ...this.actor.look, wear: undefined }, { wear: [{ ...this.entry }] }, 'held'))).sleeves;
+  }
+  private own?: Art;
   private makePattern(): Pattern {
     const b = this.actor.build;
     if (this.kind === 'cloth') {
@@ -659,9 +718,8 @@ export class Held {
       return rectangle(...this.size, color, this.piece!.lining ?? color);
     }
     if (this.kind === 'scarf') return scarf(this.look, b, this.name);
-    // Only this piece: its own sleeves, not those of the shirt under it.
-    const alone = mergeDesign({ ...this.actor.look, wear: undefined, art: this.actor.look.art }, { wear: [{ ...this.entry! }] }, 'held');
-    return garment(this.look, b, dressedArt(alone), this.name, this.opening);
+    const shirt = dressedArt(dressing(this.actor.look, this.entry!, false)).sleeves;
+    return garment(this.look, b, { ...this.actor.look.art, sleeves: this.sleeve }, this.name, this.opening, shirt ? SLEEVE * (shirt.wide ?? 1) * 1.04 + 0.004 : 0);
   }
   /** Points of the cloth that a name stands for. */
   private pick(p: Pattern, at: string): number[] {
@@ -686,6 +744,7 @@ export class Held {
     if (at === 'left') return [near(1.45, 0.87)];
     if (at === 'right') return [near(-1.45, 0.87)];
     if (at === 'across') return [near(Math.PI, 0.45), near(2.3, 0.45), near(-2.3, 0.45)];
+    if (at === 'yoke') return [near(Math.PI, 0.7), near(2.5, 0.7), near(-2.5, 0.7)];
     if (at === 'waist') return [near(Math.PI, 0.45)];
     return [near(Math.PI, 0.94)];
   }
@@ -850,21 +909,24 @@ export class Held {
     const s = p.sheet!;
     const over = this.overHead(f);
     const up = over ? this.above.at(f) : 0;
+    const fore = over ? this.ahead.at(f) : 0;
     const R = b.head * Math.max(b.headWide ?? 1, 1);
     for (let j = 0; j < s.nv; j++) for (let i = 0; i < s.nu; i++) {
       const k = j * s.nu + i;
       const q: Vec3 = [c.rest[k * 3], c.rest[k * 3 + 1], c.rest[k * 3 + 2]];
-      if (up > 1e-4) {
+      if (Math.abs(up) > 1e-4 || fore > 1e-4) {
         // Lifted, and wide enough for the head where it passes it.
         const y = q[1] + up;
         const e = (y - b.torso - b.head * 0.84) / (R * 1.04);
-        const need = Math.abs(e) < 1 ? Math.sqrt(1 - e * e) * R * 1.05 : 0;
+        // Just below the head the cloth is still pulled wide.
+        const skirt = e <= -0.6 ? 0.8 * clamp(1 - (-0.6 - e) * 1.1, 0, 1) : Math.sqrt(Math.max(0, 1 - e * e));
+        const need = skirt * R * 1.05 * clamp(1 - fore / 0.12, 0, 1);
         const d = Math.hypot(q[0], q[2]) || 1;
         // The neck of the shirt slides over the head softly, not in one step.
         const wide = Math.max(d, need);
-        const lifted: Vec3 = [(q[0] / d) * wide, y, (q[2] / d) * wide];
+        const lifted: Vec3 = [(q[0] / d) * wide, y, (q[2] / d) * wide + fore];
         const at = [0, 1, 2].map((n) => F.at[n] + F.x[n] * lifted[0] * F.fat + F.y[n] * lifted[1] * F.tall + F.z[n] * lifted[2] * F.fat) as Vec3;
-        pull(k, y < -0.04 ? body(lifted) : at, on * 0.92);
+        pull(k, y < -0.04 && fore < 0.01 ? body(lifted) : at, on * 0.92);
         continue;
       }
       const w = over ? on : clamp((on * 1.25 - order[i]) / 0.25, 0, 1);
@@ -876,7 +938,7 @@ export class Held {
       const path = armOf(pose, t.side!, style, this.actor.look.art?.limb ?? 1);
       const m = path.length - 1;
       const k = t.side === 'L' ? 1 : -1;
-      const top = body([k * b.chest * 0.95, Math.min(b.shoulder + up, 9), 0]);
+      const top = body([k * b.chest * 0.95, b.shoulder + up, fore]);
       for (let i = 0; i < t.n; i++) {
         const x = ((t.reach! * i) / (t.n - 1)) * m;
         const n = Math.min(m - 1, Math.floor(x));
@@ -933,8 +995,10 @@ function dressing(base: Look, entry: Wear, on: boolean): Look {
   const key = `${on}|${JSON.stringify(entry)}`;
   let v = m.get(key);
   if (!v) {
+    // Under a shirt that comes off there is a white vest.
+    const bare = custom('wear', entry.style)?.slot === 'torso' ? { outfit: { style: 'plain', color: '#f1ede2' } } : {};
     const has = base.wear?.some((w) => w.style === entry.style) || base.hat?.style === entry.style;
-    v = on ? (has ? base : mergeDesign(base, { wear: [{ ...entry }] }, 'held')) : has ? mergeDesign(base, { wear: [{ style: entry.style, remove: true }] }, 'held') : base;
+    v = on ? (has ? base : mergeDesign(base, { wear: [{ ...entry }] }, 'held')) : has ? mergeDesign(base, { ...bare, wear: [{ style: entry.style, remove: true }] }, 'held') : base;
     m.set(key, v);
   }
   return v;

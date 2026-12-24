@@ -321,6 +321,11 @@ export class Actor implements Personality {
     list.push({ t, in: inF, end: o.until ?? Infinity, out: o.out ?? 10, target, ease: o.ease ?? 'inOut', arc: o.arc ?? 0 });
     return this.touch();
   }
+  /** Where a hand has been since before the first picture, until something moves it. */
+  handFrom(side: Side, target: Target): this {
+    this.hands[side].unshift({ t: -1e6, in: 1, end: Infinity, out: 10, target, ease: 'inOut', arc: 0 });
+    return this.touch();
+  }
   releaseHand(side: Side, t: number, frames = 10): this {
     const last = this.hands[side][this.hands[side].length - 1];
     if (last) {
