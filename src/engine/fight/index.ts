@@ -13,3 +13,6 @@ export { answerFor, exchange, fight, fightWords, playBeats, Ring, type Beat, typ
 export { arc, flip, landOn as landAfter } from './leaps';
 export { mob, ringPlaces, type Mob, type MobOptions } from './mob';
 export { boltsOf, dash, flyTo, groundPunch, heroLanding, hover, motionOf, stopHeavy, superJump, type Bolt } from './hero';
+export * from './blades';
+export { fist, Weapons } from './blades/DrawWeapons';
+export * from './effects';

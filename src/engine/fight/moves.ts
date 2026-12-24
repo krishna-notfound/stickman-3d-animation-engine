@@ -7,6 +7,7 @@
 import { nearest } from '../custom.ts';
 import type { Vec3 } from '../math.ts';
 import type { Fighter } from './rig.ts';
+import type { FightOptions, Ring } from './script.ts';
 
 export type HitKind = 'punch' | 'kick' | 'slam' | 'blade' | 'clash' | 'block' | 'throw' | 'fall' | 'step' | 'blast' | 'burn' | 'shot' | 'crash';
 /** Something that hits something. Camera, sparks, dust and sound of others hang on this list. */
@@ -72,8 +73,14 @@ export interface MoveDef {
   perform: (a: Fighter, b: Fighter, t: number, c: MoveCall) => Performed | void;
   /** It moves both people by itself, so no answer is played. */
   holds?: boolean;
+  /** Kinds of weapon it is done with. Whoever has none is given one before the fight begins. */
+  with?: string[];
+  /** Called after `perform` of the one who strikes and before an answer that gives way: blades meet first, then somebody staggers. */
+  before?: (a: Fighter, b: Fighter, hit: Hit) => void;
+  /** Whether it goes past without touching anything. Without it: when the answer avoids and records no contact. */
+  misses?: (a: Fighter, b: Fighter, hit: number, answer: Answer) => boolean;
   /** Own place for the contact, when a zone is not enough. Called before `perform`. */
-  contact?: (a: Fighter, b: Fighter, hit: number) => Vec3;
+  contact?: (a: Fighter, b: Fighter, hit: number, answer?: Answer) => Vec3;
 }
 /** Optional corrections by the move or the answer: the real point, when it is over, and further hits (a fall, a second blow). */
 export interface Performed { at?: Vec3; /** Frame when the one who acted is free again. */ end?: number; /** Frame when the other one is free again. */ free?: number; /** Frame when the other one can be hit again: combinations go on before `free`. */ open?: number; hits?: Hit[] }
@@ -100,6 +107,10 @@ export interface StyleDef {
   prepare?: (f: Fighter, other: Fighter, t: number) => number;
   /** Called after the last beat, for the winner and the loser. */
   finish?: (f: Fighter, other: Fighter, t: number, won: boolean) => number;
+  /** Weapons that are given to both when none are chosen, and the distance at which they begin. */
+  weapons?: string; gap?: number;
+  /** Writes the whole choreography, instead of the usual one. */
+  compose?: (ring: Ring, o: FightOptions, variant: number) => void;
   /** Frames of a beat: 1 is usual, less is faster. */
   tempo?: number;
 }

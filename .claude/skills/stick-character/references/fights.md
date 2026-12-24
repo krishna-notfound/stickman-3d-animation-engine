@@ -69,8 +69,10 @@ f.end      // frame when the actors are free again: a.walkTo(..., f.end + 16)
 f.hits     // { frame, at, dir, power, kind, by, on, missed } for sparks, dust, sound and camera shake
 f.best     // moments for a close shot or slow motion: { frame, from, to, at, why }
 f.beats    // what happens when
-f.bolts    // energy and fire: at(frame), size(frame), release, arrive. Draw them yourself
+f.bolts    // energy and fire: at(frame), size(frame), release, arrive
 ```
+
+Dust, stars, fire and energy are drawn by one line: `<FightEffects of={f} frame={frame} />`. Swords, sticks and bows: `weapons.md`.
 
 Everything is in normal time. Slow motion is applied outside, over `f.best`.
 

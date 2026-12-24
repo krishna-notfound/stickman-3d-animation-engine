@@ -3,6 +3,12 @@
  * sides. He stays calm. `mob(hero, foes, { from, seconds })` writes it; everything comes back as from `fight()`.
  */
 import type { Actor } from '../actor.ts';
+import { arm, armsOf, inHand, stanceWith, type Arming } from './blades/arm.ts';
+import { draw } from './blades/acts.ts';
+import { untangle } from './blades/check.ts';
+import { movesWith } from './blades/compose.ts';
+import { stopTwo } from './blades/heavy.ts';
+import type { Tool } from './blades/tool.ts';
 import { clamp, rightOf, seeded, type Vec3 } from '../math.ts';
 import { getUp } from './falls.ts';
 import { groundPunch, heroLanding } from './hero.ts';
@@ -22,13 +28,15 @@ export interface MobOptions {
   finish?: 'ground punch' | 'last one' | 'run away';
   /** He comes down from the sky into the middle. */
   enters?: 'lands';
+  /** What they fight with: `{ hero: 'staff', foes: ['sword', 'stick'] }`. The list is used again and again for more foes. */
+  weapons?: { hero?: Arming; foes?: Arming | (Arming | null)[] };
   /** Radius of the ring round him. */
   ring?: number;
   /** How often one who fell gets up and tries again. */
   again?: number;
   view?: Vec3; place?: Place; names?: { hero: string; foes?: string[] };
 }
-export interface Mob { hits: Hit[]; beats: Beat[]; end: number; best: Best[]; hero: Fighter; foes: Fighter[]; script: string[] }
+export interface Mob { hits: Hit[]; beats: Beat[]; end: number; best: Best[]; hero: Fighter; foes: Fighter[]; script: string[]; /** Every weapon of the fight, for `<Weapons of={...} />`. */ arms: Tool[] }
 
 const near = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
 /** Places round the hero: both sides and behind, never between him and the viewer. */
@@ -53,6 +61,7 @@ export function mob(H: Actor, F: Actor[], o: MobOptions): Mob {
     if (Math.abs(off(other)) > 1) ask -= off(other) * 0.5;
     if (n < least) [best, least] = [other, n];
   }
+  if (best.arms.length > 1) for (let i = 0; i < 3 && untangle(best.arms, o.from, best.end); i++);
   best.hero.hold(best.end, o.enters === 'lands' ? { in: 0 } : {});
   for (const f of best.foes) f.hold(f.down ? 1e6 : Math.max(best.end, f.free));
   return best;
@@ -98,7 +107,12 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
   });
   const all = [hero, ...foes];
   for (const f of all) { f.others = all.filter((q) => q !== f); f.foe = f === hero ? foes[0] : hero; f.place = o.place ?? {}; f.view = [view[0], view[1], view[2]]; }
-  const out: Mob = { hits: [], beats: [], best: [], end: t0, hero, foes, script: [] };
+  if (o.weapons?.hero) arm(hero, o.weapons.hero);
+  if (o.weapons?.foes) foes.forEach((f, i) => { const l = Array.isArray(o.weapons!.foes) ? o.weapons!.foes : [o.weapons!.foes!]; const w = l[i % l.length]; if (w) arm(f, w, { drawn: true }); });
+  const armed = !!o.weapons?.hero;
+  /** How he waits: empty hands hang, a weapon stays ready. */
+  const waits = (t: number) => (armed ? stanceWith(hero, t) : 'calm');
+  const out: Mob = { hits: [], beats: [], best: [], end: t0, hero, foes, script: [], arms: [] };
   const say = (text: string, frame: number, end: number, by: string, more: Partial<Beat> = {}) => out.beats.push({ text, frame, end, by, ...more });
   const R = o.ring ?? 2.3;
   const at = (f: Fighter, rad = R): [number, number] => { const q = f.gear.spot as number; const h = hero.rootAt(Math.max(t0, hero.free)); return [h[0] + Math.sin(q) * rad, h[2] + Math.cos(q) * rad]; };
@@ -126,7 +140,8 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
     f.free = e + 6;
     ready = Math.max(ready, f.free);
   });
-  if (hero.free <= t) {
+  if (armed && armsOf(hero)!.main!.whereAt(hero.free).kind === 'worn') { hero.free = draw(hero, Math.max(hero.free, t + 8)); hero.stance = waits(hero.free); } else if (hero.free <= t) {
+    hero.stance = waits(t);
     guard(hero, t, t + 12);
     plant(hero, t, 11);
     hero.face('bored', t + 4, 0.2);
@@ -134,12 +149,13 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
     hero.free = t + 20;
   }
   say('they surround him', t0, ready, name);
-  hero.stance = 'calm';
+  hero.stance = waits(ready);
   t = Math.max(ready - 6, hero.free);
   /** The others shift their weight, a small step in and out, so that the ring breathes. */
   const breathe = (from: number, to: number, busy: Fighter[]) => { for (const f of foes) if (!busy.includes(f) && !f.down) for (let q = Math.max(from, f.free) + r() * 14; q < to - 12; q += 22 + r() * 16) f.pulse('lean', q, 0.05 + r() * 0.05, 7, 2, 8, 'inOut').pulse('h', q, -0.025, 6, 2, 8, 'inOut'); };
-  const pool = movesOf(o.style ?? 'mass').filter((m) => m.answers.hit.some((n) => answerOf(n).down) && m.name !== 'tackle' && m.name !== 'mega punch');
-  const theirs = movesOf(o.foesStyle ?? 'street').filter((m) => m.power >= 0.4 && !m.holds && !m.start && m.kind !== 'slam' && m.name !== 'headbutt' && m.name !== 'knee');
+  const pool = (armed && !o.style ? movesWith(hero, ready).filter((m) => !m.holds && (m.often ?? 1) > 0) : movesOf(o.style ?? 'mass')).filter((m) => m.answers.hit.some((n) => answerOf(n).down) && m.name !== 'tackle' && m.name !== 'mega punch');
+  const fists = movesOf(o.foesStyle ?? 'street').filter((m) => m.power >= 0.4 && !m.holds && !m.start && m.kind !== 'slam' && m.name !== 'headbutt' && m.name !== 'knee');
+  const theirsOf = (f: Fighter, at: number) => (inHand(f, at) ? movesWith(f, at).filter((m) => !m.holds && !m.start && (m.often ?? 1) > 0 && m.distance < 3 && m.frames.wind <= 17) : fists);
   const used: string[] = [];
   const pick = <T extends { name: string; often?: number }>(l: T[]): T => { const l2 = l.filter((m) => !used.slice(-3).includes(m.name)); const q = l2.length ? l2 : l; let x = r() * q.reduce((s, m) => s + (m.often ?? 1), 0); const m = q.find((v) => (x -= v.often ?? 1) <= 0) ?? q[0]; used.push(m.name); return m; };
   const record = (who: Fighter, on: Fighter, m: string, answer: string, e: ReturnType<typeof exchange>) => {
@@ -150,8 +166,19 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
   const standing = () => foes.filter((f) => !f.down);
   /** Runs in from the ring, to arrive at a distance on a frame. */
   const comeIn = (f: Fighter, begin: number, gap: number): number => {
-    const d = dirTo(f, hero, begin);
     const h = hero.rootAt(begin + 12);
+    // Whoever comes from behind runs round to his side: the viewer wants to see his face, not his back.
+    const p = f.rootAt(begin);
+    const from = near(Math.atan2(p[0] - h[0], p[2] - h[2]) - eye);
+    // As far round as the others leave room.
+    const free = (q: number): boolean => foes.every((g) => {
+      if (g === f) return true;
+      for (let k = 0; k <= 8; k++) { const u = k / 8; const x = [p[0] + (h[0] + Math.sin(q) * gap - p[0]) * u, p[2] + (h[2] + Math.cos(q) * gap - p[2]) * u]; for (const e of [0, 12, 24, 36]) { const r = g.bones(begin + e).hips; if (Math.hypot(x[0] - r[0], x[1] - r[2]) < 0.72) return false; } }
+      return true;
+    });
+    const most = [1.5, 1.75, 2.0, 2.3].find((m) => Math.abs(from) <= m || free(eye + clamp(from, -m, m))) ?? 9;
+    const q = eye + clamp(from, -most, most);
+    const d: Vec3 = [-Math.sin(q), 0, -Math.cos(q)];
     f.face('angry', begin, 0.8);
     return travel(f, begin, [h[0] - d[0] * gap, h[2] - d[2] * gap], { style: 'run' });
   };
@@ -162,6 +189,16 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
     const [p, h] = [f.rootAt(f.free), hero.rootAt(hero.free)];
     const L = Math.hypot(h[0] - p[0], h[2] - p[2]);
     return foes.some((q) => { if (q === f || !q.down) return false; const m = q.bodyAt(q.free, 0.2); const u = clamp(((m[0] - p[0]) * (h[0] - p[0]) + (m[2] - p[2]) * (h[2] - p[2])) / Math.max(1e-6, L * L), 0, 1); return Math.hypot(p[0] + (h[0] - p[0]) * u - m[0], p[2] + (h[2] - p[2]) * u - m[2]) < 0.55; });
+  };
+  /** He shows his face again, half to the side, when he stands with the back to the viewer. */
+  const open1 = (s: number, frames = 10): void => {
+    const away = near(hero.value('yaw', s) - eye);
+    if (Math.abs(away) < 1.75) return;
+    const goal = hero.value('yaw', s) + near(eye + Math.sign(away) * 1.0 - hero.value('yaw', s));
+    const p = hero.rootAt(s);
+    shuffle(hero, s, [p[0], p[2]], frames, { yaw: goal });
+    guard(hero, s, s + frames);
+    hero.free = Math.max(hero.free, s + frames - 3);
   };
   const next = (): Fighter | undefined => {
     const l = standing().filter((f) => f !== last || standing().length === 1).sort((x, y) => x.free - y.free || (x.gear.falls as number) - (y.gear.falls as number));
@@ -183,7 +220,27 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
     round++;
     const calm = r();
     const begin = Math.round(Math.max(f.free, hero.free - 16, t - 14));
-    if (round % 4 === 0 && standing().length >= 3 && goal - t > END + 60) {
+    if (round % 3 === 2 && armed && ['staff', 'spear'].includes(inHand(hero, begin)?.weapon.as ?? '') && goal - t > END + 60) {
+      const s0 = Math.sign(Math.sin((f.gear.spot as number) - eye));
+      const g = standing().filter((q) => q !== f && inHand(q, q.free) && Math.sign(Math.sin((q.gear.spot as number) - eye)) === -s0).sort((x, y) => x.free - y.free)[0];
+      if (g && inHand(f, f.free)) {
+        const b2 = Math.round(Math.max(begin, g.free, hero.free));
+        const s = Math.round(Math.max(comeIn(f, b2, 1.5), comeIn(g, b2, 1.5)));
+        hero.free = Math.max(hero.free, s);
+        const e = stopTwo(hero, f, g, s);
+        hero.free = e.end;
+        for (const x of [f, g]) x.gear.falls = (x.gear.falls as number) + 1;
+        out.hits.push(...e.hits);
+        for (const x of [f, g]) bowl(x, e.hit + 14);
+        say(`${name} stops ${f.name} and ${g.name}`, b2, e.end, name, { hit: e.hit, power: 0.8 });
+        out.best.push({ frame: e.hit, from: e.hit - 6, to: e.hit + 18, at: e.hits[0].at, why: 'clash', by: name, on: f.name });
+        t = hero.free;
+        last = g;
+        rise(t);
+        continue;
+      }
+    }
+    if (round % 4 === 0 && !armed && standing().length >= 3 && goal - t > END + 60) {
       // Two at once from both sides. He is not there any more, and they hit each other.
       const s0 = Math.sign(Math.sin((f.gear.spot as number) - eye));
       const g = standing().filter((q) => q !== f && Math.sign(Math.sin((q.gear.spot as number) - eye)) === -s0).sort((x, y) => x.free - y.free)[0];
@@ -197,7 +254,9 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
         const hit = s + m.frames.wind;
         const to: [number, number] = [h[0] + Math.sin(eye) * 0.85, h[2] + Math.cos(eye) * 0.85];
         hero.cut(hit - 11);
-        travel(hero, hit - 11, to, { style: 'walk', frames: 11, yaw: hero.value('yaw', hit - 11) });
+        const y1 = hero.value('yaw', hit - 11);
+        travel(hero, hit - 11, to, { style: 'walk', frames: 11, yaw: y1 + near(eye + 0.7 * hero.m - y1) });
+        hero.key('look', hit - 11, hit - 5, 0).key('look', hit + 14, hit + 22, 1);
         hero.set(hit - 10, hit - 5, { h: hero.build.hip * 0.62, lean: 0.4 }).set(hit, hit + 10, { h: hero.build.hip, lean: 0 });
         guard(hero, hit + 2, hit + 14, { only: 'hands' });
         hero.face('smug', hit + 4, 0.4);
@@ -222,15 +281,15 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
     hero.foe = f;
     if (calm < 0.45) {
       // He waits for the blow, gives it nothing, and answers.
-      const m = pick(theirs);
+      const m = pick(theirsOf(f, f.free));
       const e = comeIn(f, begin, m.distance + 0.3);
       const s = Math.round(Math.max(e, hero.free - m.frames.wind + 7));
-      const answer: AnswerName = pick((['block', 'lean', 'duck', 'catch', 'parry'] as const).filter((n) => m.answers.avoid.includes(n)).map((n) => ({ name: n as string })).concat(m.answers.avoid.includes('block') ? [] : [{ name: 'back' }])).name;
+      const answer: AnswerName = pick((armed ? (['parry', 'parry', 'duck', 'parry'] as const) : (['block', 'lean', 'duck', 'catch', 'parry'] as const)).filter((n) => m.answers.avoid.includes(n)).map((n) => ({ name: n as string })).concat(m.answers.avoid.includes('block') ? [] : [{ name: 'back' }])).name;
       turnTo(hero, f, s);
       const x = exchange(f, hero, m, s, { answer });
       f.face('effort', x.hit.frame - 5, 0.4);
       record(f, hero, m.name, answer, x);
-      const m2 = pick(pool.filter((q) => !q.start && q.distance < 0.98));
+      const m2 = pick(pool.filter((q) => !q.start && (armed || q.distance < 0.98)));
       const s2 = Math.round(Math.max(hero.free, answer === 'catch' ? 0 : x.hit.frame + 5));
       strikeOut(f, m2.name, s2);
     } else {
@@ -239,9 +298,10 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
       const e = comeIn(f, begin, (m.start ?? m.distance) + (m.start ? 0 : 0.25));
       strikeOut(f, m.name, Math.round(Math.max(e - Math.min(6, m.frames.wind - 7), hero.free)));
     }
+    open1(hero.free);
     t = hero.free;
     if (round % 3 === 0 && goal - t > END + 70 && t + 6 < Math.min(...standing().map((q) => q.free + 60))) {
-      const a = r() < 0.6 ? 'adjusts cuff' : 'cracks knuckles';
+      const a = armed ? 'spins it' : r() < 0.6 ? 'adjusts cuff' : 'cracks knuckles';
       hero.free = findAct(a)!.perform(hero, f, t + 2) as number;
       say(`${name} ${a}`, t + 2, hero.free, name);
       t = hero.free - 8;
@@ -314,7 +374,7 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
   // 3. The end.
   t = Math.max(t, hero.free);
   const up = standing();
-  if (up.length && (o.finish ?? 'ground punch') === 'ground punch') {
+  if (up.length && (o.finish ?? (armed ? 'last one' : 'ground punch')) === 'ground punch') {
     // All who are left come at once.
     const s = Math.max(t, ...up.map((f) => Math.min(f.free, t + 40)));
     // The face to the viewer for the great moment.
@@ -348,11 +408,11 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
     say('the others run away', t, t + 60, name);
     t += 30;
   } else for (const f of up) {
-    const m = moveOf(f === up[up.length - 1] ? 'mega punch' : 'swing');
-    const e = comeIn(f, Math.max(f.free, t - 10), 1.3);
+    const m = armed ? pick(pool.filter((q) => !q.start && q.answers.hit.includes('fly'))) : moveOf(f === up[up.length - 1] ? 'mega punch' : 'swing');
+    const e = comeIn(f, Math.max(f.free, t - 10), armed ? m.distance + 0.15 : 1.3);
     const s = Math.round(Math.max(e - 14, hero.free));
     turnTo(hero, f, s);
-    const answer = m.name === 'swing' ? 'down' : 'fly far';
+    const answer = armed ? 'fly' : m.name === 'swing' ? 'down' : 'fly far';
     record(hero, f, m.name, answer, exchange(hero, f, m, s, { answer, power: 1 }));
     t = hero.free;
   }
@@ -364,8 +424,10 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
   shuffle(hero, s, [q[0], q[2]], 13, { yaw: open });
   guard(hero, s, s + 13);
   s += 14;
-  hero.free = findAct('adjusts cuff')!.perform(hero, foes[0], s) as number;
-  say(`${name} adjusts cuff`, s, hero.free, name);
+  const last1 = !armed ? 'adjusts cuff' : ['staff', 'spear'].includes(inHand(hero, s)?.weapon.as ?? '') ? 'leans on it' : 'rests it on the shoulder';
+  hero.free = findAct(last1)!.perform(hero, foes[0], s) as number;
+  say(`${name} ${last1}`, s, hero.free, name);
+  out.arms = all.flatMap((f) => armsOf(f)?.all ?? []);
   out.end = Math.round(hero.free + 4);
   out.hits.sort((x, y) => x.frame - y.frame);
   out.beats.sort((x, y) => x.frame - y.frame);

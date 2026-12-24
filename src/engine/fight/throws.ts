@@ -119,12 +119,12 @@ defineMove('spin throw', {
     const yaw = a.value('yaw', H);
     const start = H + 10;
     const turns = 2;
-    const N = 38;
+    const N = 42;
     const out = start + N;
     const p = a.rootAt(H);
     // By the feet, round and round, faster and faster.
     const m = a.m;
-    const angle = (f: number) => { const u = clamp((f - H - 4) / (out - H - 4), 0, 1.06); return turns * Math.PI * 2 * (0.45 * u + 0.55 * u * u) * m; };
+    const angle = (f: number) => { const u = clamp((f - H - 4) / (out - H - 4), 0, 1.06); return turns * Math.PI * 2 * (0.6 * u + 0.4 * u * u) * m; };
     a.key('yaw', H + 4, H + 4.01, (f) => (yaw + angle(f)) * 1, 'linear');
     a.set(H, H + 9, { lean: -0.05, h: a.build.hip - 0.14, hip: 0, twist: 0, look: 0 }).set(start, out, { lean: -0.38 });
     const way = (f: number): Vec3 => { const y = yaw + angle(f); return [Math.sin(y), 0, Math.cos(y)]; };
@@ -213,11 +213,11 @@ defineMove('suplex', {
     b.cut(H);
     b.face('shock', H, 1.4);
     const p = a.rootAt(H);
-    a.set(H, H + 8, { h: a.build.hip * 0.62, lean: 0.3, hip: 0, twist: 0, look: 0 }).set(H + 8, H + 20, { h: a.build.hip * 0.86, lean: -0.85, neckF: -0.3 }, 'inOut').go(H + 6, H + 18, ahead(p, c.dir, 0.16));
+    a.set(H, H + 8, { h: a.build.hip * 0.62, lean: 0.3, hip: 0, twist: 0, look: 0 }).set(H + 8, H + 20, { h: a.build.hip * 0.86, lean: -0.62, neckF: -0.3 }, 'inOut').go(H + 6, H + 18, ahead(p, c.dir, 0.16));
     const d = mul(c.dir, -1);
     const [t0, t1] = [H + 7, H + 25];
     b.set(H, t0, { lean: 0.3, hip: 0, twist: 0, look: 0, alive: 0 });
-    over(a, b, t0, t1, ahead(p, d, 1.5), 1.05);
+    over(a, b, t0, t1, ahead(p, d, 1.95), 1.34);
     for (const h of HALVES) { const s = a.side(h) === 'R' ? 1 : -1; a.hand(h, H + 1, H + 6, (f) => add(b.bodyAt(f, 0.12), mul(b.bones(f).body.r, -0.16 * s)), { elbow: [1, -0.2, 0] }).hand(h, H + 19, H + 24, { right: h === 'front' ? -0.4 : 0.4, up: 0.8, forward: 0.1 }, { ease: 'out' }); }
     const free = landing(b, t1, d, 0.2);
     // Catches himself with a step back, and looks round at the work.

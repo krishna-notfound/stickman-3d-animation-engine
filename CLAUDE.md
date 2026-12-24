@@ -29,6 +29,8 @@ npm run wear -- boots foot      # something worn, in thirteen poses and both sty
 | `bands.ts` | Boot shafts, cuffs and bangles: they follow the limb and fit it |
 | `held/` | Clothes and cloth in the hands: `solver` (cloth), `shape` (patterns), `held` (the acts), `ink` and `HeldSolid` (drawing), `Grip` (fingers round things) |
 | `fight/` | Fights. `moves.ts` is the registry, `rig.ts` the body, `script.ts` is `fight()`, `mob.ts` one against many. Look with `node scripts/fight-strip.ts`, measure with `node scripts/fight-table.ts` |
+| `fight/blades/` | Weapons and fights with them. `weapons.ts` is the registry of things, `tool.ts` one weapon in time, `cuts.ts` cuts and parries. Look with `node scripts/blade-strip.ts`, measure with `node scripts/blade-table.ts` |
+| `fight/effects/` | Trails, sparks, dust, impacts, fire and energy: flat shapes, one mesh, drawn anew for every frame |
 | `custom.ts` | Registry of user-defined parts |
 | `Character.tsx` `Character3D.tsx` `Figure.tsx` `hands.tsx` | React components |
 | `animals/` | Animals: `creature.ts` (commands and footsteps), `quadruped.ts` `families.ts` `bird.ts` (bodies), `gaits.ts`, `design.ts`, `kinds/` (looks), `loft.ts` `skin.ts` `gear.ts` (one mesh per animal), `ride.ts` `together.ts` (with people), `herd.ts` |

@@ -45,4 +45,5 @@ export function guard(a: Fighter, t0: number, t1: number, o: { only?: 'hands' | 
     const [right, up, forward] = s.hands[h];
     a.hand(h, t0 + (h === 'front' ? 0 : F * 0.1), t1, { right, up, forward }, { elbow: s.elbows?.[h] });
   }
+  if (o.only !== 'body') for (const k of a.along) k.guard?.(t0, t1);
 }
