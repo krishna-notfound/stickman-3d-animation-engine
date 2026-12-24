@@ -3,7 +3,7 @@
  * turns and leans out of the saddle, holds the reins in one hand and a weapon in the other, which swings in the rhythm of the
  * animal. A `Rider` is also a `Fighter`, so everything that reads fighters (weapons, answers, measures) reads riders too.
  */
-import type { Actor, Core, Side } from '../../actor.ts';
+import type { Actor, Core, FootPose, Side } from '../../actor.ts';
 import type { Creature } from '../../animals/creature.ts';
 import { stationAt, skinAt } from '../../animals/pose.ts';
 import { Riding } from '../../animals/ride.ts';
@@ -52,6 +52,8 @@ class FightSeat extends Riding {
   }
   body(t: number, own: Core): Core { return this.r.bend(super.body(t, own), t); }
   hand(t: number, s: Side, own: Vec3): Vec3 {
+    // Somebody who sits behind with empty hands holds on to the one in front.
+    if (this.r.seatNo > 0 && !this.r.weapon) return super.hand(t, s, own);
     const w = this.r.reining(t, s);
     const held = w > 0 ? this.r.rein(t, s) : own;
     return w >= 1 ? held : lerp3(this.r.handSpot(t, s), held, w);
@@ -81,7 +83,7 @@ export class Rider extends Fighter {
     this.drives = o.drives ?? this.seatNo === 0;
     this.from = o.from ?? 0;
     this.off = o.until ?? Infinity;
-    this.seat = new FightSeat(this, this.from, this.off, this.seatNo, this.drives ? 'reins' : 'free');
+    this.seat = new FightSeat(this, this.from, this.off, this.seatNo, this.drives ? 'reins' : this.seatNo > 0 ? 'waist' : 'free');
     actor.carriedBy(this.seat);
     horse.riders.push({ who: actor, from: this.from <= 0 ? -FAR : this.from, until: this.off, seat: this.seatNo, hands: this.drives });
     horse.changed();
@@ -251,6 +253,8 @@ export class Rider extends Fighter {
     this.horse.changed();
     this.changed();
   }
+  /** Where a foot is while they sit there. */
+  footAtSeat(t: number, s: Side): FootPose { return this.seat.foot(t, s, null as never); }
   /** They sit on the animal on this frame. */
   sits(t: number): boolean { return t >= this.from && t <= this.off; }
 }

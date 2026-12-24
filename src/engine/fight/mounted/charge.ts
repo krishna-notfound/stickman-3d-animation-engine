@@ -1,16 +1,13 @@
 /** A line of riders against people on foot. */
 import type { Actor } from '../../actor.ts';
-import { add, clamp, dist, mul, norm, rightOf, seeded, type Vec3 } from '../../math.ts';
+import { add, clamp, mul, norm, rightOf, seeded, type Vec3 } from '../../math.ts';
 import type { P2 } from '../../animals/track.ts';
 import type { Arming } from '../blades/arm.ts';
-import { shieldOf } from '../blades/arm.ts';
 import { answerOf, moveOf, type Hit } from '../moves.ts';
-import type { Fighter } from '../rig.ts';
 import { yawOf } from '../space.ts';
-import { bodySpot } from '../strikes.ts';
 import { beatNear, blow } from './blows.ts';
 import { mounted, type Mount } from './couch.ts';
-import { endOnFoot, onFoot, takePlace, thrown } from './foot.ts';
+import { braces, endOnFoot, onFoot, takePlace, thrown, thrustAt } from './foot.ts';
 import { Book, type MountedFight } from './result.ts';
 import type { Rider, RiderOptions } from './rider.ts';
 import { nearestTo, send, type Pace } from './ways.ts';
@@ -42,13 +39,6 @@ export function formation(n: number, o: { at: [number, number]; facing: number; 
     const y = -row * (o.row ?? 3.6);
     return { at: [o.at[0] + r[0] * x + f[0] * y, o.at[1] + r[2] * x + f[1] * y] as [number, number], facing: o.facing };
   });
-}
-/** The frame before `pass` at which somebody is as far as arm and spear reach. */
-export function thrustAt(by: Rider, f: Fighter, pass: number): number {
-  const want = by.weapon!.long + 0.27;
-  let [best, least] = [pass - 4, Infinity];
-  for (let t = pass - 12; t <= pass; t++) { const d = Math.abs(dist(by.shoulder(t, 'back'), f.bodyAt(t, 0.7)) - 0.25 - want); if (d < least) [best, least] = [t, d]; }
-  return best;
 }
 export function charge(riders: Mount[], foes: Actor[], o: ChargeOptions): MountedFight {
   if (!riders.length || !foes.length) throw new Error('charge: give at least one rider and one person on foot: charge([{ who, on }], [foe], { from: 0 }).');
@@ -138,21 +128,8 @@ export function charge(riders: Mount[], foes: Actor[], o: ChargeOptions): Mounte
     if (how === 'blocks') {
       const hit = spear ? thrustAt(by, f, pass) : beatNear(by.horse, pass, 1);
       by.others = [...by.others, f];
-      f.key('alive', hit - 10, hit - 6, 0).set(hit - 9, hit - 2, { h: f.build.hip - 0.1, lean: 0.12 });
-      const sh = shieldOf(f, hit);
-      // The shield goes up toward the rider.
-      if (sh) {
-        const up = (t: number) => { const c = f.bones(t).body; return add(f.shoulder(t, 'front'), add(mul(c.f, 0.3), add(mul(out, -0.2), [0, 0.2, 0]))); };
-        f.hand('front', hit - 12, hit - 4, up);
-        const n0 = norm(add(mul(dir, -0.75), add(mul(out, -0.55), [0, 0.42, 0])));
-        const ed: Vec3 = norm([n0[2], 0, -n0[0]]);
-        const up0: Vec3 = [n0[1] * ed[2] - n0[2] * ed[1], n0[2] * ed[0] - n0[0] * ed[2], n0[0] * ed[1] - n0[1] * ed[0]];
-        sh.turn(hit - 12, hit - 4, () => ({ y: up0[1] < 0 ? mul(up0, -1) : up0, x: up0[1] < 0 ? mul(ed, -1) : ed }));
-      }
-      const mark = (): Vec3 => { if (!sh) return bodySpot(f, hit, dir, 0.6, 0.02); const v = sh.at(hit); const z: Vec3 = [v.x[1] * v.y[2] - v.x[2] * v.y[1], v.x[2] * v.y[0] - v.x[0] * v.y[2], v.x[0] * v.y[1] - v.x[1] * v.y[0]]; return add(v.at, mul(z, 0.125)); };
-      const P = mark();
-      const b = blow(by, hit, P, { then: 'high', wind: 15, way: spear ? 'thrust' : 'down', stops: spear ? 0 : 1 });
-      void b;
+      const P = braces(f, by, hit, dir, out);
+      blow(by, hit, P, { then: 'high', wind: 15, way: spear ? 'thrust' : 'down', stops: spear ? 0 : 1 });
       const power = 0.6 + 0.4 * r();
       const h: Hit = book.hit({ frame: hit, at: P, dir: norm(add(dir, mul(out, 0.45))), power, kind: 'block', by: by.name, on: name });
       if (power > 0.72) { const t = thrown(book, f, hit, add(dir, mul(out, 0.5)), 0.9, { animals, until: gone + 60, by: by.name, air: 15, power: 0.7 }); book.say(`${by.name} strikes the shield of ${name}, who flies`, hit - 14, t.still, by.name, hit, power); book.moment(hit, P, 'heavy', by.name, name); }
@@ -174,4 +151,3 @@ export function charge(riders: Mount[], foes: Actor[], o: ChargeOptions): Mounte
   });
   return book.finish(end + 6);
 }
-export type { Fighter };

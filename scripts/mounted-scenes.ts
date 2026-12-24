@@ -7,6 +7,10 @@ import { joust } from '../src/engine/fight/mounted/joust.ts';
 import { duel } from '../src/engine/fight/mounted/duel.ts';
 import { charge, formation } from '../src/engine/fight/mounted/charge.ts';
 import { archers } from '../src/engine/fight/mounted/archers.ts';
+import { jumpOff, leapAcross, overTheHead, pickUp } from '../src/engine/fight/mounted/stunts.ts';
+import { Rider } from '../src/engine/fight/mounted/rider.ts';
+import { Book } from '../src/engine/fight/mounted/result.ts';
+import { against } from '../src/engine/fight/mounted/against.ts';
 import type { MountedFight } from '../src/engine/fight/mounted/result.ts';
 
 const R = Math.PI / 2;
@@ -22,4 +26,11 @@ export const SCENES: Record<string, (seed?: number) => MountedFight> = {
   troop: (seed = 1) => charge(formation(3 + (seed * 5) % 10, { at: [-10, 0], facing: R }).map((p, i) => ({ who: man(['knight', 'warrior', 'king'][i % 3], i + seed), on: steed(p.at[0], p.at[1]) })), foes(3 + (seed * 3) % 7, seed), { from: 4, seed, weapon: seed % 3 ? undefined : 'spear' }),
   archers: (seed = 1) => archers([0, 1].slice(0, 1 + (seed % 2)).map((i) => ({ who: man(['archer', 'warrior'][i], i + seed), on: steed(-9 - i * 2.5, i) })), foes(2 + (seed % 2), seed), { from: 2, arrows: 3, seed }),
   elephant: (seed = 1) => { const e = steed(-6, 0, false, 'elephant', ['howdah']); return archers([{ who: man('archer', seed), on: e, weapon: 'bow', drives: false }, { who: man('farmer', seed + 1), on: e, seat: -1, weapon: null }], foes(2, seed), { from: 2, how: 'stand', arrows: 2, seed }); },
+  off: (seed = 1) => { const b = new Book(); const h = steed(-8, 0); h.gallopTo([14, 0], 0); const r = new Rider(man('warrior', seed), h, { name: 'a', weapon: 'sword' }); b.riders.push(r); const j = jumpOff(r, 38 + seed, { side: seed % 2 ? 'R' : 'L' }); b.foes.push(j.fighter); b.hits.push(...j.hits); return b.finish(j.end); },
+  across: (seed = 1) => { const b = new Book(); const [h, g] = [steed(-8, 0), steed(-8 + (seed % 3) * 0.2, seed % 2 ? 1.25 : -1.25)]; h.gallopTo([14, 0], 0); g.gallopTo([14, seed % 2 ? 1.25 : -1.25], 0); const r = new Rider(man('warrior', seed), h, { name: 'a' }); b.riders.push(r); const j = leapAcross(r, g, 36 + seed); b.riders.push(j.rider); return b.finish(j.end + 30); },
+  pick: (seed = 1) => { const b = new Book(); const h = steed(-7, 0); h.canterTo([10, 0], 0); const r = new Rider(man('cowboy', seed), h, { name: 'a' }); b.riders.push(r); const j = pickUp(r, man('princess', seed + 4, [-1, seed % 2 ? 1.0 : -1.0], R), { from: 2, name: 'b' }); b.riders.push(j.rider); console.log('pick', j.meet, j.end, j.miss.toFixed(3)); return b.finish(j.end + 30); },
+  head: (seed = 1) => { const b = new Book(); const h = steed(-6, 0); const e = h.canterTo([0, 0], 0); const r = new Rider(man('cowboy', seed), h, { name: 'a' }); b.riders.push(r); const j = overTheHead(r, Math.round(e) - 3); b.foes.push(j.fighter); b.hits.push(...j.hits); return b.finish(j.fighter.free + 6); },
+  foot: (seed = 1) => against({ who: man('warrior', seed), on: steed(-7, 0) }, man('viking', seed + 1, [0, 0.4 * (seed % 3)], -R), { from: 2, passes: 1 + (seed % 3), winner: 'rider', seed, weapon: seed % 4 === 3 ? 'spear' : seed % 4 === 2 ? 'mace' : 'sword' }),
+  pull: (seed = 1) => against({ who: man('knight', seed), on: steed(-7, 0) }, man('hero', seed + 1, [0, 0.4 * (seed % 3)], -R), { from: 2, passes: 1 + (seed % 2), winner: 'foe', seed }),
+  camels: (seed = 1) => duel({ who: man('warrior', seed), on: steed(-5, 0, false, 'camel') }, { who: man('pirate', seed + 1), on: steed(5, 0, true, 'camel') }, { from: 4, winner: 'a', blows: 3, seed }),
 };

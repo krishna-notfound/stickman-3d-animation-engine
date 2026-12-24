@@ -1,16 +1,18 @@
 /** People on foot before riders: they brace, are struck on the shield, dive out of the way, or are blown over. Nobody is ever trampled. */
 import type { Actor } from '../../actor.ts';
 import type { Creature } from '../../animals/creature.ts';
-import { add, mul, norm, type Vec3 } from '../../math.ts';
-import { arm, armsOf, type Arming } from '../blades/arm.ts';
+import { add, dist, mul, norm, type Vec3 } from '../../math.ts';
+import { arm, armsOf, shieldOf, type Arming } from '../blades/arm.ts';
 import { getUp, launch } from '../falls.ts';
 import type { Hit } from '../moves.ts';
 import { Fighter } from '../rig.ts';
-import { yawOf } from '../space.ts';
+import { cross, yawOf } from '../space.ts';
 import { guard } from '../stances.ts';
 import { shuffle, travel } from '../steps.ts';
+import { bodySpot } from '../strikes.ts';
 import { drop, safeFall } from './leave.ts';
 import type { Book } from './result.ts';
+import type { Rider } from './rider.ts';
 
 const near = (now: number, goal: number) => now + Math.atan2(Math.sin(goal - now), Math.cos(goal - now));
 /** Somebody on foot takes part from frame `t`. */
@@ -32,6 +34,34 @@ export function takePlace(f: Fighter, t: number, to: [number, number], yaw: numb
   const end = D > 0.6 ? travel(f, t, to, { style: D > 1.6 ? 'run' : 'walk', yaw: y }) : (shuffle(f, t, to, 11, { yaw: y }), t + 11);
   guard(f, end - 6, end + 4);
   return (f.free = end + 4);
+}
+/** The frame before `pass` at which somebody is as far as arm and spear reach. */
+export function thrustAt(by: Rider, f: Fighter, pass: number): number {
+  const want = by.weapon!.long + 0.27;
+  let [best, least] = [pass - 4, Infinity];
+  for (let t = pass - 12; t <= pass; t++) { const d = Math.abs(dist(by.shoulder(t, 'back'), f.bodyAt(t, 0.7)) - 0.25 - want); if (d < least) [best, least] = [t, d]; }
+  return best;
+}
+/** The middle of the front of a shield in somebody's hand, and the way it looks. */
+export function faceOf(f: Fighter, t: number): { at: Vec3; n: Vec3 } | null {
+  const v = shieldOf(f, t)?.at(t);
+  if (!v) return null;
+  const n = cross(v.x, v.y);
+  return { at: add(v.at, mul(n, 0.125)), n };
+}
+/** The shield goes up toward a rider who comes along `dir` and passes on the side opposite to `out`. Returns the place where a blow meets it. */
+export function braces(f: Fighter, by: Rider, hit: number, dir: Vec3, out: Vec3): Vec3 {
+  f.key('alive', hit - 10, hit - 6, 0).set(hit - 9, hit - 2, { h: f.build.hip - 0.1, lean: 0.12 });
+  const sh = shieldOf(f, hit);
+  if (!sh) return bodySpot(f, hit, dir, 0.6, 0.02);
+  f.hand('front', hit - 12, hit - 4, (t) => { const c = f.bones(t).body; return add(f.shoulder(t, 'front'), add(mul(c.f, 0.3), add(mul(out, -0.2), [0, 0.2, 0]))); });
+  const n = norm(add(mul(dir, -0.75), add(mul(out, -0.55), [0, 0.42, 0])));
+  const edge = norm([n[2], 0, -n[0]]);
+  const up = cross(n, edge);
+  const k = up[1] < 0 ? -1 : 1;
+  sh.turn(hit - 12, hit - 4, () => ({ y: mul(up, k), x: mul(edge, k) }));
+  void by;
+  return faceOf(f, hit)!.at;
 }
 /** Thrown or diving to a place beside the way of the animals. Whatever they hold falls. */
 export function thrown(book: Book, f: Fighter, t: number, dir: Vec3, dist: number, o: { animals: Creature[]; until: number; by?: string; air?: number; dive?: boolean; power?: number }): { land: number; still: number; hits: Hit[] } {

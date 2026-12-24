@@ -143,5 +143,6 @@ export function unhorse(r: Rider, t: number, dir: Vec3, o: UnhorseOptions = {}):
   let end = L.still;
   if (o.rise !== false) { end = getUp(f, L.still + 16, 'slow'); f.hold(end + 4, { in: 0 }); }
   else f.hold(o.until ?? 1e6, { in: 0 });
+  f.free = end + 4;
   return { fighter: f, land: L.land, still: L.still, hits: L.hits };
 }
