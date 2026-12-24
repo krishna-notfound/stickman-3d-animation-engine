@@ -17,6 +17,7 @@ export * from './Character';
 export * from './Character3D';
 export * from './Figure';
 export * from './hands';
+export { held, Held, type Act, type ClothPiece, type HeldOptions } from './held/held';
 export { COVERS, type Berth, type Blanket, type Cover, type LieOptions } from './rest';
 export { Bedding } from './Bedding';
 export { Sculpt, curve, spread, tone } from './solid/sculpt';

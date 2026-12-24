@@ -20,6 +20,7 @@ import {
   bedSheet, bedYaw, COVERS, floorBerth, footOnBed, headAngles, headFrame, lapSheet, lying, mixHeads, settled, sideOfHead, sitting, squared, thick, tip, turned, within,
   type Berth, type Blanket, type Cover, type LieOptions, type Lying,
 } from './rest.ts';
+import type { Held } from './held/held.ts';
 
 export type Side = 'L' | 'R';
 export type Eyes = 'normal' | 'wide' | 'happy' | 'closed' | 'squint' | 'wink' | 'angry' | (string & {});
@@ -65,6 +66,8 @@ export interface Pose {
   bed?: Lying;
   /** The blanket over them, drawn with the figure. */
   blanket?: Blanket;
+  /** Clothes and cloth in the hands, drawn with the figure. */
+  held?: Held[];
 }
 
 export interface Give { start: number; take: number; end: number; from: Side; side: Side }
@@ -217,6 +220,8 @@ export class Actor implements Personality {
   readonly problems: string[] = [];
   /** Set for crowd members, which the scene checker treats as scenery. */
   background = false;
+  /** Clothes and cloth to hold, put on and take off: made with `held()`. */
+  readonly held: Held[] = [];
   private keys: Partial<Record<Channel, Key[]>> = {};
   private pulses: Pulse[] = [];
   private feet: Record<Side, FootEvent[]>;
@@ -1263,6 +1268,10 @@ export class Actor implements Personality {
   headPoint(t: number): Vec3 {
     return this.core(t).headBase;
   }
+  /** Direction of the chest. */
+  chestYaw(t: number): number {
+    return this.core(t).torsoYaw;
+  }
 
   // ---------------------------------------------------------------- evaluation
 
@@ -1374,6 +1383,7 @@ export class Actor implements Personality {
     const near = c.rest?.on ?? this.beds.find((b) => t < b.t0)?.on ?? [...this.beds].reverse().find((b) => t > b.out)?.on;
     if (near) pose.bed = near;
     if (this.covers.length) this.spread(pose, t);
+    if (this.held.length) pose.held = this.held;
     return pose;
   }
 
@@ -1425,7 +1435,7 @@ export class Actor implements Personality {
 
   // ---------------------------------------------------------------- internals
 
-  protected note(kind: string, t: number, until: number): void {
+  note(kind: string, t: number, until: number): void {
     this.log.push({ t, kind, until });
   }
   /** How far a hand misses the world point it was sent to, or null when it has none. */
@@ -1598,7 +1608,8 @@ export class Actor implements Personality {
     const c = this.core(t);
     return add(add(c.hips, mul(c.axis, this.build.shoulder * c.squash)), mul(c.side, (s === 'R' ? 1 : -1) * this.build.chest * 0.92));
   }
-  protected bodyPoint(t: number, right: number, up: number, forward: number): Vec3 {
+  /** A place measured from the hips along the body: right, up and forward, in metres. */
+  bodyPoint(t: number, right: number, up: number, forward: number): Vec3 {
     const c = this.core(t);
     return add(add(c.hips, mul(c.axis, up)), add(mul(c.side, right), mul(c.front, forward)));
   }
@@ -1656,7 +1667,7 @@ export class Actor implements Personality {
     }
     return p;
   }
-  protected nearSide(target: Vec3, t: number): Side {
+  nearSide(target: Vec3, t: number): Side {
     const c = this.core(t);
     return dot(sub(target, c.root), rightOf(c.yaw)) >= -0.001 ? 'R' : 'L';
   }

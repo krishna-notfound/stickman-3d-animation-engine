@@ -2,11 +2,14 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
-import type { Actor } from './actor';
+import type { Actor, Pose } from './actor';
 import { cameraView, drawCharacter, lightView, poseArea, type Area, type Art, type Look, type View } from './draw';
 import type { Vec3 } from './math';
 import { wornParts } from './shape';
 import { Bedding } from './Bedding';
+
+/** The design as it is worn on this frame: without what is still in the hands. */
+export const dressedFor = (pose: Pose, look: Look): Look => (pose.held ?? []).reduce((l, h) => h.dressOf(l, pose.frame), look);
 
 function makeCard(size: number) {
   const canvas = document.createElement('canvas');
@@ -79,7 +82,7 @@ export const useStage = () => useContext(StageContext) ?? { style: undefined, ar
 export const Character: React.FC<CharacterProps> = (props) => {
   const stage = useStage();
   const { actor, frame, shadow = true } = props;
-  const look = props.look ?? actor.look;
+  const wears = props.look ?? actor.look;
   const camera = props.camera ?? stage.camera;
   const light = props.light ?? stage.light;
   const tint = props.tint ?? stage.tint;
@@ -119,6 +122,7 @@ export const Character: React.FC<CharacterProps> = (props) => {
   }, [parts]);
 
   const pose = actor.pose(frame);
+  const look = dressedFor(pose, wears);
   // The card stays on the ground while the body jumps, so shadows and contact stay right.
   // With a blanket it stands before the cloth, whose covered part is left out of the drawing.
   const view = cameraView(pose.root, camera, pose.blanket ? 0.6 : undefined);

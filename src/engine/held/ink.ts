@@ -1,0 +1,199 @@
+/** Draws held cloth on the card of a 2D figure: flat colour with folds, an outline, and the inside where it can be seen. */
+import type { Side } from '../actor.ts';
+import { clamp, type Vec3 } from '../math.ts';
+import { tone } from '../solid/sculpt.ts';
+import type { Surface } from './mesh.ts';
+
+/** The painted picture of a garment, with what is needed to colour small pieces of it quickly. */
+export interface Picture { canvas: HTMLCanvasElement; /** For every triangle: its one colour, '' where there is no cloth, or null when the picture itself is needed. */ colors: (string | null)[] }
+const pictures = new WeakMap<object, Picture>();
+export function pictureOf(s: Surface, draw: (c: CanvasRenderingContext2D) => void): Picture {
+  let v = pictures.get(s.uv!);
+  if (v) return v;
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [768, 480];
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  draw(ctx);
+  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const at = (u: number, w: number) => {
+    const x = clamp(Math.floor(((((u + 0.5) % 1) + 1) % 1) * canvas.width), 0, canvas.width - 1);
+    const y = clamp(Math.floor((1 - w) * canvas.height), 0, canvas.height - 1);
+    const k = (y * canvas.width + x) * 4;
+    return [data[k], data[k + 1], data[k + 2], data[k + 3]];
+  };
+  const colors = Array.from({ length: s.idx.length / 3 }, (_, t) => {
+    const p = [0, 1, 2].map((k) => [s.uv![s.idx[t * 3 + k] * 2], s.uv![s.idx[t * 3 + k] * 2 + 1]]);
+    // The last column of a closed garment runs over the edge of the picture.
+    for (const q of p) if (q[0] < p[0][0] - 0.5) q[0] += 1; else if (q[0] > p[0][0] + 0.5) q[0] -= 1;
+    const mix = (a: number, b: number, c: number) => at(p[0][0] * a + p[1][0] * b + p[2][0] * c, p[0][1] * a + p[1][1] * b + p[2][1] * c);
+    const seen = [mix(1 / 3, 1 / 3, 1 / 3), mix(0.9, 0.05, 0.05), mix(0.05, 0.9, 0.05), mix(0.05, 0.05, 0.9), mix(0.48, 0.48, 0.04), mix(0.04, 0.48, 0.48), mix(0.48, 0.04, 0.48)];
+    if (seen[0][3] < 128 && seen.filter((c) => c[3] < 128).length > 3) return '';
+    const same = seen.every((c) => Math.abs(c[0] - seen[0][0]) + Math.abs(c[1] - seen[0][1]) + Math.abs(c[2] - seen[0][2]) < 14 && c[3] > 200);
+    return same ? `#${seen[0].slice(0, 3).map((n) => n.toString(16).padStart(2, '0')).join('')}` : null;
+  });
+  pictures.set(s.uv!, (v = { canvas, colors }));
+  return v;
+}
+
+const tones = new Map<string, [string, string, string, string]>();
+/** Deep shade, shade, plain and light. */
+function steps(color: string, shine: number): [string, string, string, string] {
+  const key = `${color}${shine}`;
+  let v = tones.get(key);
+  if (!v) tones.set(key, (v = [tone(color, -0.34), tone(color, -0.18), color, tone(color, 0.1 + 0.3 * shine)]));
+  return v;
+}
+/** The part of a triangle where a value given at its corners is below (or above) a limit. */
+function side(x: number[], y: number[], v: number[], limit: number, below: boolean): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    const j = (i + 1) % 3;
+    const [a, b] = below ? [limit - v[i], limit - v[j]] : [v[i] - limit, v[j] - limit];
+    if (a >= 0) out.push(x[i], y[i]);
+    if (a >= 0 !== b >= 0) { const t = a / (a - b); out.push(x[i] + (x[j] - x[i]) * t, y[i] + (y[j] - y[i]) * t); }
+  }
+  return out;
+}
+
+export interface Piece { /** Nearness to the eye. */ z: number; arm?: Side; draw: () => void }
+/**
+ * Every visible bit of the cloth as a small drawing with its depth. The caller sorts them between body, head and hands.
+ * `soft` 1 is loose cloth in folds, 0 lies on a body and is as flat as the clothes there.
+ */
+export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { project: (p: Vec3) => { x: number; y: number; z: number }; line: number; /** Pixels in a metre. */ m: number; ink: string; lit: number; shade: number; soft: number; shadow?: boolean; /** Does this direction point to the eye? */ nearer: (d: Vec3) => boolean; picture?: (s: Surface) => Picture }): Piece[] {
+  const out: Piece[] = [];
+  for (const s of list) {
+    const n = s.pos.length / 3;
+    const q = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const p = o.project([s.pos[i * 3], s.pos[i * 3 + 1], s.pos[i * 3 + 2]]);
+      q[i * 3] = p.x;
+      q[i * 3 + 1] = p.y;
+      q[i * 3 + 2] = p.z;
+    }
+    const pic = s.uv && s.kind === 'sheet' && o.picture ? o.picture(s) : undefined;
+    const count = s.idx.length / 3;
+    const face = new Int8Array(count);
+    const at = new Int32Array(count).fill(-1);
+    // Smooth directions at the points, so that a fold is one soft band of shade and not a row of triangles.
+    const bent = new Float32Array(n * 3);
+    for (let t = 0; t < count; t++) {
+      const [a, b, c] = [s.idx[t * 3] * 3, s.idx[t * 3 + 1] * 3, s.idx[t * 3 + 2] * 3];
+      const [ux, uy, uz] = [q[b] - q[a], q[b + 1] - q[a + 1], q[b + 2] - q[a + 2]];
+      const [vx, vy, vz] = [q[c] - q[a], q[c + 1] - q[a + 1], q[c + 2] - q[a + 2]];
+      const [nx, ny, nz] = [-(uy * vz - uz * vy), -(uz * vx - ux * vz), -(ux * vy - uy * vx)];
+      face[t] = nz > 0 ? 1 : -1;
+      for (const i of [a, b, c]) { bent[i] += nx; bent[i + 1] += ny; bent[i + 2] += nz; }
+    }
+    const glow = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const l = Math.hypot(bent[i * 3], bent[i * 3 + 1], bent[i * 3 + 2]) || 1; glow[i] = (bent[i * 3] * o.lit * 0.72 - bent[i * 3 + 1] * 0.5 + bent[i * 3 + 2] * 0.48) / l; }
+    for (let t = 0; t < count; t++) {
+      const own = pic?.colors[t];
+      if (own === '') continue;
+      const seen = face[t] > 0;
+      if (!s.open && !seen) continue;
+      const id = [s.idx[t * 3], s.idx[t * 3 + 1], s.idx[t * 3 + 2]];
+      const x = id.map((i) => q[i * 3]);
+      const y = id.map((i) => q[i * 3 + 1]);
+      const skin = s.skins[s.skin[t]];
+      const [deep, dark, plain, light] = steps(seen ? own ?? skin.color : s.lining, seen ? skin.shine : 0);
+      const v = id.map((i) => (seen ? glow[i] : -glow[i]));
+      const z = (q[id[0] * 3 + 2] + q[id[1] * 3 + 2] + q[id[2] * 3 + 2]) / 3 / o.m + (s.lift ? s.lift[id[0]] * (o.nearer([s.away![id[0] * 3], s.away![id[0] * 3 + 1], s.away![id[0] * 3 + 2]]) ? 1 : -1) : 0);
+      at[t] = out.length;
+      const textured = seen && own === null && pic && !o.shadow;
+      // Cloth that lies on a body is lit like the body.
+      const k = o.shade * (seen ? o.soft : 1);
+      out.push({ z, arm: s.arm?.side, draw: () => {
+        const fill = (p: number[], color: string) => {
+          if (p.length < 6) return;
+          ctx.beginPath();
+          for (let i = 0; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
+          ctx.closePath();
+          ctx.fillStyle = ctx.strokeStyle = color;
+          ctx.fill();
+          // Neighbours overlap by a hair, so no gaps show between them.
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        };
+        const all = [x[0], y[0], x[1], y[1], x[2], y[2]];
+        if (o.shadow) return fill(all, o.ink);
+        if (textured) cut(ctx, pic!, s, t, q);
+        else {
+          // A triangle that is all in the shade gets only that colour.
+          const m = k < 0.3 ? 0 : Math.max(...v);
+          fill(all, k < 0.3 ? plain : m < -0.2 ? deep : m < 0.2 ? dark : Math.min(...v) > 0.86 ? light : plain);
+        }
+        if (k < 0.3 || (!textured && (Math.max(...v) < -0.2 || Math.min(...v) > 0.86))) return;
+        if (textured) {
+          // The painting shows through its shade.
+          ctx.globalAlpha = 1;
+          const p = side(x, y, v, 0.2, true);
+          if (p.length >= 6) { ctx.beginPath(); for (let i = 0; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); ctx.closePath(); ctx.fillStyle = 'rgba(20,8,34,0.2)'; ctx.fill(); }
+          return;
+        }
+        fill(side(x, y, v, 0.2, true), dark);
+        fill(side(x, y, v, -0.2, true), deep);
+        fill(side(x, y, v, 0.86, false), light);
+      } });
+    }
+    if (o.line < 0.01) continue;
+    // A line lies on top of all cloth that touches it, or its neighbours would cut notches into it.
+    const top = new Float32Array(n).fill(-1e9);
+    for (let t = 0; t < count; t++) if (at[t] >= 0) for (let k = 0; k < 3; k++) { const i = s.idx[t * 3 + k]; top[i] = Math.max(top[i], out[at[t]].z); }
+    // As wide as the line is: two rows of triangles.
+    for (let r = 0; r < 2; r++) for (let t = 0; t < count; t++) if (at[t] >= 0) { const [a, b, c] = [s.idx[t * 3], s.idx[t * 3 + 1], s.idx[t * 3 + 2]]; const m = Math.max(top[a], top[b], top[c]); if (face[t] > 0 || s.kind !== 'tube') top[a] = top[b] = top[c] = m; }
+    const border = (t: number) => t < 0 || pic?.colors[t] === '';
+    for (let e = 0; e < s.edges.length; e += 4) {
+      const [i, j, t1, t2] = [s.edges[e] * 3, s.edges[e + 1] * 3, s.edges[e + 2] / 3, s.edges[e + 3] < 0 ? -1 : s.edges[e + 3] / 3];
+      const [b1, b2] = [border(t1), border(t2)];
+      if (b1 && b2) continue;
+      const [f1, f2] = [b1 ? 0 : face[t1], b2 ? 0 : face[t2]];
+      if (f1 === f2) continue;
+      // The line belongs to the nearer of the two.
+      const [z1, z2] = [b1 || at[t1] < 0 ? -1e9 : out[at[t1]].z, b2 || at[t2] < 0 ? -1e9 : out[at[t2]].z];
+      if (Math.max(z1, z2) < -1e8) continue;
+      const z = Math.max(z1, z2, Math.min(top[i / 3], top[j / 3], Math.max(z1, z2) + (s.kind === 'tube' ? 0.05 : 0.03)));
+      const skin = s.skins[s.skin[z1 >= z2 ? t1 : t2]];
+      if (skin.ink <= 0) continue;
+      out.push({ z: z + 0.004, arm: s.arm?.side, draw: () => {
+        ctx.beginPath();
+        ctx.moveTo(q[i], q[i + 1]);
+        ctx.lineTo(q[j], q[j + 1]);
+        ctx.strokeStyle = o.ink;
+        ctx.lineWidth = o.line * (s.raised ? 0.75 * skin.ink : skin.ink);
+        ctx.stroke();
+      } });
+    }
+  }
+  return out.sort((a, b) => a.z - b.z);
+}
+
+/** One triangle cut out of the painted picture. */
+function cut(ctx: CanvasRenderingContext2D, pic: Picture, s: Surface, t: number, q: Float32Array): void {
+  const [W, H] = [pic.canvas.width, pic.canvas.height];
+  const id = [s.idx[t * 3], s.idx[t * 3 + 1], s.idx[t * 3 + 2]];
+  const u = id.map((i) => s.uv![i * 2] + 0.5);
+  for (let k = 1; k < 3; k++) if (u[k] < u[0] - 0.5) u[k] += 1; else if (u[k] > u[0] + 0.5) u[k] -= 1;
+  const turn = Math.floor(Math.min(...u));
+  const [sx, sy] = [u.map((v) => (v - turn) * W), id.map((i) => (1 - s.uv![i * 2 + 1]) * H)];
+  const [x, y] = [id.map((i) => q[i * 3]), id.map((i) => q[i * 3 + 1])];
+  const d = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0]);
+  if (Math.abs(d) < 1e-6) return;
+  const solve = (p: number[]) => [((p[1] - p[0]) * (sy[2] - sy[0]) - (p[2] - p[0]) * (sy[1] - sy[0])) / d, ((p[2] - p[0]) * (sx[1] - sx[0]) - (p[1] - p[0]) * (sx[2] - sx[0])) / d];
+  const [a, c] = solve(x);
+  const [b, e] = solve(y);
+  ctx.save();
+  // A hair larger than it is, against gaps.
+  const [mx, my] = [(x[0] + x[1] + x[2]) / 3, (y[0] + y[1] + y[2]) / 3];
+  ctx.beginPath();
+  for (let k = 0; k < 3; k++) { const l = Math.hypot(x[k] - mx, y[k] - my) || 1; ctx.lineTo(x[k] + ((x[k] - mx) / l) * 0.6, y[k] + ((y[k] - my) / l) * 0.6); }
+  ctx.closePath();
+  ctx.clip();
+  ctx.transform(a, b, c, e, x[0] - a * sx[0] - c * sy[0], y[0] - b * sx[0] - e * sy[0]);
+  const [l, r, o, m] = [Math.min(...sx) - 2, Math.max(...sx) + 2, Math.min(...sy) - 2, Math.max(...sy) + 2];
+  for (const w of [0, W]) if (r > w && l < w + W) {
+    const [x0, x1, y0, y1] = [Math.max(l, w), Math.min(r, w + W), Math.max(0, o), Math.min(H, m)];
+    if (x1 > x0 && y1 > y0) ctx.drawImage(pic.canvas, x0 - w, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+  }
+  ctx.restore();
+}

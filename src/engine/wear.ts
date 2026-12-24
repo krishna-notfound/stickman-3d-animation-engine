@@ -38,8 +38,9 @@ function sculptOf(def: WearableDef, layer: number): PartDef['sculpt'] {
 }
 
 /** Everything that is painted on the cloth of the torso. */
-export function clothPainters(look: Look): { paint: (c: ClothBrush) => void; info: { color: string; accent: string; options: Record<string, unknown> } }[] {
+export function clothPainters(look: Look): { name: string; paint: (c: ClothBrush) => void; info: { color: string; accent: string; options: Record<string, unknown> } }[] {
   return wearing(look).filter((w) => w.on === 'body' && w.def.make).map((w) => ({
+    name: w.name,
     info: { color: w.options.color, accent: w.options.accent, options: w.options },
     paint: (c) => w.def.make!(tailor({ cloth: c, look, layer: 0, place: 'body' })),
   }));

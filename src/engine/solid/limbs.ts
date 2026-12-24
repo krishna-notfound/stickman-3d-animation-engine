@@ -51,6 +51,21 @@ export function solidHand(pose: Pose, side: Side): Vec3 {
   return outside(a.end, pose, torsoFrame(pose), beanOf(pose.build), 0.03, true);
 }
 
+/** The arm of the solid figure as a curve from the shoulder to the hand, resting on the body. */
+export function solidArm(pose: Pose, side: Side, limb = 1): Vec3[] {
+  const arm = side === 'L' ? pose.armL : pose.armR;
+  const [F, B] = [torsoFrame(pose), beanOf(pose.build)];
+  const path = limbPath(arm, STEPS).map((p, i) => {
+    const t = i / STEPS;
+    // The shoulder sinks into the body; further down the arm rests on it.
+    return outside(p, pose, F, B, lerp(-0.012, ARM * limb + 0.004, smooth(t, 0, 0.3)), t > 0.4);
+  });
+  path[STEPS] = solidHand(pose, side);
+  // Resting on the body can leave small corners. Ease them out.
+  for (let k = 0; k < 3; k++) for (let i = 1; i < STEPS; i++) path[i] = add(mul(path[i], 0.5), mul(add(path[i - 1], path[i + 1]), 0.25));
+  return path;
+}
+
 type Ring = { c: Vec3; a: Vec3; b: Vec3 };
 const RINGS_ARM = 3 + STEPS + 1 + 3;
 const RINGS_LEG = RINGS_ARM;
@@ -160,7 +175,6 @@ export function poseLimbs(g: THREE.BufferGeometry, pose: Pose, art: Art = {}): v
   const legs: { path: Vec3[]; on: Dressed }[] = [];
   const hidden = [art.arms === false, art.legs === false];
   const F = torsoFrame(pose);
-  const B = beanOf(pose.build);
   const out: Ring[] = [];
   const LAYOUT = layoutFor(art);
   const cloth: Ring[] = [];
@@ -210,16 +224,8 @@ export function poseLimbs(g: THREE.BufferGeometry, pose: Pose, art: Art = {}): v
   // Same curve as the 2D style: one smooth line that passes near the joint.
   const bend = (a: Vec3, mid: Vec3, end: Vec3) => limbPath({ a, mid, end }, STEPS);
   for (const s of ['L', 'R'] as const) {
-    const arm = s === 'L' ? pose.armL : pose.armR;
-    const path = bend(arm.a, arm.mid, arm.end).map((p, i) => {
-      const t = i / STEPS;
-      // The shoulder sinks into the body; further down the arm rests on it.
-      return outside(p, pose, F, B, lerp(-0.012, armR + 0.004, smooth(t, 0, 0.3)), t > 0.4);
-    });
-    const hand = outside(arm.end, pose, F, B, 0.03, true);
-    path[STEPS] = hand;
-    // Resting on the body can leave small corners. Ease them out.
-    for (let k = 0; k < 3; k++) for (let i = 1; i < STEPS; i++) path[i] = add(mul(path[i], 0.5), mul(add(path[i - 1], path[i + 1]), 0.25));
+    const path = solidArm(pose, s, thick);
+    const hand = path[STEPS];
     tube(path, () => armR, out, F.z);
     const worn = hidden[0] ? { bands: [] } : bands(path, 'hand', F.z);
     if (art.sleeves && !hidden[0]) wrap(path, art.sleeves, SLEEVE, F.z, worn);

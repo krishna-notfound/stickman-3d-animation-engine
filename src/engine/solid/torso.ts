@@ -59,7 +59,8 @@ export function buildTorso(b: Build): THREE.BufferGeometry {
 }
 
 /** Clothes as one picture that wraps round the body: left edge and right edge meet at the back. */
-export function paintOutfit(ctx: CanvasRenderingContext2D, look: Look, b: Build, art: Art = {}): void {
+/** With `only`, one piece of clothing by itself: whatever it leaves open stays transparent. */
+export function paintOutfit(ctx: CanvasRenderingContext2D, look: Look, b: Build, art: Art = {}, only?: string): void {
   const INK = art.inkColor ?? '#20161a';
   const shading = art.shading ?? 1;
   const mine = custom('outfit', look.outfit.style);
@@ -78,7 +79,8 @@ export function paintOutfit(ctx: CanvasRenderingContext2D, look: Look, b: Build,
   const line = Math.max(1e-6, 0.0095 * (art.ink ?? 1));
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = base;
-  ctx.fillRect(0, 0, W, H);
+  if (only) ctx.clearRect(0, 0, W, H);
+  else ctx.fillRect(0, 0, W, H);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const poly = (pts: [number, number][], fill?: string, stroke = true, w = 1, color = INK) => {
@@ -130,6 +132,10 @@ export function paintOutfit(ctx: CanvasRenderingContext2D, look: Look, b: Build,
   };
   const front = (w: number, h0: number, h1: number): [number, number][] => [[-w, h0], [w, h0], [w, h1], [-w, h1]];
 
+  if (only) {
+    for (const p of clothPainters(look)) if (p.name === only) p.paint({ ...cloth, ...p.info });
+    return;
+  }
   if (O.style === 'stripes') for (const h of [0.2, 0.4, 0.6, 0.8]) band(h - 0.045, h + 0.045, accent);
   if (O.style === 'vest') {
     for (const h of [0.34, 0.6]) band(h - 0.045, h + 0.045, accent);

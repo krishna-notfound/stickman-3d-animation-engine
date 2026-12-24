@@ -2,13 +2,14 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
-import { contactTexture, useStage, type CharacterProps } from './Character';
+import { contactTexture, dressedFor, useStage, type CharacterProps } from './Character';
 import { brushFor, INK, paintFace, towardViewer, type Art, type Look } from './draw';
 import type { Build, Pose } from './actor';
 import { clamp, mul, wrapPi, type Vec3 } from './math';
 import { Bedding } from './Bedding';
 import { clothPainters, dressedArt, hatLine } from './wear';
 import { boxy, drape, limbFrame, partSculpt, torsoFrame, wornParts, type Place, type WornPart } from './shape';
+import { HeldSolid } from './held/HeldSolid';
 import { buildGear, buildSkull, buildTail, FACE_SPAN, TAIL_AT } from './solid/head';
 import { limbColors, makeLimbs, normals, poseLimbs, solidHand } from './solid/limbs';
 import { inkMaterial, solidMaterial } from './solid/materials';
@@ -118,11 +119,11 @@ const V = (v: Vec3) => new THREE.Vector3(v[0], v[1], v[2]);
 export const Character3D: React.FC<CharacterProps> = (props) => {
   const stage = useStage();
   const { actor, frame, shadow = true } = props;
-  const look = props.look ?? actor.look;
   const camera = props.camera ?? stage.camera;
   const cam = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const height = useThree((s) => s.size.height * s.viewport.dpr);
   const pose = actor.pose(frame);
+  const look = dressedFor(pose, props.look ?? actor.look);
   const b = pose.build;
   const art = useMemo<Art>(() => dressedArt(look, stage.art), [stage.art, look]);
   const D = useMemo(() => design(look, b, art), [look, b, art]);
@@ -157,13 +158,14 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
   // The scene's real lights colour the figure, so only a tint given directly to this character is applied.
   own.line.width.value = art.ink ?? 1;
   own.line.material.color.set(art.inkColor ?? INK);
-  for (const m of [own.skin, own.solid, own.cloth, own.limb]) {
+  const lit = (m: (typeof own)['skin']) => {
     m.shade.value = clamp(art.shading ?? 1, 0, 1);
     m.material.color.set(props.tint ?? '#ffffff');
     m.fill.set(props.tint ?? stage.tint);
     // Faces need the most help in the dark; clothes and limbs may stay a little deeper.
     m.floor.value = (stage.readable ?? 0) * (m === own.skin ? 1 : 0.6);
-  }
+  };
+  for (const m of [own.skin, own.solid, own.cloth, own.limb]) lit(m);
 
   // Face picture: redrawn only when the expression or its size on screen changes.
   const away = Math.max(0.35, Math.hypot(camera[0] - pose.headCenter[0], camera[1] - pose.headCenter[1], camera[2] - pose.headCenter[2]) - b.head);
@@ -273,6 +275,7 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
         {part(D.outfit, own.solid.material)}
         {mine('body')}
       </group>
+      {pose.held?.map((h, i) => h.shows(frame) && <HeldSolid key={i} held={h} pose={pose} look={look} art={art} line={own.line.material} setup={lit} shadow={shadow} headYaw={headYaw} />)}
       {(pose.blanket || pose.bed) && <Bedding pose={pose} actor={actor} frame={frame} camera={camera} />}
       <group position={pose.headCenter} rotation={head} scale={1 + pose.headPop} visible={!pose.blanket?.hides}>
         {part(D.skull, own.skin.material)}

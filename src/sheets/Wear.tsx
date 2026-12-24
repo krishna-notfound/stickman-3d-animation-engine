@@ -6,6 +6,7 @@ import { ThreeCanvas } from '@remotion/three';
 import { useThree } from '@react-three/fiber';
 import { character, Figure, FigureSettings, StageContext, type FigureStyle, type Vec3, type Wear } from '../engine';
 import { Lights } from '../demo/Stage';
+import { HELD_ACTS } from './held-acts';
 import { WEAR_POSES } from './wear-poses';
 
 export interface WearSheetProps {
@@ -70,6 +71,36 @@ export const WearSheet: React.FC<WearSheetProps> = ({ style, rows, poses, yaw = 
           </div>
         );
       })}
+    </AbsoluteFill>
+  );
+};
+
+export interface HeldSheetProps { style: FigureStyle; act: string; frames: number[]; yaw?: number; high?: number; look?: number; span?: number; cols?: number; build?: string }
+/** One act with clothes in the hands, as a strip of frames. */
+export const HeldSheet: React.FC<HeldSheetProps> = ({ style, act, frames, yaw = 0.5, high = 0.08, look = 0.85, span = 1.9, cols, build }) => {
+  const { width, height } = useVideoConfig();
+  const play = useMemo(() => HELD_ACTS[act]({ facing: yaw, style, build }), []);
+  const C = cols ?? frames.length;
+  const R = Math.ceil(frames.length / C);
+  const [w, h] = [Math.floor(width / C), Math.floor(height / R)];
+  const D = 9;
+  const from: Vec3 = [0, look + Math.sin(high) * D, Math.cos(high) * D];
+  return (
+    <AbsoluteFill style={{ backgroundColor: '#dfe6ea' }}>
+      {frames.map((f, i) => (
+        <div key={i} style={{ position: 'absolute', left: (i % C) * w, top: Math.floor(i / C) * h, width: w, height: h, overflow: 'hidden', boxSizing: 'border-box', border: '1px solid #9aa7b0' }}>
+          <ThreeCanvas width={w} height={h} shadows="soft" dpr={1} gl={{ antialias: true, toneMapping: THREE.NoToneMapping }}>
+            <Cam from={from} to={[0, look, 0]} fov={(2 * Math.atan(span / 2 / D) * 180) / Math.PI} />
+            <StageContext.Provider value={{ camera: from, light: [-0.6, 1, 0.8], tint: '#ffffff' }}>
+              <Lights focus={[0, look, 0]} span={3} />
+              <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[80, 80]} /><meshStandardMaterial color="#dcd3c2" roughness={1} /></mesh>
+              {play.hook && <mesh position={play.hook}><sphereGeometry args={[0.02, 12, 12]} /><meshStandardMaterial color="#333333" /></mesh>}
+              <Figure actor={play.who} frame={f} />
+            </StageContext.Provider>
+          </ThreeCanvas>
+          <div style={{ position: 'absolute', left: 5, top: 4, font: '600 15px Arial', color: '#33404a' }}>{f}</div>
+        </div>
+      ))}
     </AbsoluteFill>
   );
 };

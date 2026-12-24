@@ -13,6 +13,8 @@ import { clothPainters, dressedArt } from './wear.ts';
 import { tone } from './solid/sculpt.ts';
 import { dressLimb, limbPath, type Band, type Cuff, type Dressed } from './bands.ts';
 import { custom, type Brush, type ClothBrush, type PartInfo } from './custom.ts';
+import { pictureOf, pieces, type Piece } from './held/ink.ts';
+import { surfaces } from './held/mesh.ts';
 import { boxy, drape, limbFrame, partSculpt, sketch, torsoFrame, turn3, wornParts, type WornPart } from './shape.ts';
 
 export const HAIRS = ['none', 'short', 'bun', 'bald', 'curly', 'long', 'spiky', 'afro', 'ponytail'] as const;
@@ -171,6 +173,12 @@ export function poseArea(pose: Pose, view: View, look?: Look): Area {
   }
   grow(pose.footL.toe, 0.05, 0.05, 0.05);
   grow(pose.footR.toe, 0.05, 0.05, 0.05);
+  for (const h of pose.held ?? []) {
+    if (!h.shows(pose.frame)) continue;
+    if (h.kind === 'hat') { grow(h.hatAt(pose.frame, pose).at, R * 2, R * 2.35, R * 1.5); continue; }
+    const { x } = h.at(pose.frame, '2d');
+    for (let i = 0; i < x.length; i += 6) grow([x[i], x[i + 1], x[i + 2]], 0.07, 0.07, 0.07);
+  }
   // Snap to a grid so the size stays the same from frame to frame.
   const g = 0.2;
   const x = Math.floor(x0 / g) * g;
@@ -975,6 +983,17 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     const a = s === 'L' ? pose.armL : pose.armR;
     return depth(a.end) + depth(a.a) * 0.8 > depth(pose.torsoTop) * 0.7 - 0.015;
   };
+  /** The sleeve of a garment that is being put on, drawn on its arm. */
+  const sleeveOn = (s: 'L' | 'R') => { for (const c of cloth) if (c.arm === s) c.draw(); };
+  const fistOf = (s: 'L' | 'R') => {
+    const h = px((s === 'L' ? pose.armL : pose.armR).end);
+    const hand = art.hands ?? (art.arms || undefined);
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, 0.036 * M * h.k * (art.handSize ?? 1) * Math.max(1, thick * 0.85), 0, Math.PI * 2);
+    ctx.fillStyle = hand ?? INK;
+    ctx.fill();
+    if (hand) ctx.strokeStyle = INK, ctx.lineWidth = line * 0.8, ctx.stroke();
+  };
   const drawArm = (s: 'L' | 'R') => {
     const a = s === 'L' ? pose.armL : pose.armR;
     const color = handFront(s) ? INK : inkFor(depth(a.a) - 0.02);
@@ -991,6 +1010,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       ctx.stroke();
     };
     bare();
+    sleeveOn(s);
     const worn: Dressed = art.cuffs ? dressLimb(limbPath(a), 'hand', art) : NOTHING;
     const cloth = (cut?: number) => { if (art.sleeves) sleeve(a, art.sleeves, 0.054, far, line, worn, cut); };
     const h = px(a.end);
@@ -1361,8 +1381,9 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
   };
 
   // ------------------------------------------------------------ head
-  const drawHead = () => {
-    const c0 = px(pose.headCenter);
+  /** With `only`, nothing but a hat, wherever it is. */
+  const drawHead = (only?: { at: Vec3; turn: Vec3; look: Look; name: string; half?: 'behind' }) => {
+    const c0 = px(only?.at ?? pose.headCenter);
     // A lying head is tipped over in the picture, so its angles are measured as the viewer sees them.
     const lies = pose.tipped ? headSeen(pose.headYaw, pose.headPitch, pose.headRoll, view.yaw) : null;
     const real = lies ? lies.turn : wrap(pose.headYaw - view.yaw);
@@ -1375,10 +1396,10 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     const rx = R * 0.985;
     const ry = R;
     // The drawn face stays readable from the side of the feet and from behind the pillow, as it does when somebody turns.
-    const pitch = lies ? lies.nod * 0.55 : pose.headPitch;
+    const pitch = (lies ? lies.nod * 0.55 : pose.headPitch) + (only?.turn[0] ?? 0);
     ctx.save();
     ctx.translate(c0.x, c0.y);
-    ctx.rotate(lies ? -lies.tip : Math.sin(real) * pitch * 0.75 + pose.headRoll * Math.cos(real) * -1);
+    ctx.rotate(lies ? -lies.tip : Math.sin(real) * pitch * 0.75 + (pose.headRoll + (only?.turn[2] ?? 0)) * Math.cos(real) * -1);
     const nod = pitch * Math.cos(real) * 0.8;
     /** A spot on the head: azimuth from the nose, elevation from the ears. */
     const at = (az: number, el: number, r = 1) => {
@@ -1408,7 +1429,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     const stretch = (on: boolean) => {
       if (wideR !== 1 || tallR !== 1) ctx.scale(on ? wideR : 1 / wideR, on ? tallR : 1 / tallR);
     };
-    const own = worn.filter((w) => w.on === 'head').map((w) => ({
+    const own = (only ? wornParts(only.look, b).filter((w) => w.name === only.name) : worn).filter((w) => w.on === 'head').map((w) => ({
       w,
       brush: brushFor(ctx, w, { R, line, ink: INK, pose, look, turn: phi, at: (az, el, r = 1) => { const p = at(az, el, r); return { x: p.x * wideR, y: p.y * tallR, z: p.z }; } }),
       project: (p: Vec3) => {
@@ -1455,6 +1476,12 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     };
     const H = look.hair;
     const back = Math.cos(phi) < 0;
+    if (only) {
+      drawOwn(only.half ?? 'front', false);
+      if (!only.half && only.look.hat.style === only.name && !custom('hat', only.name)) stretch(true), drawHat(at, above, inked, R, phi, only.look.hat);
+      ctx.restore();
+      return;
+    }
 
     drawOwn('behind', false);
     drawOwn('behind', true);
@@ -1600,8 +1627,8 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     inked: (fill: string, w?: number) => void,
     R: number,
     phi: number,
+    T: Hat = look.hat,
   ) => {
-    const T = look.hat;
     if (T.style === 'none') return;
     const accent = T.accent ?? shade(T.color, -0.35);
     const tilt = pose.hairLag * 0.12;
@@ -1870,6 +1897,23 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       drawWorn(w, half, brushFor(ctx, w, { R: M * scale, line, ink: INK, pose, look, turn: wrap(pose.torsoYaw - view.yaw), at: (az, h, off) => project(w.info.on(az, h, off)) }), project, hang);
     }
   };
+  // Cloth in the hands, or half put on, goes between the parts of the body by its distance from us.
+  const loose = (pose.held ?? []).filter((h) => h.shows(pose.frame));
+  const eye0 = eyeFrom(pose.hips);
+  const cloth: Piece[] = loose.filter((h) => h.kind !== 'hat').flatMap((h) => {
+    const on = h.at(pose.frame, '2d').worn;
+    return pieces(ctx, surfaces(h, pose.frame, '2d', F.z), {
+      project: (p) => { const t = px(p); return { x: t.x, y: t.y, z: dot(sub(p, pose.hips), eye0) * M }; },
+      nearer: (d) => dot(d, eye0) > 0,
+      m: M, line: line, ink: INK, lit, shade: shading, soft: 1 - 0.75 * on, shadow: o.shadow,
+      picture: h.kind === 'clothes' ? (s) => pictureOf(s, (c) => h.paint(c, { ...art, shading: 0 })) : undefined,
+    });
+  });
+  const hats = loose.filter((h) => h.kind === 'hat').map((h) => ({ ...h.hatAt(pose.frame, pose), look: h.dressOf(look, pose.frame, true), name: h.name, fists: h.fistsAt(pose.frame) }));
+  const holds = new Set([...loose.filter((h) => h.kind !== 'hat').flatMap((h) => h.at(pose.frame, '2d').fists), ...hats.flatMap((h) => h.fists)].filter((s) => dot(sub((s === 'L' ? pose.armL : pose.armR).end, pose.hips), eye0) > -0.02));
+  const faceAt = dot(sub(pose.headCenter, pose.hips), eye0) + b.head * 0.5;
+  const drape0 = (from: number, to: number) => { for (const c of cloth) if (!c.arm && c.z >= from && c.z < to) c.draw(); };
+  drape0(-Infinity, 0);
   bodyParts('behind');
   for (const s of arms) if (!handFront(s)) drawArm(s);
   for (const s of legs) drawLeg(s);
@@ -1877,8 +1921,19 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
   bodyParts('front');
   const over = pose.blanket;
   if (!over) {
+    drape0(0, faceAt);
+    for (const h of hats) if (h.on > 0.01) drawHead({ ...h, half: 'behind' });
     drawHead();
-    for (const s of arms) if (handFront(s)) drawArm(s);
+    if (!cloth.length && !hats.length) {
+      for (const s of arms) if (handFront(s)) drawArm(s);
+      return;
+    }
+    // What the hands hold covers the arms behind it. The fists close round its edge, in front.
+    for (const s of arms) if (handFront(s) && holds.has(s)) drawArm(s);
+    drape0(faceAt, Infinity);
+    for (const h of hats) drawHead(h);
+    for (const s of arms) if (holds.has(s)) fistOf(s);
+    for (const s of arms) if (handFront(s) && !holds.has(s)) drawArm(s);
     return;
   }
   if (!over.hides) drawHead();
