@@ -1,0 +1,48 @@
+/** How a fighter stands ready. A stance is data: feet, height, turn of the hips, and where the hands wait. */
+import type { Fighter } from './rig.ts';
+import type { StanceName } from './moves.ts';
+import type { Vec3 } from '../math.ts';
+
+/** All places are for a left lead: right, and forward or [right, up, forward], in metres. */
+export interface Stance {
+  /** Front and back foot: [right, forward, turn to the right in radians, heel up in radians]. */
+  front: [number, number, number, number];
+  back: [number, number, number, number];
+  /** Hips lower than standing straight, their turn to the right, lean, and the chest over the hips. */
+  low: number; turn: number; lean: number; twist?: number;
+  hands: { front: Vec3; back: Vec3 };
+  elbows?: { front?: Vec3; back?: Vec3 };
+  /** How lively it is while waiting, 0 to 1. */
+  alive: number;
+}
+const STANCES = new Map<string, Stance>(Object.entries({
+  boxer: { front: [-0.08, 0.17, 0.35, 0], back: [0.11, -0.17, 0.95, 0.55], low: 0.07, turn: 0.5, lean: 0.13, twist: 0.1, hands: { front: [-0.1, 0.5, 0.37], back: [0.15, 0.47, 0.25] }, alive: 1 },
+  street: { front: [-0.1, 0.18, 0.3, 0], back: [0.12, -0.18, 0.85, 0.25], low: 0.06, turn: 0.45, lean: 0.1, hands: { front: [-0.13, 0.43, 0.38], back: [0.17, 0.36, 0.26] }, alive: 0.7 },
+  martial: { front: [-0.03, 0.25, 0.1, 0], back: [0.06, -0.21, 1.2, 0], low: 0.13, turn: 0.8, lean: 0.02, twist: 0.1, hands: { front: [-0.12, 0.44, 0.45], back: [0.08, 0.24, 0.24] }, alive: 0.45 },
+  swordsman: { front: [0.08, 0.2, 0.1, 0], back: [-0.08, -0.2, 0.7, 0.2], low: 0.09, turn: 0.2, lean: 0.08, hands: { front: [-0.04, 0.2, 0.34], back: [0.08, 0.24, 0.32] }, alive: 0.4 },
+  hero: { front: [-0.15, 0.1, -0.15, 0], back: [0.15, -0.1, 0.55, 0], low: 0.03, turn: 0.2, lean: -0.03, hands: { front: [-0.26, 0.06, 0.12], back: [0.26, 0.06, 0.08] }, alive: 0.3 },
+  calm: { front: [-0.1, 0.03, -0.3, 0], back: [0.1, -0.03, 0.35, 0], low: 0.005, turn: 0.1, lean: -0.02, hands: { front: [-0.19, 0.0, 0.07], back: [0.19, 0.0, 0.05] }, alive: 0.25 },
+} satisfies Record<string, Stance>));
+
+export function defineStance(name: string, s: Stance): string { STANCES.set(name, s); return name; }
+export const stanceNames = (): string[] => [...STANCES.keys()];
+export function stanceOf(name: StanceName): Stance {
+  const s = STANCES.get(name);
+  if (!s) throw new Error(`Unknown stance "${name}". Use one of: ${stanceNames().join(', ')}. Or make your own with defineStance('${name}', ...).`);
+  return s;
+}
+/** Hands and trunk go back to the guard. Feet are left alone: see `plant` in steps.ts. */
+export function guard(a: Fighter, t0: number, t1: number, o: { only?: 'hands' | 'body' } = {}): void {
+  const s = stanceOf(a.stance);
+  const F = t1 - t0;
+  if (o.only !== 'hands') {
+    // Hips come back first, the chest and the head follow.
+    a.set(t0, t0 + F * 0.8, { hip: -s.turn, h: a.build.hip - s.low * (a.build.hip / 0.67), shiftF: 0, shiftR: 0 });
+    a.set(t0 + F * 0.12, t1, { twist: s.twist ?? 0, lean: s.lean, sway: 0, alive: s.alive });
+    a.set(t0, t1, { neckF: 0, neckR: 0, headYaw: 0, headPitch: 0, headRoll: 0, flip: 0, tilt: 0, spin: 0, look: 1, squash: 1 });
+  }
+  if (o.only !== 'body') for (const h of ['front', 'back'] as const) {
+    const [right, up, forward] = s.hands[h];
+    a.hand(h, t0 + (h === 'front' ? 0 : F * 0.1), t1, { right, up, forward }, { elbow: s.elbows?.[h] });
+  }
+}
