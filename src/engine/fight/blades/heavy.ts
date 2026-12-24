@@ -1,6 +1,8 @@
 /** Long wood, spears and things that break: moves for both hands. */
-import { add, mul, norm, type Vec3 } from '../../math.ts';
-import { defineMove, type Hit } from '../moves.ts';
+import { add, dot, mul, norm, sub, type Vec3 } from '../../math.ts';
+import { answerOf, defineMove, type Hit } from '../moves.ts';
+import type { Fighter } from '../rig.ts';
+import { plant } from '../steps.ts';
 import { dirTo } from '../strikes.ts';
 import { guard } from '../stances.ts';
 import { inHand } from './arm.ts';
@@ -58,4 +60,64 @@ defineMove('smash', {
     return { at: r.at, end: land + 24, hits };
   },
 });
-void dirTo;
+/**
+ * Two come down on one at the same moment, from both sides. The pole is held over the head and stops both blades; then it is
+ * pushed up, and both are thrown back. `t` is the first frame, both must stand about 1.4 m away.
+ */
+export function stopTwo(hero: Fighter, f: Fighter, g: Fighter, t: number): { hits: Hit[]; end: number; hit: number } {
+  const pole = inHand(hero, t)!;
+  const h = Math.round(t + 15);
+  const c = hero.rootAt(t);
+  const out = (x: Fighter): Vec3 => dirTo(hero, x, t);
+  const [df, dg] = [out(f), out(g)];
+  // Across the view, from one of them to the other.
+  const y = norm([dg[0] - df[0], 0, dg[2] - df[2]]);
+  const eye = hero.view;
+  const open = Math.atan2(eye[0], eye[2]);
+  const y0 = hero.value('yaw', t);
+  const yaw = y0 + Math.atan2(Math.sin(open - y0), Math.cos(open - y0));
+  hero.cut(t);
+  hero.key('alive', t, t + 2, 0).key('yaw', t, h - 3, yaw).key('look', t, h, 0.4);
+  hero.set(t, h - 1, { h: hero.build.hip - 0.17, lean: 0.02, hip: 0, twist: 0, sway: 0 }, 'out');
+  plant(hero, t, 11, { at: [c[0], c[2]], yaw, wide: 1.35 });
+  const top = hero.bones(h).headBase;
+  const middle: Vec3 = add([top[0], top[1] + hero.build.head * 0.86, top[2]], mul(norm([eye[0], 0, eye[2]]), 0.22));
+  // The hand that leads is on its own side, the pole points to the other one.
+  const right = dot(mul(y, 1), hero.bones(h).body.r) * (pole.hand === 'R' ? 1 : -1) > 0;
+  const way = right ? mul(y, -1) : y;
+  const len2 = (pole.long - pole.weapon.end) / 2;
+  const H = sub(middle, mul(way, len2));
+  hero.hand(pole.hand, t, h - 2, H, { ease: 'out', elbow: [1, -0.4, 0.1] });
+  pole.turn(t, h - 2, () => ({ y: way, x: [0, 1, 0] }), 'out');
+  pole.both(t, t + 3, 1);
+  const hits: Hit[] = [];
+  const chop: CutDef = { y: [0.0, 0.3, 0.95], v: [0, -1, 0.2], swing: 2.3, load: [0.15, 0.88, 0.0], arc: 0.1, elbow: [0.9, 0.1, 0.1], wind: { lean: -0.12, h: -0.02, hip: -0.35, twist: -0.2 }, land: { h: -0.1, lean: 0.26, shiftF: 0.06, hip: -0.05, twist: 0.15 }, spot: [0, 0.8, 0.4] };
+  for (const [x, d] of [[f, df], [g, dg]] as const) {
+    const mine = inHand(x, t);
+    if (!mine) continue;
+    x.foe = hero;
+    x.cut(t);
+    const at = add(add(middle, mul(y, dot(y, d) * 0.34)), [0, pole.thick + mine.thick, 0]);
+    const r = swing(chop)(x, hero, t, { hit: h, at, dir: mul(d, -1), gap: 1.3, power: 0.7, answer: 'parry', missed: false });
+    mine.latch({ t0: h - 2.5, t1: h + 15, foe: pole, n: [0, 1, 0] });
+    // They press down, he does not give way.
+    x.cut(h + 1);
+    x.hand(mine.hand, h, h + 1, x.handAt(h, mine.hand));
+    x.face('effort', h + 2, 0.4);
+    hits.push({ frame: h, at: r.at ?? at, dir: [0, -1, 0], power: 0.7, kind: 'clash', by: x.name, on: hero.name });
+  }
+  hero.face('effort', h - 2, 0.4);
+  hero.pulse('h', h, -0.05, 2, 6, 5).pulse('squash', h, -0.03, 2, 4, 6);
+  const push = h + 13;
+  hero.set(push - 3, push + 1, { h: hero.build.hip - 0.01, lean: -0.05 }, 'in');
+  hero.hand(pole.hand, push - 3, push + 1, add(H, [0, 0.13, 0]), { ease: 'in', elbow: [1, -0.4, 0.1] });
+  for (const [x, d] of [[f, df], [g, dg]] as const) {
+    const hit: Hit = { frame: push + 1, at: add(add(middle, [0, 0.13, 0]), mul(y, dot(y, d) * 0.34)), dir: norm(add(d, [0, 0.35, 0])), power: 0.62, kind: 'clash', by: hero.name, on: x.name };
+    const r = answerOf('down').perform(x, hero, hit, null as never);
+    x.free = r.free ?? push + 30;
+    hits.push(hit, ...(r.hits ?? []));
+  }
+  hero.face('angry', push + 2, 0.4);
+  guard(hero, push + 8, push + 19);
+  return { hits, end: push + 14, hit: h };
+}

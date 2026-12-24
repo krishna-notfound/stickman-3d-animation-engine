@@ -10,6 +10,8 @@ import { add, lerp3, mul, type Vec3 } from '../src/engine/math.ts';
 import { headFrame, sideOfHead } from '../src/engine/rest.ts';
 import { torsoFrame } from '../src/engine/shape.ts';
 
+import type { Tool } from '../src/engine/fight/blades/tool.ts';
+
 export interface StripOptions { /** Turn of the camera round the scene, 0 is from the front (+Z). */ view?: number; cell?: [number, number]; cols?: number; /** Metres seen across one cell. */ span?: number; /** Middle of the picture; without it the camera follows. */ center?: [number, number]; marks?: { frame: number; at: Vec3 }[]; lines?: (f: number) => { a: Vec3; b: Vec3; color?: [number, number, number]; r?: number }[]; up?: number }
 type RGB = [number, number, number];
 const FONT: Record<string, string[]> = { 0: ['111', '101', '101', '101', '111'], 1: ['010', '110', '010', '010', '111'], 2: ['111', '001', '111', '100', '111'], 3: ['111', '001', '111', '001', '111'], 4: ['101', '101', '111', '001', '001'], 5: ['111', '100', '111', '001', '111'], 6: ['111', '100', '111', '101', '111'], 7: ['111', '001', '010', '010', '010'], 8: ['111', '101', '111', '101', '111'], 9: ['111', '101', '111', '001', '111'] };
@@ -94,3 +96,19 @@ export function strip(file: string, actors: Actor[], frames: number[], o: StripO
   if (r.status) console.error(String(r.stderr));
 }
 export const span = (from: number, to: number, step = 1): number[] => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
+/** Weapons as lines, with sheaths, strings and the way of the tip. */
+type Line = { a: Vec3; b: Vec3; color?: [number, number, number]; r?: number };
+export const weaponLines = (tools: Tool[]) => (f: number): Line[] => tools.flatMap((w): Line[] => {
+  const s = w.at(f);
+  const out: Line[] = [];
+  const at = (y: number, x = 0): Vec3 => add(s.at, add(mul(s.y, y), mul(s.x, x)));
+  if (w.weapon.face) { const [x, y] = w.weapon.face; for (const k of [-1, 1]) out.push({ a: at(-y, k * x * 0.7), b: at(y, k * x * 0.7), color: [180, 60, 50] }); out.push({ a: at(0, -x), b: at(0, x), color: [180, 60, 50] }); return out; }
+  if (w.whereAt(f).kind === 'gone') return out;
+  if (w.weapon.as === 'bow') { const n = -0.11 - 0.44 * w.pull(f); out.push({ a: at(0.55, -0.1), b: at(0, n), color: [120, 120, 120], r: 0.004 }, { a: at(-0.55, -0.1), b: at(0, n), color: [120, 120, 120], r: 0.004 }, { a: at(0.55, -0.1), b: at(0.05), color: [138, 75, 40] }, { a: at(-0.55, -0.1), b: at(-0.05), color: [138, 75, 40] }); return out; }
+  if (w.lash) { const l = w.lash(f); for (let i = 1; i < l.length; i++) out.push({ a: l[i - 1], b: l[i], color: [138, 90, 54], r: 0.008 }); }
+  out.push({ a: at(-w.weapon.end), b: at(0.05), color: [230, 170, 40], r: 0.018 }, { a: at(0.05), b: at(w.weapon.long), color: w.weapon.blunt ? [150, 95, 50] : [95, 125, 165], r: 0.013 });
+  if (w.worn) { const q = w.sheathAt(f); out.push({ a: add(q.at, mul(q.y, 0.06)), b: add(q.at, mul(q.y, w.weapon.long)), color: [110, 45, 40], r: 0.02 }); }
+  const t = w.trail(f);
+  for (let i = 1; i < t.length; i++) out.push({ a: t[i - 1].tip, b: t[i].tip, color: [150, 200, 240], r: 0.006 });
+  return out;
+});
