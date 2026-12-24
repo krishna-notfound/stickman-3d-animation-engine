@@ -28,6 +28,7 @@ npm run wear -- boots foot      # something worn, in thirteen poses and both sty
 | `tailor.ts` `wear.ts` `wardrobe.ts` | Tools for making clothes, layering, and the ready-made pieces |
 | `bands.ts` | Boot shafts, cuffs and bangles: they follow the limb and fit it |
 | `held/` | Clothes and cloth in the hands: `solver` (cloth), `shape` (patterns), `held` (the acts), `ink` and `HeldSolid` (drawing), `Grip` (fingers round things) |
+| `fight/` | Fights. `moves.ts` is the registry, `rig.ts` the body, `script.ts` is `fight()`, `mob.ts` one against many. Look with `node scripts/fight-strip.ts`, measure with `node scripts/fight-table.ts` |
 | `custom.ts` | Registry of user-defined parts |
 | `Character.tsx` `Character3D.tsx` `Figure.tsx` `hands.tsx` | React components |
 | `presets/` | Ready-made characters. Optional: nothing in the core may import them |

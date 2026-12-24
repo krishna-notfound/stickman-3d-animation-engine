@@ -125,7 +125,7 @@ export const Character: React.FC<CharacterProps> = (props) => {
   const look = dressedFor(pose, wears);
   // The card stays on the ground while the body jumps, so shadows and contact stay right.
   // With a blanket it stands before the cloth, whose covered part is left out of the drawing.
-  const view = cameraView(pose.root, camera, pose.blanket ? 0.6 : undefined);
+  const view = cameraView(pose.root, camera, pose.blanket ? 0.6 : pose.nearer ? 0.32 + pose.nearer : undefined);
   const side = light[0] * view.u[0] + light[2] * view.u[2];
   const area = poseArea(pose, view, look);
   const key = `${frame}|${camera.join()}|${light.join()}|${sharpness}|${visible}`;
@@ -188,7 +188,7 @@ export const Character: React.FC<CharacterProps> = (props) => {
 /** Position and scale that keep a world point in the same place on screen, just in front of a character. */
 export function onCard(actor: Actor, frame: number, camera: Vec3, point: Vec3): { position: Vec3; scale: number } {
   const p = actor.pose(frame);
-  const v = cameraView(p.root, camera, p.blanket ? 0.68 : 0.4);
+  const v = cameraView(p.root, camera, p.blanket ? 0.68 : 0.4 + (p.nearer ?? 0));
   const q = v.project(point);
   return {
     position: [v.origin[0] + v.u[0] * q.x, v.origin[1] + q.y, v.origin[2] + v.u[2] * q.x],
