@@ -33,7 +33,7 @@ export interface Mob { hits: Hit[]; beats: Beat[]; end: number; best: Best[]; he
 const near = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
 /** Places round the hero: both sides and behind, never between him and the viewer. */
 export function ringPlaces(n: number, view: number): number[] {
-  const wide = [82, -82, 128, -128, 48, -48, 158, -158, 105, -105, 62, -62];
+  const wide = [80, -80, 114, -114, 48, -48, 146, -146, 97, -97, 63, -63];
   return Array.from({ length: n }, (_, i) => view + ((wide[i % wide.length] + Math.floor(i / wide.length) * 11) * Math.PI) / 180);
 }
 
@@ -97,7 +97,7 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
     return f;
   });
   const all = [hero, ...foes];
-  for (const f of all) { f.others = all.filter((q) => q !== f); f.foe = f === hero ? foes[0] : hero; f.place = o.place ?? {}; }
+  for (const f of all) { f.others = all.filter((q) => q !== f); f.foe = f === hero ? foes[0] : hero; f.place = o.place ?? {}; f.view = [view[0], view[1], view[2]]; }
   const out: Mob = { hits: [], beats: [], best: [], end: t0, hero, foes, script: [] };
   const say = (text: string, frame: number, end: number, by: string, more: Partial<Beat> = {}) => out.beats.push({ text, frame, end, by, ...more });
   const R = o.ring ?? 2.3;
@@ -317,7 +317,11 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
   if (up.length && (o.finish ?? 'ground punch') === 'ground punch') {
     // All who are left come at once.
     const s = Math.max(t, ...up.map((f) => Math.min(f.free, t + 40)));
-    const x0 = Math.round(s);
+    // The face to the viewer for the great moment.
+    const open = hero.value('yaw', s) + near(eye + 0.5 * hero.m - hero.value('yaw', s));
+    const here = hero.rootAt(s);
+    shuffle(hero, s, [here[0], here[2]], 10, { yaw: open });
+    const x0 = Math.round(s) + 10;
     const g = groundPunch(hero, x0, [], {});
     let n = 0;
     for (const f of up) if (f.free <= g.hit - 12) {

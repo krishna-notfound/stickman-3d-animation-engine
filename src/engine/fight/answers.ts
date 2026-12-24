@@ -1,5 +1,6 @@
 /** What the other one does: getting hit in many ways, and getting out of the way. */
 import { defineExpression } from '../actor.ts';
+import { defineEyes } from '../custom.ts';
 import { add, clamp, dot, lerp, mul, norm, sub, type Vec3 } from '../math.ts';
 import { ahead, getUp, kneel, launch, limp, topple, tripped } from './falls.ts';
 import { defineAnswer, type Hit } from './moves.ts';
@@ -10,7 +11,20 @@ import { facing, plant, shuffle } from './steps.ts';
 import { dirTo, rightOfDir } from './strikes.ts';
 
 /** The moment of the blow: eyes pressed shut. */
-export const OUCH = defineExpression('ouch', { eyes: 'closed', mouth: 'grit', brow: -0.3, tilt: -0.6 });
+defineEyes('pain', (b) => {
+  // Two short lines that meet toward the nose: > <
+  const { ctx } = b;
+  const [w, h] = [b.R * 0.15 * b.w, b.R * 0.12];
+  const s = -b.side;
+  ctx.strokeStyle = b.ink;
+  ctx.lineWidth = b.line * 1.15;
+  ctx.beginPath();
+  ctx.moveTo(b.x - s * w, b.y - h);
+  ctx.lineTo(b.x + s * w * 0.8, b.y + h * 0.1);
+  ctx.lineTo(b.x - s * w, b.y + h * 1.2);
+  ctx.stroke();
+});
+export const OUCH = defineExpression('ouch', { eyes: 'pain', mouth: 'grit', brow: -0.3, tilt: -0.6 });
 const HALVES: Half[] = ['front', 'back'];
 /** The direction of a blow as the body feels it: forward, to its right (for a left lead) and up. */
 const felt = (b: Fighter, t: number, d: Vec3) => { const q = b.bones(t).body; return { f: dot(d, q.f), r: dot(d, q.r) * b.m, u: d[1] }; };

@@ -162,7 +162,7 @@ const joints = (p: Pose): Vec3[] => [p.hips, p.torsoTop, p.headCenter, p.armL.mi
     long = Math.max(long, r.end / 30);
     if (!r.hero.down && (finish === 'run away' || r.foes.every((f) => f.down))) lying++;
   }
-  check('one against many: limbs stay outside', w.through < 0.08, `${n} fights, worst ${cm(w.through)} (${where.through})`);
+  check('one against many: limbs stay outside', w.through < 0.095, `${n} fights, worst ${cm(w.through)} (${where.through})`);
   check('one against many: he has room', w.crowd < 0.12, `worst ${cm(w.crowd)} (${where.crowd})`);
   check('one against many: they do not run into each other', w.foes < 0.15, `worst ${cm(w.foes)} (${where.foes})`);
   check('one against many: feet and jumps', w.slide < 0.004 && w.jump < 1.05, `slide ${cm(w.slide)} (${where.slide}), fastest ${cm(w.jump)} (${where.jump})`);

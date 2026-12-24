@@ -81,6 +81,10 @@ export function exchange(a: Fighter, b: Fighter, m: Move, t: number, o: { answer
   const done = m.perform(a, b, t, { hit, at, dir, gap: m.distance, power, answer: name, missed }) || {};
   const h: Hit = { frame: hit, at: done.at ?? at, dir: force, power, kind: answer.kind ?? m.kind, by: a.name, on: b.name, ...(missed ? { missed: true } : {}) };
   a.free = done.end ?? hit + m.frames.recover;
+  // Seen from the viewer, the arm passes before the other one or behind, by the side on which it arrives.
+  const side = b.bones(hit);
+  const out = h.at[1] > side.top[1] ? h.at[0] * a.view[0] + h.at[2] * a.view[2] - side.headBase[0] * a.view[0] - side.headBase[2] * a.view[2] : 0;
+  if (!m.holds) a.layer(hit - 5, hit + 7, out < -0.08 ? -0.24 : 0.28);
   if (m.holds && !missed) {
     // They hold each other: nobody is pushed away until it is over.
     const last = Math.max(a.free, done.free ?? 0);
@@ -121,6 +125,7 @@ export class Ring {
     this.a.place = this.b.place = o.place ?? {};
     this.a.foe = this.b;
     this.b.foe = this.a;
+    this.a.view = this.b.view = [view[0], view[1], view[2]];
     this.a.others = [this.b];
     this.b.others = [this.a];
   }

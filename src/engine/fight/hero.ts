@@ -73,11 +73,11 @@ export function heroLanding(a: Fighter, t: number, o: { at?: [number, number]; f
   const T = o.frames ?? 17;
   const hit = t + T;
   const P = ahead([at[0], 0, at[1]], f, -from.back);
-  a.key('alive', t, t + 0.01, 0, 'linear');
-  a.go(t, t + 0.01, (q) => { const u = clamp((q - t) / T, 0, 1); return [lerp(P[0], at[0], u), lerp(P[1], at[1], u)]; }, 'linear').go(hit, hit + 0.01, at, 'linear');
-  a.key('h', t, t + 0.01, (q) => { const u = clamp((q - t) / T, 0, 1); return lerp(from.high, a.build.leg * 1.08, u * (0.35 + 0.65 * u)); }, 'linear');
-  a.set(t, t + 0.02, { lean: 0.1, hip: 0, twist: 0, flip: 0.15 }, 'linear');
-  for (const h of HALVES) { a.hand(h, t, t + 0.02, { right: side(h) * 0.42, up: 0.66, forward: -0.12 }, { elbow: [0.3, 0, -1] }); a.foot(h, t, t + 0.02, a.legAt(h, 0.07, h === 'front' ? -0.42 : -0.58, h === 'front' ? 0.2 : -0.14, [0, -1, 0.3])); }
+  a.key('alive', t - 0.5, t - 0.49, 0, 'linear');
+  a.go(t - 0.5, t - 0.49, (q) => { const u = clamp((q - t) / T, 0, 1); return [lerp(P[0], at[0], u), lerp(P[1], at[1], u)]; }, 'linear').go(hit, hit + 0.01, at, 'linear');
+  a.key('h', t - 0.5, t - 0.49, (q) => { const u = clamp((q - t) / T, 0, 1); return lerp(from.high, a.build.leg * 1.08, u * (0.35 + 0.65 * u)); }, 'linear');
+  a.set(t - 0.5, t - 0.48, { lean: 0.1, hip: 0, twist: 0, flip: 0.15 }, 'linear');
+  for (const h of HALVES) { a.hand(h, t - 0.5, t - 0.48, { right: side(h) * 0.42, up: 0.66, forward: -0.12 }, { elbow: [0.3, 0, -1] }); a.foot(h, t - 0.5, t - 0.48, a.legAt(h, 0.07, h === 'front' ? -0.42 : -0.58, h === 'front' ? 0.2 : -0.14, [0, -1, 0.3])); }
   kneelDown(a, hit - 5, hit, at, yaw);
   a.key('flip', hit - 5, hit, 0);
   a.pulse('h', hit, -0.05, 2, 1, 7).pulse('squash', hit, -0.08, 2, 1, 7);

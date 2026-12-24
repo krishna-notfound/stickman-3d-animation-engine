@@ -111,6 +111,11 @@ export class Fighter {
   place: Place = {};
   /** Room for what others hang on a fighter: a sword, a shield, a cape. The fight itself never reads it. */
   gear: Record<string, unknown> = {};
+  /** Direction to the viewer. */
+  view: Vec3 = [0, 0, 1];
+  /** Ink drawings are flat cards: who lies before whom during a blow. */
+  private layers: { t0: number; t1: number; v: number }[] = [];
+  layer(t0: number, t1: number, v: number): this { this.layers = [...this.layers.filter((l) => l.t1 <= t0), { t0, t1, v }]; return this; }
   /** Called for each frame after the body is placed, to correct hands that hold something. */
   readonly after: ((pose: Pose, t: number) => void)[] = [];
   private parts: Record<Part, Track<number>>;
@@ -238,11 +243,12 @@ export class Fighter {
   mark(): () => void {
     const parts = Object.values(this.parts).map((k) => [k, k.copy()] as const);
     const more = [this.roots, ...(['L', 'R'] as const).flatMap((s) => [this.hands[s], this.elbows[s], this.feet[s], this.knees[s]])].map((k) => [k as Track<unknown>, k.copy() as Go<unknown>[]] as const);
-    const [pulses, faces, leads, down, free, stance] = [[...this.pulses], [...this.faces], [...this.leads], this.down, this.free, this.stance];
+    const [pulses, layers, faces, leads, down, free, stance] = [[...this.pulses], [...this.layers], [...this.faces], [...this.leads], this.down, this.free, this.stance];
     return () => {
       for (const [k, l] of parts) k.list = [...l];
       for (const [k, l] of more) k.list = [...l];
       this.pulses = [...pulses];
+      this.layers = [...layers];
       this.faces = [...faces];
       this.leads = [...leads];
       Object.assign(this, { down, free, stance });
@@ -436,6 +442,8 @@ export class Fighter {
     const a = headAngles(h);
     if (w >= 1) { p.headCenter = c.headBase; p.headYaw = a.yaw; p.headPitch = a.pitch; p.headRoll = a.roll; }
     else { p.headCenter = lerp3(p.headCenter, c.headBase, w); p.headYaw += wrapPi(a.yaw - p.headYaw) * w; p.headPitch = lerp(p.headPitch, a.pitch, w); p.headRoll += wrapPi(a.roll - p.headRoll) * w; }
+    const l = this.layers.find((q) => t >= q.t0 && t < q.t1);
+    if (l) p.nearer = l.v;
     if (c.neck[1] < 0.8) p.tipped = true;
     if (c.trunk.u[1] < 0.6) p.tumbling = true;
     if (w >= 1) for (const fn of this.after) fn(p, t);

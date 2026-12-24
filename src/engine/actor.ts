@@ -61,6 +61,8 @@ export interface Pose {
   tipped?: boolean;
   /** The whole body is tipped over: somebody flies, rolls or falls. */
   tumbling?: boolean;
+  /** Ink style: this drawing lies a little nearer to the viewer than the other one, in metres, or further away. */
+  nearer?: number;
   /** On a bed: how far they have come to lie there, 0 to 1, and the bed. */
   rest?: { w: number; on: Lying };
   /** The bed they lie on, will lie on or have left: its sling, cushion and blanket stay there. */
