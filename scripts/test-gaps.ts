@@ -8,6 +8,7 @@ import type { Walker } from '../src/engine/animals/quadruped.ts';
 import type { DragWay } from '../src/engine/drag.ts';
 import { headFrame } from '../src/engine/rest.ts';
 import { bodies, hangOf } from './hang-kit.ts';
+import { MOUNTS, reinsOf } from './rein-kit.ts';
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail: string) => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  gaps: ${name}: ${detail}`); };
@@ -87,6 +88,13 @@ for (const g of ['dhoti', 'long kurta', 'skirt', 'dress']) for (const b of bodie
   const h = hangOf(g, b);
   const most = b.name === 'dig' ? 0.12 : 0.055;
   check(`${g}, ${b.name}: lies on the body, nothing stiff stands out`, h.off < most && h.stiff.length === 0 && h.open < 0.145, `${cm(h.off)} off the body, hem open ${cm(h.open)}${h.stiff.length ? `, stiff: ${h.stiff}` : ''}`);
+}
+
+// ---------------------------------------------------------------- d. reins in the hands on every mount
+for (const kind of MOUNTS) {
+  const all = (['stand', 'walk', 'trot', 'canter', 'gallop'] as const).map((g) => ({ g, ...reinsOf(kind, g) }));
+  const worst = all.reduce((a, b) => (b.arm > a.arm ? b : a));
+  check(`reins on a ${kind}: held with whole arms in every gait`, worst.arm < 0.99 && all.every((r) => r.off < 0.02), `arm at ${(worst.arm * 100).toFixed(0)} % in ${worst.g}, hand ${cm(Math.max(...all.map((r) => r.off)))} from the rein`);
 }
 
 console.log(failed ? `\n${failed} failed` : '\nAll checks of the gaps passed');

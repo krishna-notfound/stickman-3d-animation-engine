@@ -2,6 +2,7 @@
  * Creature: the base of every animal. Like an actor, it takes commands with frame numbers and gives a full pose for any frame.
  * Footsteps are planned first: a foot on the ground never moves, the body travels over it.
  */
+import { DEFAULT_BUILD } from '../design.ts';
 import { EXPRESSIONS, isSomebody, type Actor, type Expression, type Somebody } from '../actor.ts';
 import { nearest } from '../custom.ts';
 import { add, clamp, dist, EASE, forwardOf, lerp, lerp3, mul, norm, ramp, rightOf, sub, wrapPi, type EaseName, type Vec3 } from '../math.ts';
@@ -10,7 +11,7 @@ import { ANIMAL_GAITS, LEGS, mixGaits, type AnimalGait, type AnimalGaitName, typ
 import { gearNames, gearOf, trunkAt } from './gear.ts';
 import { skinAt, stationAt, type AnimalPose } from './pose.ts';
 import { onHead } from './skin.ts';
-import { rideOn, type Ride, type RideOptions } from './ride.ts';
+import { rideOn, riderAt, type Ride, type RideOptions } from './ride.ts';
 import { makePace, makeWay, paceAt, speedAt, type P2, type Pace, type Way } from './track.ts';
 
 /** Every channel can be keyed directly. Angles are radians, distances are metres of a grown animal. */
@@ -966,6 +967,21 @@ export abstract class Creature {
     const high = n ? Math.min(this.seatHigh, 0.02 * this.size) : this.seatHigh;
     return { at: add(s.at, mul(s.y, s.up + high)), dir: s.z, up: s.y };
   }
+  /** On a long or low neck the reins are held nearer, where the arms of the rider reach with bent elbows. */
+  private inReach(t: number, s: { at: Vec3; dir: Vec3; up: Vec3 }, at: Vec3): Vec3 {
+    const b = this.riders.find((r) => !r.seat && t >= r.from && t <= r.until)?.who.build ?? DEFAULT_BUILD;
+    const r = riderAt(this, t, this.has('saddle'));
+    // The lean of the seated body, as in ride.ts.
+    const slope = Math.asin(clamp(s.dir[1], -1, 1));
+    const lean = Math.min(r.lean + r.rock + slope * 0.1 + 0.02, Math.max(0.98, r.lean + 0.1) - Math.max(0, slope) * 1.25);
+    const f = norm([s.dir[0], 0, s.dir[2]]);
+    const shoulders = add(add(s.at, [0, 0.034 + r.up + Math.cos(lean) * b.shoulder, 0]), mul(f, r.up * 0.45 + Math.sin(lean) * b.shoulder));
+    const d = sub(at, shoulders);
+    const l = Math.hypot(...d);
+    // Each hand lies a little inside of its shoulder.
+    const most = Math.sqrt((b.arm * 1.86) ** 2 - (b.chest * 0.92 - 0.055) ** 2);
+    return l <= most ? at : add(shoulders, mul(d, most / l));
+  }
   /** Where the hands hold the reins: above the withers, giving with the neck. */
   reins(t: number): { L: Vec3; R: Vec3; at: Vec3; dir: Vec3 } {
     const p = this.pose(t);
@@ -974,7 +990,7 @@ export abstract class Creature {
     const neck = stationAt(p.neck, 2.6);
     const over = add(neck.at, mul(neck.y, neck.up + 0.055));
     const lap = add(s.at, add(mul(s.dir, 0.3), mul(s.up, 0.2)));
-    const at = lerp3(lap, over, 0.25 + 0.6 * ahead);
+    const at = this.inReach(t, s, lerp3(lap, over, 0.25 + 0.6 * ahead));
     const x = p.withers.x;
     return { L: add(at, mul(x, 0.055)), R: add(at, mul(x, -0.055)), at, dir: s.dir };
   }
