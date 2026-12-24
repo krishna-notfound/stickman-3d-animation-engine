@@ -10,3 +10,4 @@ export { Loft, type Hoop, type LoftPaint } from './loft';
 export { boneOf, drawAnimal, onHead, smoothLine } from './skin';
 export { Beast, type BeastProps } from './Beast';
 export * from './kinds/horse';
+export { riderAt, standBeside, type Ride, type RideOptions } from './ride';

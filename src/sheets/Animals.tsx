@@ -1,7 +1,7 @@
 /** Sheets for animals: every side of a kind, and strips of neighbouring frames for judging movement. */
 import React from 'react';
 import { useCurrentFrame } from 'remotion';
-import { Beast, FACE, FigureSettings, Horse, StageContext, useStage, type Creature, type FigureStyle, type Vec3 } from '../engine';
+import { add, Beast, FACE, Figure, FigureSettings, Horse, role, StageContext, useStage, type Creature, type FigureStyle, type RoleName, type Vec3 } from '../engine';
 import { Stage, usePlay } from '../demo/Stage';
 
 export const KIND_CLASSES: Record<string, new (o?: object) => Creature> = { horse: Horse as never };
@@ -49,6 +49,30 @@ export const Strip: React.FC<StripProps> = ({ kind = 'horse', style = '2d', gait
             </React.Fragment>
           );
         })}
+      </Stage>
+    </FigureSettings>
+  );
+};
+
+export interface RideCamProps { kind?: string; style?: FigureStyle; gait?: string; who?: string; options?: object; /** Direction of the camera: 0 is from the front, 1.57 from its left side. */ view?: number; far?: number; look?: number; high?: number; ride?: object; facing?: number }
+/** One rider on one animal, with a camera that goes along. */
+export const RideCam: React.FC<RideCamProps> = ({ kind = 'horse', style = '3d', gait = 'trot', who = 'warrior', options = {}, view = -Math.PI / 2, far = 7, look = 1.05, high = 1.25, ride = {}, facing = FACE.right }) => {
+  const f = useCurrentFrame();
+  const [a, hero] = usePlay(() => {
+    const x = new KIND_CLASSES[kind]({ facing, wear: ['saddle', 'bridle'], ...options });
+    if (gait !== 'stand') x.go([Math.sin(facing) * 70, Math.cos(facing) * 70], 0, { gait });
+    const h = role(who as RoleName, {});
+    h.ride(x, 0, Infinity, ride);
+    return [x, h] as const;
+  });
+  const p = a.rootAt(f);
+  const dir = a.yawAt(f) + view;
+  const at: Vec3 = [p[0], look + p[1], p[2]];
+  return (
+    <FigureSettings style={style}>
+      <Stage shots={[{ f: 0, pos: add(at, [Math.sin(dir) * far, high - look, Math.cos(dir) * far]), look: at }]} fov={20} span={4} fog={[14, 34]} wall="#efe6d6" floor="#e3c9a2">
+        <Figure actor={a} frame={f} />
+        <Figure actor={hero} frame={f} />
       </Stage>
     </FigureSettings>
   );

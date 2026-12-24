@@ -7,8 +7,9 @@ import { nearest } from '../custom.ts';
 import { add, clamp, EASE, forwardOf, lerp, lerp3, mul, ramp, rightOf, sub, wrapPi, type EaseName, type Vec3 } from '../math.ts';
 import { mergeAnimal, young, type AnimalChanges, type AnimalDesign, type AnimalFaceState, type FinishedAnimal } from './design.ts';
 import { ANIMAL_GAITS, LEGS, mixGaits, type AnimalGait, type AnimalGaitName, type LegName } from './gaits.ts';
-import { gearNames, gearOf } from './gear.ts';
-import type { AnimalPose, Bone } from './pose.ts';
+import { gearNames, gearOf, trunkAt } from './gear.ts';
+import { skinAt, stationAt, type AnimalPose } from './pose.ts';
+import { rideOn, type Ride, type RideOptions } from './ride.ts';
 import { makePace, makeWay, paceAt, speedAt, type P2, type Pace, type Way } from './track.ts';
 
 /** Every channel can be keyed directly. Angles are radians, distances are metres of a grown animal. */
@@ -169,7 +170,10 @@ export abstract class Creature {
 
   // ---------------------------------------------------------------- low level
 
+  /** Counts changes, so that riders can follow later ones. */
+  version = 0;
   protected touch(): this {
+    this.version++;
     this.poses.clear();
     this.falls = null;
     return this;
@@ -220,7 +224,7 @@ export abstract class Creature {
   protected tempo(g: AnimalGait): { frames: number; speed: number } {
     const b = this.look.build;
     const frames = g.frames * Math.sqrt((b.withers * this.size) / 0.95);
-    return { frames, speed: (2 * b.reach * this.size) / (g.down * frames) };
+    return { frames, speed: (2 * b.reach * (g.far ?? 1) * this.size) / (g.down * frames) };
   }
   private last(): Move | undefined {
     return this.moves[this.moves.length - 1];
@@ -780,11 +784,68 @@ export abstract class Creature {
     const p = r.who.pose(t);
     return { L: p.armL.end, R: p.armR.end };
   }
+  /** Something outside changed what is drawn. */
+  changed(): this {
+    return this.touch();
+  }
+  /** The gait at a frame, how much of it, and the moment of the stride: for whoever moves with it. */
+  stride(t: number): { g: AnimalGait; k: number; phase: number } {
+    return this.gaitAt(t);
+  }
+  /** Height of the ground. */
+  floor(x: number, z: number): number {
+    return this.ground(x, z);
+  }
+
+  // ---------------------------------------------------------------- carrying people
+
+  /** Where somebody sits: 0 at the hips, 1 at the withers. The second rider sits behind the first. */
+  seatPlace(n = 0): number {
+    const worn = this.look.wear?.map((g) => gearOf(g.style).seat).filter((s) => !!s).pop();
+    const bare = this.has('saddle') || worn ? worn!.place : 0.58;
+    return bare - n * (0.33 / (this.look.build.length * this.size));
+  }
+  /** How far the seat lies above the back, in metres. */
+  get seatHigh(): number {
+    return Math.max(0, ...(this.look.wear ?? []).map((g) => gearOf(g.style).seat?.high ?? 0)) * this.size;
+  }
+  get stirrups(): boolean {
+    return !!this.look.wear?.some((g) => gearOf(g.style).stirrups);
+  }
+  /** The seat: the point that carries the rider, the way it faces, and up. */
+  seat(t: number, n = 0): { at: Vec3; dir: Vec3; up: Vec3 } {
+    const s = trunkAt(this.pose(t), this.seatPlace(n));
+    const high = n ? Math.min(this.seatHigh, 0.02 * this.size) : this.seatHigh;
+    return { at: add(s.at, mul(s.y, s.up + high)), dir: s.z, up: s.y };
+  }
+  /** Where the hands hold the reins: above the withers, giving with the neck. */
+  reins(t: number): { L: Vec3; R: Vec3; at: Vec3; dir: Vec3 } {
+    const p = this.pose(t);
+    const s = this.seat(t);
+    const ahead = clamp((this.speedAt(t) / this.size - 0.17) / 0.07, 0, 1);
+    const neck = stationAt(p.neck, 2.6);
+    const over = add(neck.at, mul(neck.y, neck.up + 0.055));
+    const lap = add(s.at, add(mul(s.dir, 0.3), mul(s.up, 0.2)));
+    const at = lerp3(lap, over, 0.25 + 0.6 * ahead);
+    const x = p.withers.x;
+    return { L: add(at, mul(x, 0.055)), R: add(at, mul(x, -0.055)), at, dir: s.dir };
+  }
+  /** A handful of mane, or the skin before the seat when there is none. */
+  grip(t: number, side: 'L' | 'R', n = 0): Vec3 {
+    const p = this.pose(t);
+    const k = side === 'L' ? 1 : -1;
+    if (n > 0) return skinAt(trunkAt(p, this.seatPlace(n) + 0.3), 0.5 - k * 0.08, 0.034).at;
+    return skinAt(stationAt(p.neck, 1.7), 0.5 - k * 0.045, 0.034 + 0.02 * this.size).at;
+  }
+  /** Take somebody on the back. Use `hero.ride(animal, from, until)`. */
+  carry(who: Actor, from: number, until: number, o?: RideOptions): Ride {
+    return rideOn(this, who, from, until, o);
+  }
+
   /** Does it wear this? */
   has(gear: string): boolean {
     return !!this.look.wear?.some((g) => g.style === gear);
   }
   static gear = gearNames;
 }
-export type { Bone };
 

@@ -73,7 +73,7 @@ function strapHead(o: Loft, pose: AnimalPose, place: number, paint: LoftPaint, r
 /** Where the reins meet the bit. */
 export const bitAt = (pose: AnimalPose, k: 1 | -1): Vec3 => onHead(pose, 0.8, 0.5 - k * 0.3, 0.012 * pose.size).at;
 /** Where a foot rests beside this animal: the stirrup of a saddle. */
-export function stirrupAt(pose: AnimalPose, k: 1 | -1, long = 0.45): Vec3 {
+export function stirrupAt(pose: AnimalPose, k: 1 | -1, long = 0.4): Vec3 {
   const s = trunkAt(pose, 0.6);
   const top = skinAt(s, 0.5 - k * 0.13, 0.02 * pose.size).at;
   const wide = add(s.at, mul(s.x, k * (s.half + 0.045 * pose.size)));

@@ -131,7 +131,7 @@ export abstract class Quadruped extends Creature {
       const rel = (at: Vec3, q: number): [number, number] => { const { p, f } = base(q); const d = [at[0] - p.x, at[2] - p.z]; return [d[0] * f[0] + d[1] * f[2], d[0] * f[2] - d[1] * f[0]]; };
       const [a0, a1] = rel(toeOf(prev.at, prev.yaw), cur.lift);
       const [b0, b1] = rel(toeOf(cur.at, cur.yaw), cur.land);
-      const e = u * u * (3 - 2 * u) - 0.055 * Math.sin(2 * Math.PI * u) * Math.min(1, Math.abs(b0 - a0) / (0.3 * leg));
+      const e = u * u * (3 - 2 * u) - (F.g.sweep ?? 0.055) * Math.sin(2 * Math.PI * u) * Math.min(1, Math.abs(b0 - a0) / (0.3 * leg));
       const { p, f } = base(t);
       const [r0, r1] = [lerp(a0, b0, e), lerp(a1, b1, ramp(u, 0, 1))];
       toe = [p.x + f[0] * r0 + f[2] * r1, 0, p.z + f[2] * r0 - f[0] * r1];

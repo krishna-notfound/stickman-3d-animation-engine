@@ -4,7 +4,7 @@ import { Composition, Folder } from 'remotion';
 import { Actions, CastSheet, GALLERY_FRAMES, Turnaround } from './sheets/Sheets';
 import { Heads, Options, Poses, Talking, Wardrobe } from './sheets/Studio';
 import { Loose, Pairs, Solo } from './sheets/Acting';
-import { Strip, Turn } from './sheets/Animals';
+import { RideCam, Strip, Turn } from './sheets/Animals';
 import { Crowd } from './examples/Crowd';
 import { Invented } from './examples/Invented';
 
@@ -27,6 +27,7 @@ export const RemotionRoot: React.FC = () => (
     <Folder name="Animals">
       <Composition id="Turn" component={Turn} width={1920} height={560} fps={30} durationInFrames={300} defaultProps={{}} />
       <Composition id="Strip" component={Strip} width={1920} height={500} fps={30} durationInFrames={2} defaultProps={{}} />
+      <Composition id="RideCam" component={RideCam} width={900} height={900} fps={30} durationInFrames={400} defaultProps={{}} />
     </Folder>
     <Folder name="Sheets">
       <Composition id="Cast" component={CastSheet} width={1920} height={1320} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: false }} />
