@@ -14,7 +14,7 @@ Give commands to each actor **in time order**.
 | `standNear(point, t)`: where to stand to reach something | `[x, z]` |
 | `climb(stairs, t, { down })` | end frame |
 | `push((f) => [x, y, z], t, until)`: lean on something and push. Combine with `walkTo` | the actor |
-| `jump(t, height)` `sit(t, { height: 0.42, back: 0.3 })` `bow(t)` | the actor |
+| `jump(t, height)` `sit(t, { height: 0.42, back: 0.3 })` `bow(t)` `foldHands(t, { until, begging: true })` (greeting, prayer, or pleading) | the actor |
 | `dance(t, until, { style, beat })`: `bounce disco twist bhangra` | the actor |
 | `fallOver(t, { way: 'back', until })` | `{ hit, end }` |
 | `lieDown(t, { until })` | `{ down, end }` |

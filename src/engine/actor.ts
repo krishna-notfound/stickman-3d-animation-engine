@@ -1350,6 +1350,20 @@ export class Actor implements Personality {
     return this.pulse('lean', t + 8, 0.42, 9, hold, 11).pulse('headPitch', t + 8, 0.2, 9, hold, 11);
   }
 
+  /**
+   * Hold the palms together before the chest: a greeting, a thank you, a prayer. `begging: true` shakes them and leans in,
+   * for somebody who asks for something with all their heart. Stays so until `until`.
+   */
+  foldHands(t: number, o: { until?: number; begging?: boolean } = {}): this {
+    const until = o.until ?? t + 45;
+    this.note(o.begging ? 'beg' : 'fold hands', t, until);
+    const beat = (f: number) => (o.begging ? 0.022 * Math.sin((f - t) * 0.75) * clamp((f - t - 8) / 6, 0, 1) * clamp((until - f) / 6, 0, 1) : 0);
+    for (const s of ['L', 'R'] as const) this.hand(s, t, (f) => this.bodyPoint(f, s === 'R' ? 0.026 : -0.026, 0.37 + beat(f), 0.28), { frames: 9, until });
+    this.pulse('headPitch', t + 4, o.begging ? 0.05 : 0.14, 8, Math.max(0, until - t - 20), 10);
+    if (o.begging) this.pulse('lean', t + 4, 0.16, 8, Math.max(0, until - t - 20), 10).pulse('crouch', t + 4, 0.05, 8, Math.max(0, until - t - 20), 10);
+    return this;
+  }
+
   // ---------------------------------------------------------------- helpers for staging
 
   /** Bend just as far as a hand needs to reach a point, and stay so until `until`. The hand itself is moved with `hand()`. */

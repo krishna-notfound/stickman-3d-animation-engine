@@ -83,10 +83,10 @@ export class Rabbit extends Pawed {
 export class Mouse extends Pawed { static design: AnimalChanges = MOUSE; voice = 'squeak'; energy = 1.6; }
 
 type Kind = new (o?: AnimalOptions) => Creature;
-export const KINDS: Record<string, Kind> = {
+export const KINDS = {
   cow: Cow, zebu: Zebu, ox: Ox, bull: Bull, buffalo: Buffalo, calf: Calf, 'zebu calf': ZebuCalf,
   elephant: Elephant, 'african elephant': AfricanElephant, 'elephant calf': ElephantCalf,
   dog: Dog, shepherd: Shepherd, dachshund: Dachshund, puppy: Puppy, cat: Cat, kitten: Kitten, tiger: Tiger, lioness: Lioness, lion: Lion,
   goat: Goat, kid: Kid, sheep: Sheep, ram: Ram, deer: Deer, doe: Doe, fawn: Fawn, pig: Pig, piglet: Piglet, boar: Boar, camel: Camel, 'bactrian camel': BactrianCamel,
   bear: Bear, 'sloth bear': SlothBear, monkey: Monkey, langur: Langur, rabbit: Rabbit, mouse: Mouse,
-};
+} satisfies Record<string, Kind>;

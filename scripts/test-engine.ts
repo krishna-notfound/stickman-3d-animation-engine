@@ -842,4 +842,11 @@ const insideOf = (P: ArrayLike<number>, tris: number[], p: Vec3): boolean => {
   }
   check('ribbons, belts and ponchos never vanish as the wearer turns (2D)', !lost.length, lost.slice(0, 4).join(', ') || 'four kinds from 72 sides');
 }
+{
+  // Folded hands: palms together before the chest as long as asked, and apart again afterwards.
+  const a = actor({ look: ROLES.farmer }); a.foldHands(10, { until: 70, begging: true });
+  const gap = (f: number) => { const p = a.pose(f); return dist(p.armL.end, p.armR.end); };
+  const held = Array.from({ length: 44 }, (_, k) => gap(22 + k));
+  check('folded hands stay together, then part', Math.max(...held) < 0.09 && gap(95) > 0.2 && gap(0) > 0.2, `together ${(Math.max(...held) * 100).toFixed(1)} cm, after ${(gap(95) * 100).toFixed(0)} cm`);
+}
 process.exit(failed ? 1 : 0);

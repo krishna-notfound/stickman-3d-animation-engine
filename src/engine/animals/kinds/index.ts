@@ -22,10 +22,15 @@ export { bell as bellShape, horns, locks, plate, tuft, through as lineThrough } 
 export { yokeAt } from './finery.ts';
 
 type Kind = new (o?: AnimalOptions) => Creature;
+const OURS = { horse: Horse, donkey: Donkey, mule: Mule, ...K.KINDS, ...BIRDS, ...MORE_BIRDS, ...LEGLESS };
+/** The names we know, each with its class: so the editor sees that a dog can `bark` and an ox can `lieDown`. */
+export type AnimalName = keyof typeof OURS;
 /** All kinds by name. Add your own with `defineAnimal`. */
-export const ANIMALS: Record<string, Kind> = { horse: Horse as Kind, donkey: Donkey as Kind, mule: Mule as Kind, ...K.KINDS, ...BIRDS, ...MORE_BIRDS, ...LEGLESS };
+export const ANIMALS: Record<string, Kind> = { ...OURS } as Record<string, Kind>;
 export const defineAnimal = (name: string, kind: Kind): string => ((ANIMALS[name] = kind), name);
 /** An animal by name: `animal('buffalo', { at: [1, 0], wear: ['bell'] })`. */
+export function animal<N extends AnimalName>(name: N, o?: AnimalOptions): InstanceType<(typeof OURS)[N]>;
+export function animal(name: string, o?: AnimalOptions): Creature;
 export function animal(name: string, o: AnimalOptions = {}): Creature {
   const C = ANIMALS[name];
   if (C) return new C(o);
