@@ -1,0 +1,381 @@
+/**
+ * The easy layer. `fight(a, b, { style: 'street', from: 30, seconds: 10, winner: 'a' })` writes a whole fight.
+ * `fight(a, b, { from: 30, beats: ['a jab', 'b blocks', 'b hook > a ducks', 'a uppercut!! b flies'] })` performs your own list.
+ * Both return the list of beats as text, so a written fight can be printed, changed by hand, and performed again.
+ */
+import type { Actor } from '../actor.ts';
+import { nearest } from '../custom.ts';
+import { add, clamp, lerp, mul, norm, rightOf, seeded, type Vec3 } from '../math.ts';
+import { getUp } from './falls.ts';
+import { allActs, allAnswers, allMoves, answerOf, findAct, findAnswer, findMove, movesOf, styleOf, type AnswerName, type Hit, type Move, type StanceName, type StyleName, type Zone } from './moves.ts';
+import { Fighter } from './rig.ts';
+import { flatDist } from './space.ts';
+import { guard, stanceOf } from './stances.ts';
+import { circle, facing, plant, shuffle, travel } from './steps.ts';
+import { bodySpot, dirTo, headSpot, legSpot, rightOfDir } from './strikes.ts';
+
+/** One beat as it was performed. */
+export interface Beat { text: string; frame: number; end: number; /** Frame of the contact, or where it would have been. */ hit?: number; by: string; move?: string; answer?: string; power?: number }
+/** A moment worth a close shot, a freeze or slow motion: from before the blow until its effect can be seen. */
+export interface Best { frame: number; from: number; to: number; at: Vec3; why: 'finish' | 'heavy' | 'dodge' | 'catch' | 'clash' | 'throw'; by: string; on: string }
+export interface Fight {
+  hits: Hit[]; beats: Beat[]; end: number; best: Best[];
+  a: Fighter; b: Fighter;
+  /** The beats as text, to print, to change and to give back as `beats`. */
+  script: string[];
+}
+export interface FightOptions {
+  style?: StyleName;
+  /** First frame. Both should stand still then. */
+  from: number;
+  /** About how long, when no beats are given. */
+  seconds?: number;
+  winner?: 'a' | 'b' | 'none';
+  mood?: 'comic' | 'serious';
+  seed?: number;
+  /** Your own list. See `fightWords()` for everything it understands. */
+  beats?: string[];
+  /** Names used in the beats and in the hits, instead of 'a' and 'b'. */
+  names?: [string, string];
+  stances?: [StanceName, StanceName];
+  /** Direction to the viewer, so that chests and faces stay open to the camera. +Z is usual. */
+  view?: Vec3;
+  /** The one who lost gets up again at the end. */
+  rise?: boolean;
+}
+
+/** Where a move would land. */
+function target(a: Fighter, b: Fighter, m: Move, hit: number): Vec3 {
+  if (m.contact) return m.contact(a, b, hit);
+  const d = dirTo(a, b, hit);
+  const by: Record<Zone, () => Vec3> = { head: () => headSpot(b, hit, d), chin: () => headSpot(b, hit, d, 0, 0.9), body: () => bodySpot(b, hit, d), legs: () => legSpot(b, hit), weapon: () => add(b.bodyAt(hit, 0.7), mul(d, -0.45)), none: () => b.bodyAt(hit) };
+  return by[m.zone]();
+}
+/** The middle one in the list for usual power, the last for full power. */
+export function answerFor(m: Move, power: number, avoid = false): AnswerName {
+  const l = avoid ? m.answers.avoid : m.answers.hit;
+  if (!l.length) return avoid ? 'back' : 'flinch';
+  return l[clamp(Math.floor(power * l.length * 0.999), 0, l.length - 1)];
+}
+export interface Blow { hit: Hit; hits: Hit[]; end: number; free: number; start: number }
+/** One move and its answer. `t` is the first frame of the anticipation. */
+export function exchange(a: Fighter, b: Fighter, m: Move, t: number, o: { answer?: AnswerName; power?: number } = {}): Blow {
+  const power = clamp(o.power ?? m.power, 0.05, 1);
+  const hit = Math.round(t + m.frames.wind);
+  const name = o.answer ?? answerFor(m, power);
+  const answer = answerOf(name);
+  a.foe = b;
+  a.cut(t);
+  const dir = dirTo(a, b, hit);
+  const [r, u, f] = m.direction;
+  const force = norm(add(mul(rightOfDir(dir), r * a.m), add([0, u, 0], mul(dir, f))));
+  let at = target(a, b, m, hit);
+  if (answer.meet) at = answer.meet(b, a, at, dir);
+  const missed = !!answer.avoids && !answer.kind;
+  const done = m.perform(a, b, t, { hit, at, dir, gap: m.distance, power, answer: name, missed }) || {};
+  const h: Hit = { frame: hit, at: done.at ?? at, dir: force, power, kind: answer.kind ?? m.kind, by: a.name, on: b.name, ...(missed ? { missed: true } : {}) };
+  a.free = done.end ?? hit + m.frames.recover;
+  if (m.holds) { b.free = done.free ?? a.free; return { hit: h, hits: [h, ...(done.hits ?? [])], end: a.free, free: b.free, start: t }; }
+  const r2 = answer.perform(b, a, h, m);
+  b.free = r2.free ?? hit + 12;
+  if (r2.end) a.free = r2.end;
+  return { hit: h, hits: [h, ...(done.hits ?? []), ...(r2.hits ?? [])], end: a.free, free: b.free, start: t };
+}
+
+interface Clause { who: 0 | 1; words: string; power: number }
+/** The two people and the clock. `fight()` uses it; use it yourself for full control. */
+export class Ring {
+  a: Fighter; b: Fighter;
+  hits: Hit[] = []; beats: Beat[] = []; best: Best[] = [];
+  t: number;
+  tempo: number;
+  names: [string, string];
+  /** Frames before the next attack may start after the last one landed. */
+  constructor(A: Actor, B: Actor, o: FightOptions) {
+    const style = styleOf(o.style ?? 'street');
+    this.names = o.names ?? ['a', 'b'];
+    this.t = o.from;
+    this.tempo = style.tempo ?? 1;
+    const view = o.view ?? [0, 0, 1];
+    const [p, q] = [A.rootAt(o.from), B.rootAt(o.from)];
+    const make = (x: Actor, i: 0 | 1, from: Vec3, to: Vec3) => {
+      const yaw = Math.atan2(to[0] - from[0], to[2] - from[2]);
+      const right = rightOf(yaw);
+      return new Fighter(x, o.from, { name: this.names[i], lead: right[0] * view[0] + right[2] * view[2] >= -0.2 ? 'L' : 'R', stance: o.stances?.[i] ?? style.stance, seed: (o.seed ?? 1) + i * 3 });
+    };
+    this.a = make(A, 0, p, q);
+    this.b = make(B, 1, q, p);
+    this.a.foe = this.b;
+    this.b.foe = this.a;
+    A.lookAt(B, o.from - 4);
+    B.lookAt(A, o.from - 4);
+  }
+  fighter(i: 0 | 1): Fighter { return i ? this.b : this.a; }
+  other(f: Fighter): Fighter { return f === this.a ? this.b : this.a; }
+  /** Both take their stance, at a good distance. Returns when ready. */
+  ready(t = this.t, gap = 1.6): number {
+    const D = flatDist(this.a.rootAt(t), this.b.rootAt(t));
+    let end = t;
+    for (const [f, delay] of [[this.a, 0], [this.b, 5]] as const) {
+      const o = this.other(f);
+      const p = f.rootAt(t);
+      const d = dirTo(f, o, t);
+      const go = (D - gap) / 2;
+      let e = t + delay;
+      f.key('look', t, t + 6, 1);
+      if (go > 0.7) e = travel(f, e, [p[0] + d[0] * go, p[2] + d[2] * go], { style: go > 2 ? 'run' : 'stalk', yaw: f.value('yaw', t) + near(Math.atan2(d[0], d[2]) - f.value('yaw', t)) });
+      else { shuffle(f, e, [p[0] + d[0] * go, p[2] + d[2] * go], 13, { yaw: Math.atan2(d[0], d[2]) }); e += 13; }
+      guard(f, e - 8, e + 6);
+      f.actor.face('angry', e - 4, 0.4);
+      f.free = e + 4;
+      end = Math.max(end, f.free);
+    }
+    return (this.t = end);
+  }
+  /** Turn to each other again and close or open the distance, when it is needed. */
+  settle(f: Fighter, t: number, gap?: number): number {
+    const o = this.other(f);
+    const D = flatDist(f.rootAt(t), o.rootAt(t));
+    const turn = Math.abs(near(facing(f, t) - f.value('yaw', t)));
+    const want = gap ?? D;
+    if (Math.abs(D - want) < 0.12 && turn < 0.3) return t;
+    const d = dirTo(f, o, t);
+    const p = f.rootAt(t);
+    const k = D - want;
+    const to: [number, number] = [p[0] + d[0] * k, p[2] + d[2] * k];
+    guard(f, t, t + 8);
+    if (Math.abs(k) > 0.62) return travel(f, t, to, { style: k > 1.6 ? 'run' : 'walk', yaw: f.value('yaw', t) + near(Math.atan2(d[0], d[2]) - f.value('yaw', t)) });
+    shuffle(f, t, to, 9);
+    return t + 9;
+  }
+  /** One attack with its answer. */
+  strike(who: Fighter, m: Move, o: { answer?: AnswerName; power?: number; text?: string } = {}): Blow {
+    const on = this.other(who);
+    let t = Math.max(this.t, who.free);
+    if (who.down) t = getUp(who, t, 'quick');
+    if (on.down) { on.free = getUp(on, Math.max(on.free, this.t), 'normal'); t = Math.max(t, on.free); }
+    // Nobody is hit twice in the same instant: the last blow has to be seen first.
+    t = Math.max(t, on.free - m.frames.wind - 4);
+    const D = flatDist(who.rootAt(t), on.rootAt(t + m.frames.wind));
+    if (D > m.distance + 0.6 || Math.abs(near(facing(who, t) - who.value('yaw', t))) > 0.6 || D < 0.4) t = Math.max(t, this.settle(who, t, clamp(D, m.distance, m.distance + 0.3)));
+    if (Math.abs(near(facing(on, t) - on.value('yaw', t))) > 0.6 && on.free < t + 4) this.settle(on, Math.max(t - 2, on.free));
+    t = Math.round(t);
+    const r = exchange(who, on, m, t, o);
+    who.actor.face('effort', r.hit.frame - 5, 0.4);
+    who.actor.face('angry', r.hit.frame + 9, 0);
+    this.hits.push(...r.hits);
+    const answer = o.answer ?? answerFor(m, o.power ?? m.power);
+    const P = r.hit.power;
+    this.beats.push({ text: o.text ?? this.say(who, m.name, answer, P, m), frame: t, end: Math.max(r.end, r.free), hit: r.hit.frame, by: who.name, move: m.name, answer, power: P });
+    const why = m.kind === 'throw' ? 'throw' : answer === 'catch' ? 'catch' : r.hit.kind === 'clash' && P > 0.6 ? 'clash' : r.hit.missed ? (P > 0.55 ? 'dodge' : null) : on.down ? 'finish' : P >= 0.7 && r.hit.kind !== 'block' ? 'heavy' : null;
+    if (why) this.best.push({ frame: r.hit.frame, from: r.hit.frame - 5, to: r.hit.frame + (why === 'finish' ? 16 : 9), at: r.hit.at, why, by: who.name, on: on.name });
+    // After a blow that is stopped or misses, the other one may answer at once.
+    this.t = answerOf(answer).avoids ? Math.min(r.end, r.hit.frame + 6) : r.end;
+    return r;
+  }
+  private say(who: Fighter, move: string, answer: string, power: number, m: Move): string {
+    const mark = power >= 0.88 ? '!!' : power > m.power + 0.12 ? '!' : power < m.power - 0.12 ? '?' : '';
+    return `${who.name} ${move}${mark} > ${this.other(who).name} ${answer}`;
+  }
+  /** Something one of them does alone. */
+  act(who: Fighter, name: string, amount?: number, together = false): number {
+    const d = findAct(name)!;
+    const t = Math.round(Math.max(together ? 0 : this.t, who.free));
+    const r = d.perform(who, this.other(who), t, amount);
+    const end = typeof r === 'number' ? r : r.end;
+    if (typeof r !== 'number') this.hits.push(...(r.hits ?? []));
+    who.free = end;
+    this.beats.push({ text: `${who.name} ${d.name}${amount ? ` ${amount}` : ''}`, frame: t, end, by: who.name });
+    this.t = together ? Math.max(this.t, end) : end;
+    return end;
+  }
+  finish(until: number, stays: (f: Fighter) => boolean): void {
+    for (const f of [this.a, this.b]) f.hold(f.down && stays(f) ? 1e6 : Math.max(until, f.free));
+  }
+}
+const near = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
+
+// ---------------------------------------------------------------- reading beats
+const MARK = /(!+|\?)\s*$/;
+function clauses(text: string, names: [string, string], line: number): Clause[] {
+  const who = names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const parts = text.split(new RegExp(`\\s*(?:>|→|;|,)\\s*|(?<=[!?])\\s+(?=(?:${who})\\s)`, 'i')).map((s) => s.trim()).filter(Boolean);
+  let last: 0 | 1 = 0;
+  return parts.map((p, i) => {
+    const m = p.match(new RegExp(`^(${who}|both)\\b\\s*(.*)$`, 'i'));
+    if (!m && !i) throw new Error(`Beat ${line + 1} "${text}": begin with who does it, "${names[0]}" or "${names[1]}". For example "${names[0]} jab > ${names[1]} ducks".`);
+    const me = (m ? (m[1].toLowerCase() === names[1].toLowerCase() ? 1 : 0) : 1 - last) as 0 | 1;
+    let words = m ? m[2] : p;
+    if (m?.[1].toLowerCase() === 'both') words = `both ${words}`;
+    const mark = words.match(MARK)?.[1] ?? '';
+    last = me;
+    return { who: me, words: words.replace(MARK, '').trim(), power: mark === '?' ? -0.25 : mark.length >= 2 ? 1 : mark.length ? 0.25 : 0 };
+  });
+}
+const SMALL = /^(?:does|gives|throws|lands|goes|a|an|the|with|his|her|their|is|gets|big|hard)\s+/i;
+const bare = (s: string) => { let w = s; while (SMALL.test(w)) w = w.replace(SMALL, ''); return w; };
+const look = <T>(find: (w: string) => T | undefined, words: string): T | undefined => find(words) ?? find(bare(words)) ?? find(words.replace(/\s*\d+.*$/, '')) ?? find(bare(words).replace(/\s*\d+.*$/, ''));
+function unknown(text: string, words: string, line: number): Error {
+  const all = [...allMoves(), ...allAnswers(), ...allActs()].map((m) => m.name);
+  const n = nearest(bare(words), all);
+  return new Error(`Beat ${line + 1} "${text}": "${words}" is not known.${n ? ` Did you mean "${n}"?` : ''}\nMoves: ${allMoves().map((m) => m.name).join(', ')}.\nAnswers: ${allAnswers().map((m) => m.name).join(', ')}.\nAlone: ${allActs().map((m) => m.name).join(', ')}.`);
+}
+/** Everything the beat reader understands, by kind. */
+export const fightWords = (style?: StyleName): { moves: string[]; answers: string[]; alone: string[] } => ({ moves: (style ? movesOf(style) : allMoves()).map((m) => m.name), answers: allAnswers().map((m) => m.name), alone: allActs().map((m) => m.name) });
+
+/** Perform a list of beats in a ring. */
+export function playBeats(ring: Ring, beats: string[]): void {
+  const list = beats.flatMap((text, line) => clauses(text, ring.names, line).map((c) => ({ ...c, text, line })));
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    const f = ring.fighter(c.who);
+    const next = list[i + 1];
+    const m = look(findMove, c.words);
+    if (m) {
+      // The next line belongs to it when it is the other one's answer.
+      const answer = next && next.who !== c.who && !look(findMove, next.words) ? look(findAnswer, next.words) : undefined;
+      let power = c.power === 1 ? 1 : clamp(m.power + c.power, 0.1, 1);
+      if (answer?.down && !answer.avoids && power < 0.7 && answer.name === 'fly') power = 0.7;
+      ring.strike(f, m, { answer: answer?.name ?? (c.power < 0 ? answerFor(m, 0.3, true) : undefined), power });
+      if (answer) i++;
+      continue;
+    }
+    const act = look(findAct, c.words);
+    if (act) { ring.act(f, act.name, Number(c.words.match(/\d+(\.\d+)?/)?.[0]) || undefined); continue; }
+    const alone = look(findAnswer, c.words);
+    if (alone) {
+      // An answer without a blow: ducks, falls or gives up by themselves.
+      const o = ring.other(f);
+      const t = Math.round(Math.max(ring.t, f.free)) + 6;
+      const r = alone.perform(f, o, { frame: t, at: f.bodyAt(t, 0.5), dir: mul(dirTo(f, o, t), -1), power: 0.5, kind: 'fall', by: o.name, on: f.name }, movesOf('street')[0]);
+      f.free = r.free ?? t + 20;
+      ring.hits.push(...(r.hits ?? []));
+      ring.beats.push({ text: `${f.name} ${alone.name}`, frame: t, end: f.free, by: f.name, answer: alone.name });
+      ring.t = f.free;
+      continue;
+    }
+    throw unknown(c.text, c.words, c.line);
+  }
+}
+
+// ---------------------------------------------------------------- writing a fight
+/**
+ * Writes or performs a fight between two people who stand somewhere near each other. Distance, turning, getting up and
+ * rhythm are looked after. Everything is in normal time: slow motion is applied outside, `best` says where.
+ */
+export function fight(A: Actor, B: Actor, o: FightOptions): Fight {
+  const ring = new Ring(A, B, o);
+  const style = styleOf(o.style ?? 'street');
+  const names = ring.names;
+  let t = ring.ready();
+  for (const f of [ring.a, ring.b]) if (style.prepare) { f.free = style.prepare(f, ring.other(f), Math.max(o.from, f.free - 4)); t = Math.max(t, f.free); }
+  ring.t = Math.max(ring.t, t);
+  if (o.beats) playBeats(ring, o.beats);
+  else compose(ring, o);
+  const won = o.winner === 'none' ? null : o.winner === 'b' ? ring.b : o.winner === 'a' ? ring.a : ring.a.down && !ring.b.down ? ring.b : ring.b.down && !ring.a.down ? ring.a : null;
+  let end = Math.max(ring.t, ring.a.free, ring.b.free);
+  if (won && style.finish) end = Math.max(end, style.finish(won, ring.other(won), won.free, true));
+  if (o.rise) for (const f of [ring.a, ring.b]) if (f.down) { f.free = getUp(f, f.free + 12, 'slow'); end = Math.max(end, f.free); }
+  end = Math.round(end + 6);
+  ring.finish(end, () => !o.rise);
+  ring.hits.sort((x, y) => x.frame - y.frame);
+  for (const f of [ring.a, ring.b]) f.actor.log.push({ t: o.from, kind: 'fight', until: end });
+  void names;
+  return { hits: ring.hits, beats: ring.beats, end, best: ring.best, a: ring.a, b: ring.b, script: ring.beats.map((b) => b.text) };
+}
+
+/**
+ * The shape of a good fight: they measure each other, test, exchange, the one who will win gets into trouble, turns it round,
+ * and ends it with one clear blow. Fast parts are short and stand between still ones.
+ */
+function compose(ring: Ring, o: FightOptions): void {
+  const r = seeded((o.seed ?? 1) * 7919 + 13);
+  const style = o.style ?? 'street';
+  const pool = movesOf(style).filter((m) => (m.often ?? 1) > 0);
+  if (!pool.length) throw new Error(`The style "${style}" has no moves yet. Use one of: ${['street', 'boxing', 'martial', 'hero', 'mass'].filter((s) => movesOf(s).length).join(', ')}.`);
+  const start = o.from;
+  const goal = start + (o.seconds ?? 10) * 30;
+  const win = o.winner === 'b' ? ring.b : ring.a;
+  const lose = ring.other(win);
+  const comic = o.mood === 'comic';
+  const used: string[] = [];
+  /** A move that was not seen just before, by weight. */
+  const pick = (ok: (m: Move) => boolean): Move => {
+    let list = pool.filter((m) => ok(m) && !used.slice(-3).includes(m.name));
+    if (!list.length) list = pool.filter(ok);
+    if (!list.length) list = pool;
+    let x = r() * list.reduce((s, m) => s + (m.often ?? 1), 0);
+    const m = list.find((q) => (x -= q.often ?? 1) <= 0) ?? list[0];
+    used.push(m.name);
+    return m;
+  };
+  const from = <T>(l: readonly T[]): T => l[Math.floor(r() * l.length) % l.length];
+  const avoid = (m: Move) => from(m.answers.avoid.length ? m.answers.avoid : ['back']);
+  const soft = (m: Move) => m.answers.hit.filter((n) => !answerOf(n).down);
+  const light = (m: Move) => m.power <= 0.55 && !m.holds;
+  const left = () => goal - ring.t;
+  const rest = (n: number) => { ring.t += Math.round(n); };
+  /** How long the end takes: the last blow, the fall, and the look at it. */
+  const END = 95;
+
+  // 1. They measure each other.
+  if (left() > 260) {
+    const w = r() < 0.5 ? win : lose;
+    ring.act(w, 'circles', undefined, true);
+    if (left() > 300 && r() < 0.6) ring.act(ring.other(w), comic ? 'taunts' : 'waits');
+    else rest(8);
+  }
+  // 2. Testing: quick, light, mostly stopped.
+  const first = r() < 0.6 ? lose : win;
+  if (left() > END + 130) {
+    const m = pick((q) => light(q) && q.part !== 'end');
+    ring.strike(first, m, { answer: avoid(m), power: m.power });
+    if (left() > END + 170) {
+      const m2 = pick(light);
+      ring.strike(ring.other(first), m2, { answer: r() < 0.5 ? from(soft(m2)) : avoid(m2) });
+    }
+  }
+  // 3. Exchanges, each with a pause that tells who is ahead.
+  while (left() > END + 250) {
+    const w = r() < 0.5 ? win : lose;
+    const n = 2 + Math.floor(r() * 2);
+    for (let i = 0; i < n; i++) {
+      const m = pick((q) => (i === n - 1 ? q.power > 0.4 : light(q)));
+      const lands = i === n - 1 ? r() < 0.7 : r() < 0.35;
+      ring.strike(w, m, { answer: lands ? from(soft(m).length ? soft(m) : ['stagger']) : avoid(m) });
+      if (left() < END + 200) break;
+    }
+    if (left() > END + 260) { if (r() < 0.55) ring.act(r() < 0.5 ? w : ring.other(w), r() < 0.5 ? 'backs off' : 'circles', undefined, true); else rest(8 + r() * 8); }
+  }
+  // 4. Trouble: the later winner takes the worst of it.
+  if (left() > END + 120) {
+    const m = pick(light);
+    ring.strike(lose, m, { answer: from(soft(m).length ? soft(m) : ['snap']) });
+    const m2 = pick((q) => q.power >= 0.5 && !q.holds);
+    const falls = left() > END + 190;
+    ring.strike(lose, m2, { answer: falls ? from(['down', 'stagger', 'fly'] as const) : from(['stagger', 'snap'] as const), power: 0.7 });
+    if (win.down) {
+      // Everything is quiet for a moment, and the other one enjoys it.
+      win.free = Math.max(win.free, ring.t) + 10;
+      ring.act(lose, 'taunts', undefined, true);
+      ring.act(win, left() > END + 110 ? 'gets up' : 'springs up');
+    } else rest(6);
+  }
+  // 5. The turn: the same blow again, and now it does not land.
+  if (left() > END + 45) {
+    const m = pick((q) => q.power >= 0.5 && !q.holds && q.answers.avoid.length > 0);
+    ring.strike(lose, m, { answer: m.answers.avoid.includes('catch') && r() < 0.5 ? 'catch' : avoid(m) });
+    const m2 = pick((q) => light(q));
+    ring.strike(win, m2, { answer: from(soft(m2)) });
+    if (left() > END + 40) { const m3 = pick((q) => q.power > 0.4 && q.power < 0.8 && !q.holds); ring.strike(win, m3, { answer: from(soft(m3).length ? soft(m3) : ['stagger']) }); }
+  }
+  // 6. One clear end.
+  if (o.winner === 'none') { ring.act(win, 'backs off', undefined, true); ring.act(lose, 'backs off'); return; }
+  const last = pick((q) => q.part === 'end' || (q.power >= 0.7 && q.answers.hit.some((n) => answerOf(n).down)));
+  const ends = last.answers.hit.filter((n) => answerOf(n).down);
+  ring.strike(win, last, { answer: comic && r() < 0.4 ? 'faint' : from(ends.length ? ends : ['down']), power: 1 });
+  win.free = Math.max(win.free, lose.free - 10);
+  ring.t = win.free;
+  ring.act(win, comic ? 'cheers' : from(['breathes', 'dusts hands'] as const));
+}
+export { lerp, circle, plant, stanceOf };

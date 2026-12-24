@@ -83,6 +83,8 @@ export interface AnswerDef {
   /** What is recorded instead of the kind of the move, for example 'block' or 'clash'. Nothing touches at a duck: leave it out. */
   kind?: HitKind;
   words?: string[];
+  /** Where the move is stopped, instead of where it was going: the forearm before the face, the blade. */
+  meet?: (b: Fighter, a: Fighter, at: Vec3, dir: Vec3) => Vec3;
   /** Movement of `b`. `hit` is what the move would do. Returns when `b` is free again, and further hits such as the fall. */
   perform: (b: Fighter, a: Fighter, hit: Hit, move: Move) => Performed;
   /** `b` lies on the ground afterwards, or leaves the fight. */
@@ -100,17 +102,23 @@ export interface StyleDef {
   tempo?: number;
 }
 
+/** Anything one person does alone between blows, for the beat reader: 'a circles', 'b gets up', 'a draws the sword'. */
+export interface ActDef { words?: string[]; styles?: StyleName[]; /** Returns when they are free again. Set `down` on the fighter when they lie. */ perform: (f: Fighter, other: Fighter, t: number, amount?: number) => number | { end: number; hits?: Hit[] } }
+
 export interface Move extends MoveDef { name: string }
 export interface Answer extends AnswerDef { name: string }
 export interface Style extends StyleDef { name: string }
+export interface Act extends ActDef { name: string }
 
 const moves = new Map<string, Move>();
 const answers = new Map<string, Answer>();
 const styles = new Map<string, Style>();
+const acts = new Map<string, Act>();
 const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
 export function defineMove(name: string, def: MoveDef): string { moves.set(name, { ...def, name }); return name; }
 export function defineAnswer(name: string, def: AnswerDef): string { answers.set(name, { ...def, name }); return name; }
+export function defineAct(name: string, def: ActDef): string { acts.set(name, { ...def, name }); return name; }
 export function defineStyle(name: string, def: StyleDef): string { styles.set(name, { ...def, name }); return name; }
 
 const seek = <T extends { name: string; words?: string[] }>(m: Map<string, T>, word: string): T | undefined => {
@@ -126,6 +134,8 @@ const need = <T extends { name: string; words?: string[] }>(m: Map<string, T>, k
 };
 export const findMove = (word: string) => seek(moves, word);
 export const findAnswer = (word: string) => seek(answers, word);
+export const findAct = (word: string) => seek(acts, word);
+export const allActs = (): Act[] => [...acts.values()];
 export const moveOf = (word: string): Move => need(moves, 'fight move', word);
 export const answerOf = (word: string): Answer => need(answers, 'answer', word);
 export const styleOf = (word: string): Style => need(styles, 'fight style', word);
