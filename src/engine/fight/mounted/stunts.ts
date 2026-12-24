@@ -79,6 +79,8 @@ function toSeat(a: Fighter, actor: Actor, t: number, n: number, h: Creature, sea
   const across = dot(rel, rightOf(h.yawAt(t)));
   const over: Side = across > 0 ? 'L' : 'R';
   const rider = new Rider(actor, h, { from: end, seat, name: o.name, drives: o.drives ?? seat === 0 });
+  // The reins are found with a little search, after they sit.
+  if (rider.drives) for (const s of ['front', 'back'] as const) rider.reins(s, -2, -1, 0).reins(s, end + 3, end + 11, 1);
   const leg = a.build.leg;
   for (const s of SIDES) {
     const k = s === 'R' ? 1 : -1;

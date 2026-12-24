@@ -38,8 +38,10 @@ class FightSeat extends Riding {
   private r: Rider;
   private seen = '';
   constructor(r: Rider, from: number, until: number, seat: number, hands: 'reins' | 'waist' | 'free') {
-    super(r.horse, r.actor, { on: from <= 0 ? -FAR : from, seated: from <= 0 ? -FAR : from, off: Infinity, end: Infinity }, { side: 'L', seat, rise: false, mount: 'none', dismount: 'none', hands });
+    super(r.horse, r.actor, { on: -FAR, seated: -FAR, off: Infinity, end: Infinity }, { side: 'L', seat, rise: false, mount: 'none', dismount: 'none', hands });
     this.r = r;
+    // The seat can be asked for its places before somebody sits there: for the way through the air to it.
+    this.from = from <= 0 ? -FAR : from;
     this.until = until;
     this.wide = r.horse.look.build.trunk[4]?.[2] ?? 0.25;
   }
@@ -205,8 +207,10 @@ export class Rider extends Fighter {
     const put = (hand: { right: number; up: number; forward: number }, y: Beside, x?: Beside, elbow?: Vec3) => { this.hand('back', t0, t1, hand, { elbow }); this.aimAt(w, t0, t1, y, x); };
     if (how === 'raised') put({ right: 0.27, up: 1.02, forward: 0.1 }, [0.05, 1, 0.06], undefined, [0.9, 0.1, -0.2]);
     else if (as === 'bow') {
-      this.hand('front', t0, t1, { right: -0.22, up: 0.12, forward: 0.3 });
-      this.aimAt(w, t0, t1, [-0.25, 0.75, 0.55]);
+      // On a platform the lower end of the bow has to stay over the floor.
+      const floor = this.horse.platform;
+      this.hand('front', t0, t1, { right: -0.22, up: floor ? 0.36 : 0.12, forward: 0.3 });
+      this.aimAt(w, t0, t1, floor ? [-0.45, 0.4, 0.8] : [-0.25, 0.75, 0.55]);
       this.hand('back', t0, t1, { right: 0.22, up: 0.1, forward: 0.18 });
     } else if (as === 'spear') {
       if (how === 'couched') put({ right: 0.25, up: 0.24, forward: 0.13 }, [0.04, 0.03, 1], undefined, [0.9, -0.2, -0.6]);

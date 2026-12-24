@@ -64,7 +64,7 @@ export function against(R: Mount, F: Actor, o: AgainstOptions): MountedFight {
       const b = blow(r, hit, add(top, mul(out, -0.12)), { stay: true, wind: 14, way: spear ? 'thrust' : 'down' });
       book.hit({ frame: hit, at: b.at, dir, power: 0.6, kind: r.kind === 'mace' ? 'slam' : 'blade', by: rn, on: fn, missed: true });
       const grab = hit + 2;
-      for (const h of ['front', 'back'] as const) f.hand(h, hit - 1, grab, (g) => add(add(r.bones(Math.min(g, grab)).hips, mul(r.bones(Math.min(g, grab)).trunk.u, h === 'front' ? 0.12 : 0.3)), mul(out, 0.17)), { ease: 'out' });
+      for (const h of ['front', 'back'] as const) f.hand(h, hit - 5, grab, (g) => add(add(r.bones(Math.min(g, grab)).hips, mul(r.bones(Math.min(g, grab)).trunk.u, h === 'front' ? 0.12 : 0.3)), mul(out, 0.17)), { ease: 'inOut' });
       f.set(grab - 2, grab + 6, { h: f.build.hip - 0.06, lean: -0.15 });
       const u = unhorse(r, grab, norm(add(mul(dir, -1), mul(out, -0.12))), { by: fn, rise: o.rise ?? true, dist: 0.7, air: 19, clear: [r.horse], book });
       f.hand('front', grab + 4, grab + 12, { right: -0.2, up: 0.3, forward: 0.3 }).hand('back', grab + 4, grab + 12, { right: 0.2, up: 0.3, forward: 0.3 });
