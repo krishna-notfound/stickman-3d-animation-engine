@@ -13,7 +13,7 @@ import { clothPainters, dressedArt } from './wear.ts';
 import { tone } from './solid/sculpt.ts';
 import { dressLimb, limbPath, type Band, type Cuff, type Dressed } from './bands.ts';
 import { custom, type Brush, type ClothBrush, type PartInfo } from './custom.ts';
-import { pictureOf, pieces, type Piece } from './held/ink.ts';
+import { drawPieces, pictureOf, pieces, type Piece } from './held/ink.ts';
 import { surfaces } from './held/mesh.ts';
 import { boxy, drape, limbFrame, partSculpt, sketch, torsoFrame, turn3, wornParts, type WornPart } from './shape.ts';
 
@@ -994,7 +994,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       if (go <= 0.02 || !own) continue;
       if (go > 0.97) sleeve(a, own, 0.054, far, line);
       else {
-        for (const c of cloth) if (c.arm === s && c.of === h) c.draw();
+        drawPieces(ctx, cloth.filter((c) => c.arm === s && c.of === h));
       }
     }
   };
@@ -1948,7 +1948,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
   const eye0 = eyeFrom(pose.hips);
   const cloth: (Piece & { of: unknown })[] = loose.filter((h) => h.kind !== 'hat').flatMap((h) => {
     const on = h.at(pose.frame, '2d').worn;
-    return pieces(ctx, surfaces(h, pose.frame, '2d', F.z), {
+    return pieces(ctx, surfaces(h, pose.frame, '2d', F.z, M > 300), {
       project: (p) => { const t = px(p); return { x: t.x, y: t.y, z: dot(sub(p, pose.hips), eye0) * M }; },
       nearer: (d) => dot(d, eye0) > 0,
       m: M, line: line, ink: INK, lit, shade: shading, soft: 1 - 0.75 * on, shadow: o.shadow,
@@ -1959,7 +1959,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
   const holds = new Set([...loose.filter((h) => h.kind !== 'hat').flatMap((h) => h.at(pose.frame, '2d').fists), ...hats.flatMap((h) => h.fists)].filter((s) => dot(sub((s === 'L' ? pose.armL : pose.armR).end, pose.hips), eye0) > -0.02));
   const faceAt = dot(sub(pose.headCenter, pose.hips), eye0) + b.head * 0.5;
   cloth.sort((p, q) => p.z - q.z);
-  const drape0 = (from: number, to: number, raised?: boolean) => { for (const c of cloth) if (!c.arm && c.z >= from && c.z < to && (raised === undefined || raised === !!c.raised)) c.draw(); };
+  const drape0 = (from: number, to: number, raised?: boolean) => drawPieces(ctx, cloth.filter((c) => !c.arm && c.z >= from && c.z < to && (raised === undefined || raised === !!c.raised)));
   drape0(-Infinity, 0);
   bodyParts('behind');
   for (const s of arms) if (!handFront(s)) drawArm(s);

@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
 import { ThreeCanvas } from '@remotion/three';
 import { useThree } from '@react-three/fiber';
-import { actor, character, Figure, FigureSettings, InHand, StageContext, type FigureStyle, type Vec3, type Wear } from '../engine';
+import { actor, character, Figure, FigureSettings, held, InHand, StageContext, type FigureStyle, type Vec3, type Wear } from '../engine';
 import { Box, Cyl } from '../demo/kit';
-import { Lights } from '../demo/Stage';
+import { Lights, Stage } from '../demo/Stage';
 import { HELD_ACTS } from './held-acts';
 import { WEAR_POSES } from './wear-poses';
 
@@ -139,5 +139,23 @@ export const GripSheet: React.FC<GripSheetProps> = ({ style, yaw = 0.5, gloves, 
         </div>
       ))}
     </AbsoluteFill>
+  );
+};
+
+/** Ten people who all handle clothes at once, to measure the time per frame. */
+export const HeldCrowd: React.FC<{ style: FigureStyle }> = ({ style }) => {
+  const f = useCurrentFrame();
+  const people = useMemo(() => Array.from({ length: 10 }, (_, i) => {
+    const who = actor({ at: [((i % 5) - 2) * 0.95, -Math.floor(i / 5) * 1.3], facing: 0.2, seed: i + 1, look: character({ wear: [{ style: 'school shirt' }, { style: 'trousers' }, { style: 'boots' }, { style: i % 2 ? 'leather jacket' : 'trench coat' }] }) });
+    const thing = held(who, i % 3 ? (i % 2 ? 'leather jacket' : 'trench coat') : { cloth: 'blanket' });
+    const up = thing.holdUp(2 + i);
+    if (i % 3) thing.putOn(up.end + 2);
+    else thing.shake(up.end + 2);
+    return who;
+  }), []);
+  return (
+    <FigureSettings style={style}>
+      <Stage shots={[{ f: 0, pos: [0, 2.2, 8.4], look: [0, 0.8, -0.5] }]} span={6}>{people.map((a, i) => <Figure key={i} actor={a} frame={f} />)}</Stage>
+    </FigureSettings>
   );
 };

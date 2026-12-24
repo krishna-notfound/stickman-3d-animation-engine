@@ -55,7 +55,7 @@ function side(x: number[], y: number[], v: number[], limit: number, below: boole
   return out;
 }
 
-export interface Piece { /** Nearness to the eye. */ z: number; arm?: Side; /** A collar, belt or button on the cloth. */ raised?: boolean; draw: () => void }
+export interface Piece { /** Nearness to the eye. */ z: number; arm?: Side; /** A collar, belt or button on the cloth. */ raised?: boolean; draw: () => void; /** One plain shape: neighbours of the same colour are filled together. */ flat?: { p: number[]; color: string }; /** A bit of outline, and its width. */ line?: { p: number[]; width: number; color: string } }
 /**
  * Every visible bit of the cloth as a small drawing with its depth. The caller sorts them between body, head and hands.
  * `soft` 1 is loose cloth in folds, 0 lies on a body and is as flat as the clothes there.
@@ -71,6 +71,23 @@ export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { proj
       q[i * 3] = p.x;
       q[i * 3 + 1] = p.y;
       q[i * 3 + 2] = p.z;
+    }
+    if (o.shadow) {
+      // Only the outline matters: everything in one go.
+      out.push({ z: 0, arm: s.arm?.side, draw: () => {
+        ctx.beginPath();
+        for (let t = 0; t < s.idx.length; t += 3) {
+          const [a, b, c] = [s.idx[t] * 3, s.idx[t + 1] * 3, s.idx[t + 2] * 3];
+          const turn = (q[b] - q[a]) * (q[c + 1] - q[a + 1]) - (q[b + 1] - q[a + 1]) * (q[c] - q[a]);
+          const [d, e] = turn > 0 ? [b, c] : [c, b];
+          ctx.moveTo(q[a], q[a + 1]);
+          ctx.lineTo(q[d], q[d + 1]);
+          ctx.lineTo(q[e], q[e + 1]);
+        }
+        ctx.fillStyle = o.ink;
+        ctx.fill();
+      } });
+      continue;
     }
     const pic = s.uv && s.kind === 'sheet' && o.picture ? o.picture(s) : undefined;
     const count = s.idx.length / 3;
@@ -101,41 +118,37 @@ export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { proj
       const v = id.map((i) => (seen ? glow[i] : -glow[i]));
       const z = (q[id[0] * 3 + 2] + q[id[1] * 3 + 2] + q[id[2] * 3 + 2]) / 3 / o.m + (s.lift ? s.lift[id[0]] * (o.nearer([s.away![id[0] * 3], s.away![id[0] * 3 + 1], s.away![id[0] * 3 + 2]]) ? 1 : -1) : 0);
       at[t] = out.length;
-      const textured = seen && own === null && pic && !o.shadow;
+      const textured = seen && own === null && pic;
       // Cloth that lies on a body is lit like the body.
       const k = o.shade * (seen ? o.soft : 1);
-      out.push({ z, arm: s.arm?.side, raised: s.raised, draw: () => {
-        const fill = (p: number[], color: string) => {
+      const all = [x[0], y[0], x[1], y[1], x[2], y[2]];
+      const [low, high] = [Math.min(...v), Math.max(...v)];
+      const add = (shape: number[], color: string) => { if (shape.length < 6) return; const p = grown(shape); out.push({ z, arm: s.arm?.side, raised: s.raised, flat: { p, color }, draw: () => paint(ctx, [p], color) }); };
+      if (textured) {
+        out.push({ z, arm: s.arm?.side, raised: s.raised, draw: () => {
+          cut(ctx, pic!, s, t, q);
+          if (k < 0.3 || low >= 0.2) return;
+          // The painting shows through its shade.
+          const p = side(x, y, v, 0.2, true);
           if (p.length < 6) return;
           ctx.beginPath();
           for (let i = 0; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
           ctx.closePath();
-          ctx.fillStyle = ctx.strokeStyle = color;
+          ctx.fillStyle = 'rgba(20,8,34,0.2)';
           ctx.fill();
-          // Neighbours overlap by a hair, so no gaps show between them.
-          ctx.lineWidth = 0.8;
-          ctx.stroke();
-        };
-        const all = [x[0], y[0], x[1], y[1], x[2], y[2]];
-        if (o.shadow) return fill(all, o.ink);
-        if (textured) cut(ctx, pic!, s, t, q);
-        else {
-          // A triangle that is all in the shade gets only that colour.
-          const m = k < 0.3 ? 0 : Math.max(...v);
-          fill(all, k < 0.3 ? plain : m < -0.2 ? deep : m < 0.2 ? dark : Math.min(...v) > 0.86 ? light : plain);
-        }
-        if (k < 0.3 || (!textured && (Math.max(...v) < -0.2 || Math.min(...v) > 0.86))) return;
-        if (textured) {
-          // The painting shows through its shade.
-          ctx.globalAlpha = 1;
-          const p = side(x, y, v, 0.2, true);
-          if (p.length >= 6) { ctx.beginPath(); for (let i = 0; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); ctx.closePath(); ctx.fillStyle = 'rgba(20,8,34,0.2)'; ctx.fill(); }
-          return;
-        }
-        fill(side(x, y, v, 0.2, true), dark);
-        fill(side(x, y, v, -0.2, true), deep);
-        fill(side(x, y, v, 0.86, false), light);
-      } });
+        } });
+        continue;
+      }
+      // A triangle that is all in the shade gets only that colour.
+      if (k < 0.3) add(all, plain);
+      else if (high < -0.2) add(all, deep);
+      else if (low > 0.86) add(all, light);
+      else {
+        add(all, high < 0.2 ? dark : plain);
+        if (high >= 0.2 && low < 0.2) add(side(x, y, v, 0.2, true), dark);
+        if (low < -0.2) add(side(x, y, v, -0.2, true), deep);
+        if (high > 0.86) add(side(x, y, v, 0.86, false), light);
+      }
     }
     if (o.line < 0.01) continue;
     // A line lies on top of all cloth that touches it, or its neighbours would cut notches into it.
@@ -156,18 +169,66 @@ export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { proj
       const z = Math.max(z1, z2, Math.min(top[i / 3], top[j / 3], Math.max(z1, z2) + (s.kind === 'tube' ? 0.05 : 0.02)));
       const skin = s.skins[s.skin[z1 >= z2 ? t1 : t2]];
       if (skin.ink <= 0) continue;
-      out.push({ z: z + 0.004, arm: s.arm?.side, raised: s.raised, draw: () => {
-        ctx.beginPath();
-        ctx.moveTo(q[i], q[i + 1]);
-        ctx.lineTo(q[j], q[j + 1]);
-        ctx.strokeStyle = o.ink;
-        // The border of the cloth is a full line, a fold inside it a thin one.
-        ctx.lineWidth = o.line * (s.raised ? (0.7 - 0.22 * o.soft) * skin.ink : s.kind === 'tube' || b1 || b2 ? skin.ink : 0.6);
-        ctx.stroke();
-      } });
+      // The border of the cloth is a full line, a fold inside it a thin one.
+      const width = o.line * (s.raised ? (0.7 - 0.22 * o.soft) * skin.ink : s.kind === 'tube' || b1 || b2 ? skin.ink : 0.6);
+      const p = [q[i], q[i + 1], q[j], q[j + 1]];
+      out.push({ z: z + 0.004, arm: s.arm?.side, raised: s.raised, line: { p, width, color: o.ink }, draw: () => strokes(ctx, [p], width, o.ink) });
     }
   }
+  // Pieces of one triangle keep their order.
   return out.sort((a, b) => a.z - b.z);
+}
+
+function strokes(ctx: CanvasRenderingContext2D, lines: number[][], width: number, color: string): void {
+  ctx.beginPath();
+  for (const p of lines) { ctx.moveTo(p[0], p[1]); ctx.lineTo(p[2], p[3]); }
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+function paint(ctx: CanvasRenderingContext2D, shapes: number[][], color: string): void {
+  ctx.beginPath();
+  for (const p of shapes) {
+    // All the same way round, so that together they are one area.
+    let area = 0;
+    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) area += p[j] * p[i + 1] - p[i] * p[j + 1];
+    if (area >= 0) for (let i = 0; i < p.length; i += 2) i ? ctx.lineTo(p[i], p[i + 1]) : ctx.moveTo(p[0], p[1]);
+    else for (let i = p.length - 2; i >= 0; i -= 2) i === p.length - 2 ? ctx.moveTo(p[i], p[i + 1]) : ctx.lineTo(p[i], p[i + 1]);
+    ctx.closePath();
+  }
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+/** A hair larger, so that neighbours overlap and no gaps show between them. */
+function grown(p: number[]): number[] {
+  const n = p.length / 2;
+  let [cx, cy] = [0, 0];
+  for (let i = 0; i < p.length; i += 2) { cx += p[i] / n; cy += p[i + 1] / n; }
+  const out = new Array<number>(p.length);
+  for (let i = 0; i < p.length; i += 2) {
+    const [dx, dy] = [p[i] - cx, p[i + 1] - cy];
+    const k = 1 + 0.75 / Math.max(0.75, Math.sqrt(dx * dx + dy * dy));
+    out[i] = cx + dx * k;
+    out[i + 1] = cy + dy * k;
+  }
+  return out;
+}
+/** Draws sorted pieces. Neighbours of one colour go in one stroke of the brush, which is much quicker. */
+export function drawPieces(ctx: CanvasRenderingContext2D, list: Piece[]): void {
+  for (let i = 0; i < list.length;) {
+    const l = list[i].line;
+    if (l) {
+      const same: number[][] = [];
+      while (i < list.length && list[i].line?.width === l.width) same.push(list[i++].line!.p);
+      strokes(ctx, same, l.width, l.color);
+      continue;
+    }
+    const f = list[i].flat;
+    if (!f) { list[i++].draw(); continue; }
+    const same: number[][] = [];
+    while (i < list.length && list[i].flat?.color === f.color) same.push(list[i++].flat!.p);
+    paint(ctx, same, f.color);
+  }
 }
 
 /** One triangle cut out of the painted picture. */

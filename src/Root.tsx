@@ -4,7 +4,7 @@ import { Composition, Folder } from 'remotion';
 import { Actions, CastSheet, GALLERY_FRAMES, Turnaround } from './sheets/Sheets';
 import { Heads, Options, Poses, Talking, Wardrobe } from './sheets/Studio';
 import { Loose, Pairs, Solo } from './sheets/Acting';
-import { GripSheet, HeldSheet, WearSheet } from './sheets/Wear';
+import { GripSheet, HeldCrowd, HeldSheet, WearSheet } from './sheets/Wear';
 import { Crowd } from './examples/Crowd';
 import { Invented } from './examples/Invented';
 
@@ -20,6 +20,7 @@ export const RemotionRoot: React.FC = () => (
       <Composition id="Invented2D" component={Invented} width={1280} height={960} fps={30} durationInFrames={150} defaultProps={{ style: '2d' as const }} />
     </Folder>
     <Folder name="Speed">
+      {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Speed-held-${style}`} component={HeldCrowd} width={1080} height={1920} fps={30} durationInFrames={60} defaultProps={{ style }} />)}
       {([1, 10, 30] as const).flatMap((count) => (["2d", "3d"] as const).map((style) => (
         <Composition key={`${count}${style}`} id={`Speed-${count}-${style}`} component={Crowd} width={1080} height={1920} fps={30} durationInFrames={60} defaultProps={{ count, style }} />
       )))}

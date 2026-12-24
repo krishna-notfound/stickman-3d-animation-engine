@@ -35,8 +35,9 @@ export const Gripped: React.FC<{ kind: GripKind; pose: Pose; side: Side; hand: V
   useLayoutEffect(() => {
     if (kind === false || !thing.current) return;
     const s = sizeAt(thing.current) ?? THIN;
-    setSize((was) => (was && Math.abs(was.x - s.x) + Math.abs(was.z - s.z) + Math.abs(was.cx - s.cx) + Math.abs(was.cz - s.cz) < 1e-3 ? was : s));
-  });
+    setSize(s);
+    // Once is enough: things do not change their thickness in the hand.
+  }, [kind, side]);
   const world = palmSide(pose, side, hand);
   // Rounded, so that the shape is made anew only when the arm really turns.
   const angle = Math.round((Math.atan2(world[0], world[2]) - turn) * 12) / 12;

@@ -46,7 +46,8 @@ export function edgesOf(idx: ArrayLike<number>): Int32Array {
 
 const spline = (a: number, b: number, c: number, d: number) => (-a + 9 * b + 9 * c - d) / 16;
 /** Twice as many points, on a smooth curve through the simulated ones. */
-function finer(x: ArrayLike<number>, s: Sheet): { pos: Float32Array; nu: number; nv: number } {
+function finer(x: ArrayLike<number>, s: Sheet, step: 1 | 2): { pos: Float32Array; nu: number; nv: number } {
+  if (step === 1) return { pos: Float32Array.from({ length: s.nu * s.nv * 3 }, (_, i) => x[s.first * 3 + i]), nu: s.nu, nv: s.nv };
   const nu = s.loop ? s.nu * 2 : s.nu * 2 - 1;
   const nv = s.nv * 2 - 1;
   const pos = new Float32Array(nu * nv * 3);
@@ -86,15 +87,16 @@ function liftOf(mesh: { pieces: { v0: number; v1: number; ink: number }[] }, n: 
   return v;
 }
 
-const AROUND = 12;
+const ROUND = 12;
 /** The skin of a sleeve or scarf. It is flat where it is empty and round where something fills it. */
-function tubeSkin(x: ArrayLike<number>, t: Tube, full: (i: number) => number, flatSide: Vec3): Float32Array {
-  const rows = (t.n - 1) * 2 + 1;
+function tubeSkin(x: ArrayLike<number>, t: Tube, full: (i: number) => number, flatSide: Vec3, step: 1 | 2): Float32Array {
+  const AROUND = step === 2 ? ROUND : 8;
+  const rows = (t.n - 1) * step + 1;
   const line: Vec3[] = [];
   const at = (i: number): Vec3 => { const k = (t.first + Math.max(0, Math.min(t.n - 1, i))) * 3; return [x[k], x[k + 1], x[k + 2]]; };
   for (let r = 0; r < rows; r++) {
-    const h = r >> 1;
-    line.push(r % 2 ? ([0, 1, 2].map((k) => spline(at(h - 1)[k], at(h)[k], at(h + 1)[k], at(h + 2)[k])) as Vec3) : at(h));
+    const h = step === 2 ? r >> 1 : r;
+    line.push(step === 2 && r % 2 ? ([0, 1, 2].map((k) => spline(at(h - 1)[k], at(h)[k], at(h + 1)[k], at(h + 2)[k])) as Vec3) : at(h));
   }
   const pos = new Float32Array(rows * AROUND * 3);
   let side: Vec3 = flatSide;
@@ -105,7 +107,7 @@ function tubeSkin(x: ArrayLike<number>, t: Tube, full: (i: number) => number, fl
     if (Math.hypot(...n) < 0.05) n = cross(dir, Math.abs(dir[1]) > 0.8 ? [1, 0, 0] : [0, 1, 0]);
     side = norm(n);
     const wide = cross(dir, side);
-    const u = r / 2;
+    const u = r / step;
     const [a, b] = [Math.floor(u), Math.min(t.n - 1, Math.floor(u) + 1)];
     const mix = (l: number[]) => lerp(l[a], l[b], u - a);
     const f = lerp(full(a), full(b), u - a);
@@ -119,17 +121,28 @@ function tubeSkin(x: ArrayLike<number>, t: Tube, full: (i: number) => number, fl
 }
 const dotOf = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-/** All surfaces of a held thing on a frame. */
-export function surfaces(h: Held, f: number, style: Style, front: Vec3): Surface[] {
+const made = new WeakMap<Held, Map<string, Surface[]>>();
+/** All surfaces of a held thing on a frame. `fine` doubles the points, for figures that are large in the picture. */
+export function surfaces(h: Held, f: number, style: Style, front: Vec3, fine = true): Surface[] {
+  // The figure and its shadow ask for the same frame.
+  const key = `${f}|${style}|${fine}`;
+  const old = made.get(h)?.get(key);
+  if (old) return old;
+  const list = build(h, f, style, front, fine ? 2 : 1);
+  made.set(h, new Map([[key, list]]));
+  return list;
+}
+function build(h: Held, f: number, style: Style, front: Vec3, step: 1 | 2): Surface[] {
+  const AROUND = step === 2 ? ROUND : 8;
   const { pattern: p, x, inside, worn } = h.at(f, style);
   const out: Surface[] = [];
   const lining = p.lining || tone(p.color, -0.34);
   if (p.sheet) {
     const s = p.sheet;
-    const { pos, nu, nv } = finer(x, s);
+    const { pos, nu, nv } = finer(x, s, step);
     const clothes = s.az.length > 0;
-    const from = clothes ? Math.max(0, s.h.findIndex((v) => v >= -0.001)) * 2 : 0;
-    const shape = shapeOf(p, 'sheet', () => {
+    const from = clothes ? Math.max(0, s.h.findIndex((v) => v >= -0.001)) * step : 0;
+    const shape = shapeOf(p, `sheet${step}`, () => {
       const idx: number[] = [];
       const cols = s.loop ? nu : nu - 1;
       for (let j = from; j < nv - 1; j++) for (let i = 0; i < cols; i++) {
@@ -138,12 +151,13 @@ export function surfaces(h: Held, f: number, style: Style, front: Vec3): Surface
       }
       const uv = new Float32Array(nu * nv * 2);
       for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
-        const [a, b] = [i >> 1, Math.min(s.nu - 1, (i >> 1) + 1)];
-        const az = clothes ? (i % 2 ? (s.loop && a === s.nu - 1 ? s.az[a] + Math.PI / s.nu : (s.az[a] + s.az[b]) / 2) : s.az[a]) : 0;
-        const [c, d] = [j >> 1, Math.min(s.nv - 1, (j >> 1) + 1)];
+        const half = step === 2;
+        const [a, b] = half ? [i >> 1, Math.min(s.nu - 1, (i >> 1) + 1)] : [i, i];
+        const az = clothes ? (half && i % 2 ? (s.loop && a === s.nu - 1 ? s.az[a] + Math.PI / s.nu : (s.az[a] + s.az[b]) / 2) : s.az[a]) : 0;
+        const [c, d] = half ? [j >> 1, Math.min(s.nv - 1, (j >> 1) + 1)] : [j, j];
         // The picture begins and ends at the back: the front is in its middle.
         uv[(j * nu + i) * 2] = clothes ? az / (Math.PI * 2) : i / (nu - 1);
-        uv[(j * nu + i) * 2 + 1] = clothes ? (j % 2 ? (s.h[c] + s.h[d]) / 2 : s.h[c]) : j / (nv - 1);
+        uv[(j * nu + i) * 2 + 1] = clothes ? (half && j % 2 ? (s.h[c] + s.h[d]) / 2 : s.h[c]) : j / (nv - 1);
       }
       return { idx: new Uint32Array(idx), edges: edgesOf(idx), skin: new Uint8Array(idx.length / 3), uv, grid: { nu, nv, loop: s.loop, from } };
     });
@@ -152,9 +166,9 @@ export function surfaces(h: Held, f: number, style: Style, front: Vec3): Surface
   for (const [n, t] of p.tubes.entries()) {
     const go = t.side ? inside[t.side] : 0;
     const full = t.side ? (i: number) => { const s = (1 - go) * 1.03 + (t.reach! * i) / (t.n - 1); return go <= 0 ? 0 : Math.max(0, Math.min(1, (1.04 - s) * 9)); } : () => worn;
-    const pos = tubeSkin(x, t, full, front);
+    const pos = tubeSkin(x, t, full, front, step);
     const rows = pos.length / 3 / AROUND;
-    const shape = shapeOf(p, `tube${n}`, () => {
+    const shape = shapeOf(p, `tube${n}/${step}`, () => {
       const idx: number[] = [];
       const skin: number[] = [];
       for (let r = 0; r < rows - 1; r++) for (let i = 0; i < AROUND; i++) {
