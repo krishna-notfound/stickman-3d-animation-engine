@@ -76,8 +76,8 @@ export class Riding implements Carrier {
   /** Where they stand after getting off. */
   private landing(): { at: [number, number]; yaw: number } {
     const p = this.animal.pose(this.t.end);
-    const spot = standBeside(this.animal, this.t.end, this.o.side, this.o.dismount === 'fall' ? 0.75 : 0.34);
-    return { at: spot, yaw: p.yaw + (this.o.dismount === 'fall' ? (this.o.side === 'L' ? 0.5 : -0.5) * Math.PI : 0) };
+    const spot = standBeside(this.animal, this.t.end, this.o.side, this.o.dismount === 'fall' ? 0.95 : 0.34);
+    return { at: spot, yaw: p.yaw + (this.o.dismount === 'fall' ? (this.o.side === 'L' ? -0.5 : 0.5) * Math.PI : 0) };
   }
 
   /** Share of being on the animal: 0 on the ground, 1 in the seat. */
@@ -103,7 +103,8 @@ export class Riding implements Carrier {
     let hips = add(add(s.at, mul(s.up, gap)), add([0, r.up + w.channel('lift', t), 0], mul(fwd, r.up * 0.45)));
     const slope = Math.asin(clamp(s.dir[1], -1, 1));
     // The back stays upright while the animal goes up and down below it; when it rears, the rider leans to the neck.
-    const lean = r.lean + r.rock + w.channel('lean', t) + slope * (slope > 0.25 ? 0.4 : 0.1) + 0.02;
+    // Never so far that the face is in the mane.
+    const lean = Math.min(r.lean + r.rock + w.channel('lean', t) + slope * 0.1 + 0.02, Math.max(0.98, r.lean + 0.1) - Math.max(0, slope) * 1.25);
     const sway = w.channel('sway', t) + clamp(dot(s.up, side), -0.5, 0.5) * 0.4;
     hips = add(hips, mul(side, w.channel('shiftR', t)));
     const cl = Math.cos(lean);

@@ -423,7 +423,7 @@ export abstract class Quadruped extends Creature {
   rear(t: number, hold = 20, high = 1): number {
     const b = this.look.build;
     const L = b.length;
-    const up = -Math.min(L * 0.94, L * 0.86 * high);
+    const up = -Math.min(L * 0.92, L * 0.76 * high);
     const out = 16;
     this.pulse('hind', t, 0.09 * b.hip, 8, 0, 8).pulse('front', t, 0.05 * b.withers, 6, 0, 5);
     this.pulse('front', t + 6, up, 13, hold, out).pulse('anchor', t + 2, -0.5, 6, hold + 14, out).pulse('hind', t + 8, 0.1 * b.hip, 12, hold, out);
