@@ -1,10 +1,10 @@
-/** Checks of fights with weapons. Run with `npm test`. `BREAK=meet|cut|through|grip|feet|pure|effects` breaks one rule on purpose. */
+/** Checks of fights with weapons. Run with `npm test`. `BREAK=meet|cut|through|grip|past|feet|pure|effects` breaks one rule on purpose. */
 import '../src/engine/fight/all.ts';
 import { actor, type Actor, type Pose } from '../src/engine/actor.ts';
 import { measureBlades } from '../src/engine/fight/blades/check.ts';
 import { Tool } from '../src/engine/fight/blades/tool.ts';
 import { defineWeapon, weaponNames, weaponOf, weaponShape } from '../src/engine/fight/blades/weapons.ts';
-import { measure } from '../src/engine/fight/check.ts';
+import { depthIn, measure } from '../src/engine/fight/check.ts';
 import { drawEffects, EFFECT_COLORS } from '../src/engine/fight/effects/draw.ts';
 import { Flat } from '../src/engine/fight/effects/flat.ts';
 import { mob } from '../src/engine/fight/mob.ts';
@@ -21,6 +21,7 @@ const P = Tool.prototype as unknown as Loose;
 if (broken === 'meet') { const v = P.solve; P.solve = function (p, t) { const s = v.call(this, p, t); return (this as unknown as Tool).owner.name === 'b' ? { ...s, y: [s.y[0], s.y[1] * 0.7, s.y[2] + 0.3].map((x) => x) as Vec3 } : s; }; }
 if (broken === 'cut') P.clear = (_at, y) => y;
 if (broken === 'through') { P.beside = (_at, y) => y; P.keepOff = () => false; }
+if (broken === 'past') { const v = Tool.prototype.fly; Tool.prototype.fly = function (a, b, c, o) { return v.call(this, a, b, c, { ...o, aside: undefined }); }; }
 if (broken === 'grip') { const v = P.solve; P.solve = function (p, t) { const s = v.call(this, p, t); return { ...s, at: [s.at[0], s.at[1] + 0.03, s.at[2]] }; }; }
 const pair = (gap = 2, seed = 1): [Actor, Actor] => [actor({ at: [-gap / 2, 0], facing: Math.PI / 2, seed }), actor({ at: [gap / 2, 0], facing: -Math.PI / 2, seed: seed + 5 })];
 if (broken === 'feet') { const { Fighter } = await import('../src/engine/fight/rig.ts'); const v = Fighter.prototype.footAt; Fighter.prototype.footAt = function (h, t) { const f = v.call(this, h, t); return { ...f, p: [f.p[0] + Math.sin(t) * 0.01, f.p[1], f.p[2]] }; }; }
@@ -111,6 +112,16 @@ if (broken === 'feet') { const { Fighter } = await import('../src/engine/fight/r
   const stuck = t.at(later);
   const tip = t.tip(later);
   check('a lost sword leaves the hand without a jump and sticks in the ground', !t.inHand(h + 5) && Math.abs(tip[1] + 0.09) < 0.01 && stuck.y[1] < -0.85 && far < 0.75, `tip ${cm(-tip[1])} deep, fastest ${cm(far * 2)} per frame`);
+  // On its way it passes beside its owner, whatever knocked it away.
+  let inside = -9;
+  let which = '';
+  for (const m of ['cut', 'backhand cut', 'overhead cut', 'rising cut', 'rising backhand', 'middle cut', 'low cut']) for (const how of ['disarmed']) {
+    const [c, d] = pair();
+    const q = fight(c, d, { from: 0, weapons: ['sword', 'talwar'], beats: [`a ${m} > b ${how}`, 'a low cut > b hop'] });
+    const w = q.arms.find((x) => x.weapon.name === 'talwar')!;
+    for (let f = q.hits[0].frame + 3; f < q.hits[0].frame + 26; f += 0.5) for (const p of [d.pose(f), c.pose(f)]) { const s = w.at(f); const deep = depthIn(p, { name: 'blade', a: [s.at[0] - s.y[0] * 0.1, s.at[1] - s.y[1] * 0.1, s.at[2] - s.y[2] * 0.1], b: w.tip(f), r: 0 }); if (deep > inside) { inside = deep; which = `${m}, ${f - q.hits[0].frame} frames after`; } }
+  }
+  check('a lost sword flies past its owner, not through', inside < 0.01, `${cm(inside)} inside (${which})`);
   const again = r.beats[2];
   check('picked up, it is held again', t.inHand(again.frame) && t.owner === r.b && r.beats[1].text === 'b picks it up', `in the hand at frame ${again.frame}`);
   const end = r.beats[4].end;

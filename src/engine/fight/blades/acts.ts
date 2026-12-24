@@ -264,6 +264,13 @@ export function putBehind(f: Fighter, t: number, what: string, far = 1.5): Tool 
 for (const what of ['stick', 'umbrella', 'frying pan', 'broom', 'bottle', 'staff', 'sword']) defineAct(`finds a ${what}`, { words: [`picks up a ${what}`, `grabs a ${what}`, `takes a ${what}`, `finds the ${what}`], perform: (f, _o, t) => pickUp(f, t, putBehind(f, t, what)) });
 
 /** The blade leaves the hand, turns through the air and sticks in the ground. */
+/** Which way round its owner a flying weapon goes: on the side of the viewer, and further the nearer it starts. */
+function past(b: Fighter, h: number, tool: Tool): Vec3 {
+  const at = tool.at(h).at;
+  const c = b.bones(h).headBase;
+  const now = (at[0] - c[0]) * b.view[0] + (at[2] - c[2]) * b.view[2];
+  return mul(b.view, Math.max(0.12, b.build.head + 0.34 - now));
+}
 export function loseIt(b: Fighter, h: number, way: Vec3, tool = inHand(b, h)): number {
   if (!tool) return h;
   const air = 25;
@@ -271,10 +278,10 @@ export function loseIt(b: Fighter, h: number, way: Vec3, tool = inHand(b, h)): n
   const back = norm([way[0], 0, way[2]]);
   // To the side of the viewer, where everybody can see it stand.
   const v = b.view;
-  const at: [number, number] = [P[0] + back[0] * 1.45 + v[0] * 0.28, P[2] + back[2] * 1.45 + v[2] * 0.28];
+  const at: [number, number] = [P[0] + back[0] * 1.45 + v[0] * 0.34, P[2] + back[2] * 1.45 + v[2] * 0.34];
   const sticks = !tool.weapon.blunt;
   tool.both(h - 1, h, 0);
-  tool.fly(h, h + air, sticks ? stuckAt(b, at, tool, back) : lyingAt(b, at, tool, Math.atan2(back[0], back[2]) + 0.6), { turns: 2, stuck: sticks });
+  tool.fly(h, h + air, sticks ? stuckAt(b, at, tool, back) : lyingAt(b, at, tool, Math.atan2(back[0], back[2]) + 0.6), { turns: 2, stuck: sticks, lift: 1.15, aside: past(b, h, tool) });
   return h + air;
 }
 defineAnswer('disarmed', { avoids: true, kind: 'clash', words: ['loses the sword', 'loses it', 'is disarmed', 'drops the sword', 'disarm'], meet: (_b, _a, at) => at, perform: (b, a, hit) => {

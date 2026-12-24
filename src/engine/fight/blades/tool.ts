@@ -19,7 +19,7 @@ type Turn = (q: Frame3, t: number) => Quat;
 type Where =
   | { kind: 'hand'; side: Side }
   | { kind: 'worn'; on: 'belt' | 'back' }
-  | { kind: 'air'; from: number; to: (t: number) => Spot; until: number; turns: number; lift: number }
+  | { kind: 'air'; from: number; to: (t: number) => Spot; until: number; turns: number; lift: number; /** How far it swings out on its way, to pass beside somebody. */ aside?: Vec3 }
   | { kind: 'follows'; at: (t: number) => Spot; quiet?: boolean }
   | { kind: 'gone' }
   | { kind: 'lies'; spot: Spot; stuck: boolean; since: number };
@@ -139,8 +139,8 @@ export class Tool implements Along {
   }
   sheathe(t: number): this { return this.put(t, this.worn ? { kind: 'worn', on: this.worn } : { kind: 'hand', side: this.hand }); }
   /** Leaves the hand at `t0` and turns through the air until `t1`. */
-  fly(t0: number, t1: number, to: Spot | ((t: number) => Spot), o: { turns?: number; stuck?: boolean; lift?: number } = {}): this {
-    this.put(t0, { kind: 'air', from: t0, to: typeof to === 'function' ? to : () => to, until: t1, turns: o.turns ?? 2, lift: o.lift ?? 1 });
+  fly(t0: number, t1: number, to: Spot | ((t: number) => Spot), o: { turns?: number; stuck?: boolean; lift?: number; aside?: Vec3 } = {}): this {
+    this.put(t0, { kind: 'air', from: t0, to: typeof to === 'function' ? to : () => to, until: t1, turns: o.turns ?? 2, lift: o.lift ?? 1, aside: o.aside });
     if (typeof to !== 'function') this.where.push({ t: t1, w: { kind: 'lies', spot: to, stuck: !!o.stuck, since: t1 } });
     return this.stir();
   }
@@ -342,6 +342,7 @@ export class Tool implements Along {
     const c = this.weapon.long * 0.32;
     const p = lerp3(add(from.at, mul(from.y, c)), add(to.at, mul(to.y, c)), u);
     p[1] += (G / 2) * w.lift * (u * T) * (T - u * T);
+    if (w.aside) { const k = Math.sqrt(Math.max(0, Math.sin(Math.PI * u))); for (let i = 0; i < 3; i++) p[i] += w.aside[i] * k; }
     const way = sub(to.at, from.at);
     let axis = cross([0, 1, 0], [way[0], 0, way[2]]);
     if (Math.hypot(...axis) < 0.05) axis = from.x;
