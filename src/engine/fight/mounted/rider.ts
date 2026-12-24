@@ -7,7 +7,7 @@ import type { Actor, Core, FootPose, Side } from '../../actor.ts';
 import type { Creature } from '../../animals/creature.ts';
 import { stationAt, skinAt } from '../../animals/pose.ts';
 import { Riding } from '../../animals/ride.ts';
-import { add, clamp, dot, forwardOf, lerp, lerp3, mul, norm, ramp, rightOf, sub, type Vec3 } from '../../math.ts';
+import { add, clamp, dist, dot, forwardOf, lerp, lerp3, mul, norm, ramp, rightOf, sub, type Vec3 } from '../../math.ts';
 import { arm, armsOf, type Arming } from '../blades/arm.ts';
 import { Tool } from '../blades/tool.ts';
 import { Fighter, type Bones, type Ease, type Half } from '../rig.ts';
@@ -173,8 +173,18 @@ export class Rider extends Fighter {
     const q = this.horse.reins(t);
     const both = Math.min(this.reining(t, 'L'), this.reining(t, 'R'));
     const lifted = this.value('h', t) - this.build.hip;
-    return add(lerp3(lerp3(q.at, q[s], 0.35), q[s], both), [0, lifted, 0]);
+    const at = add(lerp3(lerp3(q.at, q[s], 0.35), q[s], both), [0, lifted, 0]);
+    // A camel carries its neck far and low: there the hands stay before the lap, as near to the neck as the arm allows.
+    const S = this.shoulder(t, s);
+    const most = this.build.arm * 2 * 0.93;
+    if (dist(S, at) <= most) return at;
+    const lap = this.lap(t);
+    let [lo, hi] = [0, 1];
+    for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2; if (dist(S, lerp3(lap, at, m)) <= most) lo = m; else hi = m; }
+    return lerp3(lap, at, lo);
   }
+  /** Before the lap, where hands rest on every animal. */
+  lap(t: number): Vec3 { const s = this.horse.seat(t, this.seatNo); return add(s.at, add(mul(s.dir, 0.3), mul(s.up, 0.2))); }
   /** Where the reins end: in the hands that hold them, or on the neck. */
   reinsAt(t: number): { L: Vec3; R: Vec3 } {
     const p = this.actor.pose(t);

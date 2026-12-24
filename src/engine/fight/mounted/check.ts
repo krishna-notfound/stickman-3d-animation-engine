@@ -75,7 +75,11 @@ export function measureMounted(s: MountedFight, from: number, to: number, step =
       if (r.drives) for (const k of ['L', 'R'] as const) if (r.reining(f, k) >= 1) {
         const hand = (k === 'L' ? p.armL : p.armR).end;
         note('reins', dist(r.horse.handsAt(f)![k], hand), f, `${r.name} ${k}`);
-        note('reins', Math.max(0, dist(r.horse.reins(f).at, hand) - 0.09), f, `${r.name} ${k} away from the lap`);
+        // Somewhere between the lap and the neck.
+        const [lap, neck] = [r.lap(f), r.horse.reins(f).at];
+        const way = sub(neck, lap);
+        const u = clamp(dot(sub(hand, lap), way) / Math.max(1e-6, dot(way, way)), 0, 1);
+        note('reins', Math.max(0, dist(add(lap, mul(way, u)), hand) - 0.09), f, `${r.name} ${k} away from the lap`);
       }
       for (const { h, p: b } of beasts) if (h !== r.horse && Math.hypot(b.root[0] - p.hips[0], b.root[2] - p.hips[2]) < 3.2 * b.size) for (const [q, w] of bodyPoints(p)) note('person', depthInAnimal(b, q, w), f, `${r.name} in the ${name(h)}`);
     }
