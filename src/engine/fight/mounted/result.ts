@@ -27,6 +27,8 @@ export class Book {
   hits: Hit[] = []; best: Best[] = []; beats: Beat[] = [];
   riders: Rider[] = []; foes: Fighter[] = [];
   arms: Tool[] = [];
+  /** Work that needs to know everybody: where dropped weapons fly. */
+  readonly later: (() => void)[] = [];
   private windows = new Map<Tool, [number, number]>();
   say(text: string, frame: number, end: number, by: string, hit?: number, power?: number): void { this.beats.push({ text, frame: Math.round(frame), end: Math.round(end), by, hit, power }); }
   hit(h: Hit): Hit { this.hits.push(h); return h; }
@@ -34,6 +36,7 @@ export class Book {
   /** A thing that is drawn only for a time. */
   tool(t: Tool, from = -Infinity, to = Infinity): Tool { if (!this.arms.includes(t)) this.arms.push(t); this.windows.set(t, [from, to]); return t; }
   finish(end: number): MountedFight {
+    for (const go of this.later.splice(0)) go();
     for (const r of this.riders) for (const t of r.windows.keys()) if (!this.windows.has(t)) this.tool(t, ...r.windows.get(t)!);
     this.hits.sort((a, b) => a.frame - b.frame);
     this.beats.sort((a, b) => a.frame - b.frame);

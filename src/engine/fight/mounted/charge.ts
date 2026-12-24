@@ -1,6 +1,6 @@
 /** A line of riders against people on foot. */
 import type { Actor } from '../../actor.ts';
-import { add, clamp, mul, norm, rightOf, seeded, type Vec3 } from '../../math.ts';
+import { add, clamp, dist, mul, norm, rightOf, seeded, type Vec3 } from '../../math.ts';
 import type { P2 } from '../../animals/track.ts';
 import type { Arming } from '../blades/arm.ts';
 import { shieldOf } from '../blades/arm.ts';
@@ -42,6 +42,13 @@ export function formation(n: number, o: { at: [number, number]; facing: number; 
     const y = -row * (o.row ?? 3.6);
     return { at: [o.at[0] + r[0] * x + f[0] * y, o.at[1] + r[2] * x + f[1] * y] as [number, number], facing: o.facing };
   });
+}
+/** The frame before `pass` at which somebody is as far as arm and spear reach. */
+export function thrustAt(by: Rider, f: Fighter, pass: number): number {
+  const want = by.weapon!.long + 0.27;
+  let [best, least] = [pass - 4, Infinity];
+  for (let t = pass - 12; t <= pass; t++) { const d = Math.abs(dist(by.shoulder(t, 'back'), f.bodyAt(t, 0.7)) - 0.25 - want); if (d < least) [best, least] = [t, d]; }
+  return best;
 }
 export function charge(riders: Mount[], foes: Actor[], o: ChargeOptions): MountedFight {
   if (!riders.length || !foes.length) throw new Error('charge: give at least one rider and one person on foot: charge([{ who, on }], [foe], { from: 0 }).');
@@ -129,7 +136,7 @@ export function charge(riders: Mount[], foes: Actor[], o: ChargeOptions): Mounte
     const out = mul(right, s);
     const name = f.name;
     if (how === 'blocks') {
-      const hit = beatNear(by.horse, pass - (spear ? 4 : 0), 1);
+      const hit = spear ? thrustAt(by, f, pass) : beatNear(by.horse, pass, 1);
       by.others = [...by.others, f];
       f.key('alive', hit - 10, hit - 6, 0).set(hit - 9, hit - 2, { h: f.build.hip - 0.1, lean: 0.12 });
       const sh = shieldOf(f, hit);

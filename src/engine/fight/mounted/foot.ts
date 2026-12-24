@@ -38,7 +38,7 @@ export function thrown(book: Book, f: Fighter, t: number, dir: Vec3, dist: numbe
   const air = o.air ?? 14;
   const s = safeFall(f.rootAt(t), norm([dir[0], 0, dir[2]]), dist, o.animals, t + air - 4, o.until);
   f.cut(t);
-  for (const [i, w] of (armsOf(f)?.all ?? []).entries()) if (w.inHand(t)) drop(f, w, t + (o.dive ? 1 : 0), add(s.dir, mul([s.dir[2], 0, -s.dir[0]], i ? -0.6 : 0.6)), o.animals, 0.9, 18);
+  for (const [i, w] of (armsOf(f)?.all ?? []).entries()) if (w.inHand(t)) book.later.push(() => drop(f, w, t + (o.dive ? 1 : 0), add(s.dir, mul([s.dir[2], 0, -s.dir[0]], i ? -0.6 : 0.6)), o.animals, 0.9, 18, [...book.riders, ...book.foes]));
   if (o.dive) {
     // A look, bent knees, and off, hands first.
     f.set(t - 5, t, { h: f.build.hip - 0.16, lean: 0.35 }, 'inOut').key('yaw', t - 6, t, near(f.value('yaw', t - 6), yawOf(s.dir)));

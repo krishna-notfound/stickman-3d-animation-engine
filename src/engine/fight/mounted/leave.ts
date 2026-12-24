@@ -38,8 +38,16 @@ export function takeOver(actor: Actor, t: number, o: { name?: string; seed?: num
   f.free = t;
   return f;
 }
+/** How deep a point is in somebody, roughly: head and trunk as thick lines. */
+function inside(p: Fighter, t: number, v: Vec3): number {
+  const c = p.bones(t);
+  if (Math.abs(c.hips[0] - v[0]) + Math.abs(c.hips[2] - v[2]) > 2) return 0;
+  const line = sub(c.top, c.hips);
+  const u = clamp(dot(sub(v, c.hips), line) / Math.max(1e-6, dot(line, line)), 0, 1);
+  return Math.max(0, 0.2 - len(sub(v, add(c.hips, mul(line, u)))), p.build.head + 0.03 - len(sub(v, c.headBase)));
+}
 /** A weapon falls out of the hand, over and beside the animals, and lies on the ground. */
-export function drop(r: Fighter, tool: Tool, t: number, dir: Vec3, animals: Creature[] = [], far = 1.2, frames = 22): void {
+export function drop(r: Fighter, tool: Tool, t: number, dir: Vec3, animals: Creature[] = [], far = 1.2, frames = 22, people: Fighter[] = []): void {
   const s = tool.at(t);
   const shield = tool.weapon.as === 'shield';
   const one = (d: Vec3, long: number, lift: number) => {
@@ -57,7 +65,7 @@ export function drop(r: Fighter, tool: Tool, t: number, dir: Vec3, animals: Crea
     const go = () => one([Math.sin(y), 0, Math.cos(y)], far * (1 + (lift - 1) * 0.5), lift);
     go();
     let deep = 0;
-    for (let f = t + 1; f <= t + frames + 1; f += 1) { const q = tool.at(f); for (const k of [-0.9, 0, 0.35, 0.7, 1]) { const v = add(q.at, mul(q.y, k < 0 ? k * tool.weapon.end : k * tool.weapon.long)); for (const h of animals) deep = Math.max(deep, depthInAnimal(h.pose(f), v)); } }
+    for (let f = t + 1; f <= t + frames + 1; f += 1) { const q = tool.at(f); for (const k of [-0.9, 0, 0.35, 0.7, 1]) { const v = add(q.at, mul(q.y, k < 0 ? k * tool.weapon.end : k * tool.weapon.long)); for (const h of animals) deep = Math.max(deep, depthInAnimal(h.pose(f), v)); for (const p of people) if (p !== r || f > t + 5) deep = Math.max(deep, inside(p, f, v)); } }
     if (deep < best.deep) best = { deep, go };
   }
   best.go();
@@ -75,6 +83,8 @@ export interface UnhorseOptions {
   keep?: boolean;
   /** Animals that run here: the place to lie is chosen so that no hoof comes down there. */
   clear?: Creature[];
+  /** Collects the work that has to wait until everybody is planned. */
+  book?: { later: (() => void)[]; riders: Fighter[]; foes: Fighter[] };
   /** Until when the fight looks after them, when they do not rise. */
   until?: number;
 }
@@ -106,7 +116,12 @@ export function unhorse(r: Rider, t: number, dir: Vec3, o: UnhorseOptions = {}):
   let far = o.dist ?? 1.1;
   if (o.clear) { const s = safeFall(r.rootAt(t), v, far, o.clear, t + air - 6, t + air + 190); v = s.dir; far = s.dist; }
   const speed = r.horse.speedAt(t);
-  if (!o.keep) for (const [i, w] of [r.weapon, r.guardTool].entries()) if (w?.inHand(t)) drop(r, w, t, i ? v : add(v, mul(r.dir(t, [1, 0, 0]), 0.9)), o.clear ?? [r.horse], i ? 0.9 : 1.3, 20 + i * 4);
+  if (!o.keep) for (const [i, w] of [r.weapon, r.guardTool].entries()) if (w?.inHand(t)) {
+    const side = i ? v : add(v, mul(r.dir(t, [1, 0, 0]), 0.9));
+    const go = () => drop(r, w, t, side, o.clear ?? [r.horse], i ? 0.9 : 1.3, 20 + i * 4, o.book ? [...o.book.riders.filter((q) => q !== r), ...o.book.foes] : []);
+    if (o.book) o.book.later.push(go);
+    else go();
+  }
   r.release(t);
   const f = takeOver(r.actor, t, { like: r });
   r.actor.face('shock', t, 1.6);

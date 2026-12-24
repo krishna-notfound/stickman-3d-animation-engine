@@ -41,7 +41,7 @@ export function clash(book: Book, a: Rider, b: Rider, hit: number, o: { high?: n
 /** One loses the weapon and the seat, to the side away from the other one. */
 function throwDown(book: Book, win: Rider, lose: Rider, hit: number, at: Vec3, rise: boolean): number {
   const away = norm(sub(lose.horse.rootAt(hit), win.horse.rootAt(hit)));
-  const u = unhorse(lose, hit + 1, away, { by: win.name, rise, dist: 1.0, air: 20, power: 0.7, clear: [win.horse, lose.horse] });
+  const u = unhorse(lose, hit + 1, away, { by: win.name, rise, dist: 1.0, air: 20, power: 0.7, clear: [win.horse, lose.horse], book });
   book.foes.push(u.fighter);
   book.hits.push(...u.hits);
   book.moment(hit, at, 'finish', win.name, lose.name, 26);
