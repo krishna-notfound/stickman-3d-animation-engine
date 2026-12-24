@@ -12,6 +12,7 @@ import { shuffle } from '../steps.ts';
 import { bodySpot, dirTo, headSpot, lunge, rightOfDir } from '../strikes.ts';
 import { inHand, shieldOf } from './arm.ts';
 import { lines, square } from './space.ts';
+import { missileOf, stopMissile } from './missile.ts';
 import type { Tool } from './tool.ts';
 import type { WeaponKind } from './weapons.ts';
 
@@ -182,6 +183,7 @@ function cross1(b: Fighter, a: Fighter, hit: Hit, o: { from?: number; give?: num
   const ways: Vec3[] = low ? [[-0.12 * q, -0.75, 0.62], [0.35, -0.72, 0.6]] : cut.v[1] < -0.8 ? [[-0.92, 0.22, 0.36], [-0.8, 0.5, 0.35]] : cut.v[1] > 0.5 ? [[-0.2, -0.55, 0.8], [-0.5, 0.05, 0.86]] : [[0.12 * q, 0.86, 0.48], [-0.35, 0.8, 0.5]];
   // A pole stops what comes low with its other end.
   if (low && pole0(mine)) ways.unshift([0.1, 0.92, 0.3]);
+  if (pole0(mine) && cut.v[1] > 0.5) ways.splice(0, ways.length, [0.1, 0.9, 0.3]);
   if (pole0(mine)) ways.push([-0.75, 0.6, 0.28], [-0.3, 0.95, 0.1], [0.45, 0.88, 0.15], [-0.95, 0.2, 0.25]);
   const foe = a.bones(h);
   b.cut(t);
@@ -275,9 +277,11 @@ const armed = (b: Fighter, a: Fighter, h: number) => !!inHand(b, h) && !!inHand(
 for (const name of ['parry', 'block'] as const) defineAnswer(name, {
   ...old[name],
   words: [...(old[name].words ?? []), ...(name === 'parry' ? ['parries', 'meets it', 'stops it'] : [])],
-  meet: (b, a, at, d) => (a.gear.arms ? at : old[name].meet!(b, a, at, d)),
+  meet: (b, a, at, d) => (a.gear.arms || a.gear.missile ? at : old[name].meet!(b, a, at, d)),
   perform: (b, a, hit, m) => {
     const h = hit.frame;
+    const shot = missileOf(a, h);
+    if (shot) { const r = stopMissile(b, a, hit, shot, name); if (r) return r; }
     const shield = !!shieldOf(b, h) && !!inHand(a, h)?.cutting && (name === 'block' || !inHand(b, h) || h % 2 === 0);
     if (!shield && !armed(b, a, h)) return old[name].perform(b, a, hit, m);
     if (shield) shieldUp(b, a, hit); else meet(b, a, hit);
@@ -300,7 +304,7 @@ export function defineCut(name: string, cut: CutDef, d: Partial<MoveDef> & Pick<
     styles: ['sword'], distance: 1.3, frames: { wind: 13, recover: 11 }, zone: 'weapon', kind: 'blade', answers: EDGE, with: NEEDS,
     contact: (a, b, h, ans) => meetingPoint(a, b, h, cut.spot, !!inHand(a, h)?.weapon.blunt && !ans?.avoids),
     before: (a, b, hit) => { if (inHand(a, hit.frame)?.weapon.blunt) { hit.kind = 'slam'; return; } if (!meet(b, a, hit, { give: 2 })) hit.missed = true; },
-    misses: (a, b, h, answer) => (answer.avoids ? (!inHand(b, h) && !shieldOf(b, h)) || !answer.kind : !inHand(b, h) && !inHand(a, h)?.weapon.blunt),
+    misses: (a, b, h, answer) =>  (answer.avoids ? (!inHand(b, h) && !shieldOf(b, h)) || !answer.kind : !inHand(b, h) && !inHand(a, h)?.weapon.blunt),
     perform: swing(cut), ...d,
   });
 }

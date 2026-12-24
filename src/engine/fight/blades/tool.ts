@@ -20,7 +20,8 @@ type Where =
   | { kind: 'hand'; side: Side }
   | { kind: 'worn'; on: 'belt' | 'back' }
   | { kind: 'air'; from: number; to: (t: number) => Spot; until: number; turns: number; lift: number }
-  | { kind: 'follows'; at: (t: number) => Spot }
+  | { kind: 'follows'; at: (t: number) => Spot; quiet?: boolean }
+  | { kind: 'gone' }
   | { kind: 'lies'; spot: Spot; stuck: boolean; since: number };
 /** While two weapons touch: this one stays on the side `n` of the other one. */
 export interface Latch { t0: number; t1: number; foe: Tool; n: Vec3; /** Added afterwards, where two weapons would have passed through each other. */ found?: boolean }
@@ -144,7 +145,9 @@ export class Tool implements Along {
   /** Lies or stands somewhere from a frame on. */
   lay(t: number, spot: Spot, stuck = false): this { return this.put(t, { kind: 'lies', spot, stuck, since: -1e6 }); }
   /** Goes where a function says: an arrow on the string, or in somebody's shield. */
-  follow(t: number, at: (t: number) => Spot): this { return this.put(t, { kind: 'follows', at }); }
+  follow(t: number, at: (t: number) => Spot, quiet = false): this { return this.put(t, { kind: 'follows', at, quiet }); }
+  /** Not there yet, or not any more: an arrow in the quiver. */
+  hide(t: number): this { return this.put(t, { kind: 'gone' }); }
   /** From `t0` to `t1` this one stays on the side `n` of the other weapon. */
   latch(l: Latch): this {
     // Only one of two yields to the other, or nobody could be placed.
@@ -178,6 +181,8 @@ export class Tool implements Along {
     }
     return v;
   }
+  /** Which way it is meant to point, without asking where the hands are: for the other hand that has to follow it. */
+  planned(t: number): { y: Vec3; x: Vec3 } { const r = this.turnAt(this.owner.bones(t).body, t); return { y: spun(r, [0, 1, 0]), x: spun(r, [1, 0, 0]) }; }
   /** Where it is for a body in this pose, when it is in the hand. */
   private solve(p: Pose, t: number): Spot {
     const at = (this.hand === 'L' ? p.armL : p.armR).end;
@@ -313,6 +318,7 @@ export class Tool implements Along {
     if (w.kind === 'hand') return this.solve(this.owner.body(t), t);
     if (w.kind === 'worn') return this.sheathAt(t);
     if (w.kind === 'follows') return w.at(t);
+    if (w.kind === 'gone') return { at: [0, -50, 0], y: [0, 1, 0], x: [1, 0, 0] };
     if (w.kind === 'lies') {
       if (!w.stuck || t - w.since > 40) return w.spot;
       // It trembles after it has stuck.
@@ -345,7 +351,7 @@ export class Tool implements Along {
     const n = o.frames ?? 3.5;
     const per = o.steps ?? 5;
     const w = this.whereAt(t);
-    if ((w.kind !== 'hand' && w.kind !== 'air') || this.weapon.as === 'shield' || this.weapon.as === 'bow') return [];
+    if ((w.kind !== 'hand' && w.kind !== 'air' && !(w.kind === 'follows' && !w.quiet)) || this.weapon.as === 'shield' || this.weapon.as === 'bow') return [];
     const N = Math.round(n * per);
     const out: TrailPoint[] = [];
     let last: Vec3 | null = null;

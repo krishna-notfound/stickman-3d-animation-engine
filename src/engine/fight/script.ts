@@ -105,6 +105,8 @@ export function exchange(a: Fighter, b: Fighter, m: Move, t: number, o: { answer
   return { hit: h, hits: [h, ...(done.hits ?? []), ...(r2.hits ?? [])], end: a.free, free: b.free, start: t };
 }
 
+/** Archers stay where they are, unless they are too close. */
+const bowGap = (r: Ring): number | undefined => ([r.a, r.b].some((f) => armsOf(f)?.kind === 'bow') ? clamp(flatDist(r.a.rootAt(r.t), r.b.rootAt(r.t)), 3.4, 6.5) : undefined);
 /** Beats that are done with a weapon need one, also when nobody said which. */
 function needed(o: FightOptions, names: [string, string]): string | undefined {
   for (const [i, text] of (o.beats ?? []).entries()) for (const c of clauses(text, names, i)) { const k = look(findMove, c.words)?.with?.[0]; if (k) return k; }
@@ -327,7 +329,7 @@ export function fight(A: Actor, B: Actor, o: FightOptions): Fight {
     // An entrance as the first beat: a leap or a dash needs the whole way.
     const first = o.beats?.length ? clauses(o.beats[0], ring.names, 0)[0] : undefined;
     const act = first && look(findAct, first.words);
-    let t = ring.ready(o.from, style.gap ?? (armsOf(ring.a) || armsOf(ring.b) ? 1.9 : 1.6), act?.enters ? { who: ring.fighter(first!.who), air: act.enters === 'air' } : undefined);
+    let t = ring.ready(o.from, bowGap(ring) ?? style.gap ?? (armsOf(ring.a) || armsOf(ring.b) ? 1.9 : 1.6), act?.enters ? { who: ring.fighter(first!.who), air: act.enters === 'air' } : undefined);
     const prepare = style.prepare ?? (armsOf(ring.a) || armsOf(ring.b) ? styleOf('sword').prepare : undefined);
     for (const f of [ring.a, ring.b]) if (prepare) { f.free = prepare(f, ring.other(f), Math.max(o.from, f.free - 4)); t = Math.max(t, f.free); }
     ring.t = act?.enters ? ring.t : Math.max(ring.t, t);

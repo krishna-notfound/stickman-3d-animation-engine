@@ -194,6 +194,7 @@ const Styled: React.FC<{ tool: Tool; frame: number; style?: FigureStyle; shadow:
   const actor = tool.owner.actor;
   const kind = useFigureStyle(actor, style);
   const art = useMemo(() => dressedArt(actor.look, stage.art), [actor, stage.art]);
+  if (tool.whereAt(frame).kind === 'gone') return null;
   return <One tool={tool} frame={frame} style={kind} camera={stage.camera} light={stage.light} tint={stage.tint} art={art} shadow={shadow} />;
 };
 /** Every weapon of a fight, of one fighter, or a list of them: `<Weapons of={fight} frame={f} />`. */

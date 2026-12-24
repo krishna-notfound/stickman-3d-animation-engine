@@ -19,6 +19,9 @@ const lines = (f: number): Line[] => r.arms.flatMap((w): Line[] => {
   const out: Line[] = [];
   const at = (y: number, x = 0): Vec3 => add(s.at, add(mul(s.y, y), mul(s.x, x)));
   if (w.weapon.face) { const [x, y] = w.weapon.face; for (const k of [-1, 1]) out.push({ a: at(-y, k * x * 0.7), b: at(y, k * x * 0.7), color: [180, 60, 50] }); out.push({ a: at(0, -x), b: at(0, x), color: [180, 60, 50] }); return out; }
+  if (w.whereAt(f).kind === 'gone') return out;
+  if (w.weapon.as === 'bow') { const n = -0.11 - 0.44 * w.pull(f); out.push({ a: at(0.55, -0.1), b: at(0, n), color: [120, 120, 120], r: 0.004 }, { a: at(-0.55, -0.1), b: at(0, n), color: [120, 120, 120], r: 0.004 }, { a: at(0.55, -0.1), b: at(0.05), color: [138, 75, 40] }, { a: at(-0.55, -0.1), b: at(-0.05), color: [138, 75, 40] }); return out; }
+  if (w.lash) { const l = w.lash(f); for (let i = 1; i < l.length; i++) out.push({ a: l[i - 1], b: l[i], color: [138, 90, 54], r: 0.008 }); }
   out.push({ a: at(-w.weapon.end), b: at(0.05), color: [230, 170, 40], r: 0.018 }, { a: at(0.05), b: at(w.weapon.long), color: w.weapon.blunt ? [150, 95, 50] : [95, 125, 165], r: 0.013 });
   if (w.worn) { const q = w.sheathAt(f); out.push({ a: add(q.at, mul(q.y, 0.06)), b: add(q.at, mul(q.y, w.weapon.long)), color: [110, 45, 40], r: 0.02 }); }
   const t = w.trail(f);
