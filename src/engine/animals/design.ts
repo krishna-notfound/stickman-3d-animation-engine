@@ -33,7 +33,9 @@ export interface AnimalBuild {
   /** Rings along the face, from the back of the skull (0) to the nose (1). `angle`: how far the nose points down at rest. */
   head: { length: number; angle: number; rings: readonly Ring[]; /** Lower jaw: from and to along the face, and its depth. */ jaw: readonly [from: number, to: number, deep: number] };
   ears: { at: readonly [place: number, aside: number]; length: number; wide: number; /** Rise and spread at rest, in radians. */ up: number; out: number; shape: 'leaf' | 'round' | 'point' | 'hang' | 'fan' | 'none' };
-  tail: { length: number; /** Direction at the root, radians below straight back, and how much it curls downwards on its way. */ angle: number; curl: number; /** Half thickness at root, middle and end. */ thick: readonly [number, number, number]; /** Hair at the end: length share and half thickness. */ tuft?: readonly [number, number]; hair?: boolean; stiff?: number };
+  tail: { length: number; /** Direction at the root, radians below straight back, and how much it curls downwards on its way. */ angle: number; curl: number; /** Half thickness at root, middle and end. */ thick: readonly [number, number, number]; /** Hair at the end: length share and half thickness. */ tuft?: readonly [number, number]; hair?: boolean; stiff?: number; /** Feathers of a bird: half width at the end. */ fan?: number; /** Long curved feathers of a rooster: how many. */ plume?: number };
+  /** Wings of a bird: length of one wing and its depth, in metres. */
+  wings?: { span: number; chord: number; /** 0 is broad with fingers, 1 long and pointed. */ point?: number };
   /** An elephant's trunk: length and half thickness at both ends. */
   nose?: { length: number; thick: readonly [number, number] };
   /** How far a foot reaches before and behind its place while it is on the ground. Speed follows from it. */
@@ -47,6 +49,8 @@ export type CoatPattern = { kind: 'patches' | 'stripes' | 'spots' | 'rosettes' |
 export interface Coat {
   color: string;
   belly?: string; /** Lower legs. */ points?: string; muzzle?: string; socks?: string; mane?: string; tail?: string; ears?: string;
+  /** Wings, and their long feathers. */
+  wing?: string; feather?: string;
   /** White mark on the face. */
   mark?: 'blaze' | 'star' | 'bald';
   markColor?: string;
@@ -77,6 +81,8 @@ export interface AnimalFace {
   brows?: boolean;
   /** Nostrils along the face, and their size. */
   nose?: readonly [place: number, size: number]; noseColor?: string;
+  /** Beak: length, half height at its root and how much it is hooked. */
+  beak?: { long: number; high: number; hook?: number; color: string };
   /** Big dark nose tip of dogs and cats: half width. */
   tip?: number;
 }

@@ -1,7 +1,7 @@
 /** Sheets for animals: every side of a kind, and strips of neighbouring frames for judging movement. */
 import React from 'react';
 import { useCurrentFrame } from 'remotion';
-import { add, type Actor, type AnimalOptions, ANIMALS, Beast, FACE, Figure, FigureSettings, type Quadruped, role, StageContext, useStage, type Creature, type FigureStyle, type RoleName, standBeside, type Vec3 } from '../engine';
+import { add, type Actor, type Bird, perchOn, type AnimalOptions, ANIMALS, Beast, FACE, Figure, FigureSettings, type Quadruped, role, StageContext, useStage, type Creature, type FigureStyle, type RoleName, standBeside, type Vec3 } from '../engine';
 import { Stage, usePlay } from '../demo/Stage';
 
 export const KIND_CLASSES = ANIMALS as unknown as Record<string, new (o?: object) => Creature>;
@@ -88,6 +88,21 @@ export const ACTS: Record<string, Act> = {
     k.ride(a, 0, Infinity, { seat: 1 });
     h.wave(40, 4);
     return [a, h, k];
+  },
+  flight: (kind, o) => {
+    const a = new KIND_CLASSES[kind](o) as Bird;
+    const t = a.walkTo([0.8, 0], 0);
+    a.flyTo([4.4, 0], t + 6);
+    return [a];
+  },
+  perch: (kind, o, who) => {
+    const a = new KIND_CLASSES[kind]({ ...o, at: [-3, 0.4] }) as Bird;
+    const h = role(who, { at: [0, 0], facing: -0.4 });
+    h.hand('R', 14, { right: 0.34, up: 0.42, forward: 0.26 }, { frames: 12 }).lookAt(() => a.headPoint(20), 6);
+    const t = a.flyTo(perchOn(h, 'hand', 'R'), 6);
+    h.face('smile', t);
+    a.flyTo(perchOn(h, 'shoulder', 'L'), t + 40, { high: 0.3 });
+    return [a, h];
   },
   moves: (kind, o) => {
     const a = beast(kind, o);

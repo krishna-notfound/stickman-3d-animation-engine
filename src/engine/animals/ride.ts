@@ -313,12 +313,12 @@ export function rideOn(animal: Creature, who: Actor, from: number, until: number
   }
   const seated = mount === 'none' ? from : on + (mount === 'jump' ? 21 : 44);
   if (until <= seated) throw new Error(`ride: from frame ${from} until ${until} is too short. Getting on alone takes until frame ${Math.ceil(seated)}.`);
-  const end = Number.isFinite(until) ? until + (dismount === 'none' ? 0.01 : dismount === 'jump' ? 21 : dismount === 'fall' ? 15 : 42) : until;
+  const end = Number.isFinite(until) ? until + (dismount === 'none' ? 0.01 : dismount === 'jump' ? 21 : dismount === 'fall' ? 17 : 42) : until;
   const r = new Riding(animal, who, { on: still ? -1e6 : on, seated: still ? -1e6 : seated, off: until, end }, { ...o, side, seat, rise, mount: mount === 'none' ? 'none' : mount, dismount });
   animal.riders.push({ who, from: still ? -1e6 : seated, until, seat, hands: (o.hands ?? (seat ? 'waist' : animal.has('bridle') ? 'reins' : 'mane')) === 'reins' });
   r.wide = animal.look.build.trunk[4]?.[2] ?? 0.25;
   who.carriedBy(r);
-  if (dismount === 'fall' && Number.isFinite(until)) who.fallOver(until + 1);
+  if (dismount === 'fall' && Number.isFinite(until)) who.fallOver(until + 3);
   else if (dismount === 'jump' && Number.isFinite(until)) who.pulse('crouch', until + 18, 0.17, 4, 2, 10).pulse('lean', until + 18, 0.2, 4, 2, 10);
   animal.changed();
   return { seated: still ? 0 : seated, off: until, end };

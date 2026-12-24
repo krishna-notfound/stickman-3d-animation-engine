@@ -11,7 +11,7 @@ const TRUNK = 25;
 const NECK = 11;
 
 /** Three bones of a hind leg between two points. Hock and stifle open and close together, as they do in life. */
-function hindLeg(from: Vec3, to: Vec3, bones: readonly [number, number, number], fwd: Vec3): Vec3[] {
+function hindLeg(from: Vec3, to: Vec3, bones: readonly [number, number, number], fwd: Vec3, give: number): Vec3[] {
   const [a, b, c] = bones;
   const d = sub(to, from);
   const D = Math.max(1e-5, Math.hypot(...d));
@@ -27,7 +27,7 @@ function hindLeg(from: Vec3, to: Vec3, bones: readonly [number, number, number],
   let [lo, hi] = [0.04, 1.95];
   let k = 1;
   if (D >= size(lo)) {
-    k = Math.min(1.12, D / size(lo));
+    k = Math.min(give, D / size(lo));
     hi = lo;
   } else for (let i = 0; i < 16; i++) {
     const mid = (lo + hi) / 2;
@@ -42,13 +42,14 @@ function hindLeg(from: Vec3, to: Vec3, bones: readonly [number, number, number],
   // Turn the chain so that its end lies on the line; the stifle points forward.
   const [cx, sx] = [e[0] / len, e[1] / len];
   return p.map(([x, y], i) => {
-    if (i === 3) return D <= size(0.04) * 1.12 ? to : add(from, mul(dir, size(0.04) * 1.12));
+    if (i === 3) return D <= size(0.04) * give ? to : add(from, mul(dir, size(0.04) * give));
     const [u, v] = [(x * cx + y * sx) * k, (-x * sx + y * cx) * k];
     return add(from, add(mul(dir, u), mul(f, v)));
   });
 }
 
-export abstract class Quadruped extends Creature {
+/** Anything that walks on legs and has a back, a neck and a tail: beasts and birds. */
+export abstract class Walker extends Creature {
   /** Where body and joints are, without legs, neck and head. */
   protected frame(t: number): { hips: Bone; withers: Bone; bend: number; arch: number; yaw: number; tuck: number; k: number; g: ReturnType<Creature['gaitAt']>['g']; phase: number; air: { fore: number; hind: number } } {
     const b = this.look.build;
@@ -89,7 +90,7 @@ export abstract class Quadruped extends Creature {
     return { hips: turnBone(base, -arch * 0.5, -bend / 2), withers: turnBone({ ...base, at: W }, arch * 0.5, bend / 2), bend, arch, yaw, tuck: air.tuck, k, g, phase, air };
   }
   /** The curved line of the back. Place 0 is the hip joint, 1 the withers joint. */
-  private spine(t: number, F: ReturnType<Quadruped['frame']>, place: number): Bone {
+  private spine(t: number, F: ReturnType<Walker['frame']>, place: number): Bone {
     const L = this.look.build.length * this.size;
     const q = place - place * place;
     const axis = norm(sub(F.withers.at, F.hips.at));
@@ -100,7 +101,7 @@ export abstract class Quadruped extends Creature {
     return turnBone({ ...flat, at }, F.arch * s, F.bend * s, shake ? 0.3 * shake * Math.sin(t * 2.1 - place * 2.4) : 0);
   }
 
-  private legPose(t: number, name: LegName, F: ReturnType<Quadruped['frame']>): AnimalLeg {
+  protected legPose(t: number, name: LegName, F: ReturnType<Walker['frame']>): AnimalLeg {
     const b = this.look.build;
     const z = this.size;
     const fore = name[1] === 'F';
@@ -185,9 +186,11 @@ export abstract class Quadruped extends Creature {
     const top = onBone(J, k * track * 0.92, 0, 0);
     const floor = this.ground(foot.at[0], foot.at[2]);
     const jointOf = (f: Bone): Vec3 => onBone(f, 0, b.foot.high * z, -s * 0.42);
-    let joints = this.legTo(top, jointOf(foot), J, fore);
+    // A leg that carries stretches a little at full speed, as a drawn one would. In the air it has its own length.
+    const give = planted ? 1.3 : 1.12;
+    let joints = this.legTo(top, jointOf(foot), J, fore, give);
     const miss = (q: Vec3[], f: Bone) => Math.hypot(...sub(jointOf(f), q[3]));
-    if (miss(joints, foot) > 0.0005) {
+    if (miss(this.legTo(top, jointOf(foot), J, fore, 1.12), foot) > 0.0005) {
       if (planted) {
         // Out of reach: the heel comes up as far as it must, and the toe stays where it is.
         let [lo, hi] = [0, 1.25];
@@ -195,11 +198,11 @@ export abstract class Quadruped extends Creature {
         for (let q = 0; q < 9; q++) {
           const mid = (lo + hi) / 2;
           const f = tryIt(mid);
-          if (miss(this.legTo(top, jointOf(f), J, fore), f) > 0.0005) lo = mid;
+          if (miss(this.legTo(top, jointOf(f), J, fore, 1.12), f) > 0.0005) lo = mid;
           else hi = mid;
         }
         const up = tryIt(hi);
-        const with_ = this.legTo(top, jointOf(up), J, fore);
+        const with_ = this.legTo(top, jointOf(up), J, fore, give);
         if (miss(with_, up) < miss(joints, foot)) [foot, joints] = [up, with_];
       }
       // In the air the foot is simply where the leg ends.
@@ -208,7 +211,7 @@ export abstract class Quadruped extends Creature {
     return { name, joints, foot, planted, floor };
   }
   /** The joints of a leg from the body to the joint above the foot. */
-  private legTo(top: Vec3, joint: Vec3, J: Bone, fore: boolean): Vec3[] {
+  protected legTo(top: Vec3, joint: Vec3, J: Bone, fore: boolean, give: number): Vec3[] {
     const b = this.look.build;
     const z = this.size;
     if (fore) {
@@ -219,10 +222,10 @@ export abstract class Quadruped extends Creature {
       const T = add(top, mul(J.z, clamp(ahead * 0.3, -0.1 * z, 0.11 * z)));
       const swing = clamp(Math.atan2(ahead, Math.max(0.1 * z, -dot(d, J.y))) * 0.55 - 0.12, -0.75, 0.6);
       const elbow = add(T, mul(spin(mul(J.y, -1), J.x, -swing), blade * z));
-      const ik = twoBone(elbow, joint, arm * z, cannon * z, add(J.z, mul(J.y, 0.15)), 1.15);
+      const ik = twoBone(elbow, joint, arm * z, cannon * z, add(J.z, mul(J.y, 0.15)), give);
       return [T, elbow, ik.mid, ik.end];
     }
-    return hindLeg(top, joint, [b.hind.thigh * z, b.hind.shin * z, b.hind.cannon * z], J.z);
+    return hindLeg(top, joint, [b.hind.thigh * z, b.hind.shin * z, b.hind.cannon * z], J.z, give);
   }
 
   protected computePose(t: number): AnimalPose {
@@ -283,6 +286,8 @@ export abstract class Quadruped extends Creature {
       // On the way there the neck keeps its length.
       poll = add(root, mul(norm(sub(poll, root)), lerp(long, Math.hypot(...sub(ik.mid, root)), reach.w)));
     }
+    const thrust = this.headBob(t, F.phase, F.k);
+    if (thrust) poll = add(poll, mul(forwardOf(F.yaw), thrust));
     const tilt = ch('tilt') + ch('shake') * 0.5 * Math.sin(t * 2.1 + 1);
     let head = boneAt(poll, nose, lerp3(UP, W.y, 0.35));
     if (Math.abs(nose[1]) > 0.93) head = boneAt(poll, nose, add(mul(sub(poll, root), 1), mul(forwardOf(F.yaw), nose[1] < 0 ? 0.6 * long : -0.6 * long)));
@@ -339,7 +344,7 @@ export abstract class Quadruped extends Creature {
     const jaw = clamp(ch('jaw') + (reach ? 0 : 0), 0, 1.1);
     const pose: AnimalPose = {
       frame: t, build: b, size: z, root: this.rootAt(t), yaw: F.yaw, hips: F.hips, withers: F.withers, trunk, neck, head, jaw, ears,
-      legs: (['LH', 'RH', 'LF', 'RF'] as const).map((l) => this.legPose(t, l, F)), tail, lag, face: faceState,
+      legs: this.legs.map((l) => this.legPose(t, l, F)), tail, lag, face: faceState,
     };
     if (b.nose) pose.nose = this.noseLine(t, pose);
     return pose;
@@ -348,6 +353,10 @@ export abstract class Quadruped extends Creature {
   private frameFast(t: number): Vec3 {
     const F = this.frame(t);
     return lerp3(F.hips.at, F.withers.at, 0.55);
+  }
+  /** Birds that walk hold their head still and then push it forward: metres before its place. */
+  protected headBob(_t: number, _phase: number, _k: number): number {
+    return 0;
   }
   /** The trunk of an elephant. Overridden by it. */
   protected noseLine(_t: number, pose: AnimalPose): Vec3[] {
@@ -421,6 +430,46 @@ export abstract class Quadruped extends Creature {
     this.note('shakeOff', t, t + 31);
     return t + 31;
   }
+  /** The first moment of a fright. Quadrupeds hop, birds spread their wings. */
+  protected scare(t: number): void {
+    this.mood('scared', t);
+  }
+  /** Run away from something. Returns the end frame. */
+  flee(from: Point, t: number, far = 8): number {
+    const p = this.pointOf(from)(t);
+    const now = this.placeAt(t);
+    const d = norm([now.x - p[0], 0, now.z - p[2]]);
+    this.scare(t);
+    return this.gallopTo([now.x + d[0] * far, now.z + d[2] * far], t + 9);
+  }
+  /** Follow somebody at a distance, choosing the gait by their speed. Works in pieces of `every` frames. */
+  follow(who: Actor | Creature, t: number, until: number, o: { gap?: number; side?: number; every?: number } = {}): number {
+    const gap = o.gap ?? 0.9 + this.look.build.length * this.size;
+    const every = o.every ?? 30;
+    let f = t;
+    while (f < until - 8) {
+      const g = Math.min(until, f + every);
+      const [a, b] = [who.rootAt(g - 1), who.rootAt(g)];
+      const move = [b[0] - a[0], b[2] - a[2]];
+      const now = this.placeAt(f);
+      const v = Math.hypot(move[0], move[1]);
+      const dir = v > 0.004 ? Math.atan2(move[0], move[1]) : Math.atan2(b[0] - now.x, b[2] - now.z);
+      const s = o.side ?? 0;
+      const goal: [number, number] = [b[0] - Math.sin(dir) * gap - Math.cos(dir) * s, b[2] - Math.cos(dir) * gap + Math.sin(dir) * s];
+      const d = Math.hypot(goal[0] - now.x, goal[1] - now.z);
+      if (d < 0.12 * this.size) { f = g; continue; }
+      const mps = (d / (g - f)) * 30;
+      const walk = this.tempo(this.gaitNamed(this.gaits.walk)).speed * 30;
+      const trot = this.tempo(this.gaitNamed(this.gaits.trot)).speed * 30;
+      const gait = mps < walk * 1.5 ? this.gaits.walk : mps < trot * 1.45 ? this.gaits.trot : this.gaits.run;
+      f = this.go(goal, f, { gait, frames: g - f });
+    }
+    this.lookAt(who, t);
+    return f;
+  }
+}
+
+export abstract class Quadruped extends Walker {
   /** Rise on the hind legs. The rider has to hold on. */
   rear(t: number, hold = 20, high = 1): number {
     const b = this.look.build;
@@ -484,6 +533,9 @@ export abstract class Quadruped extends Creature {
     this.note('paw', t, end);
     return end;
   }
+  protected scare(t: number): void {
+    this.startle(t);
+  }
   /** Jump with fright: head up, eyes wide, a small hop away. */
   startle(t: number): number {
     this.mood('scared', t);
@@ -532,14 +584,6 @@ export abstract class Quadruped extends Creature {
     this.note('fall', t, t + 17);
     return { hit: t + 16, end: Number.isFinite(until) ? until + 26 : t + 17 };
   }
-  /** Run away from something. Returns the end frame. */
-  flee(from: Point, t: number, far = 8): number {
-    const p = this.pointOf(from)(t);
-    const now = this.placeAt(t);
-    const d = norm([now.x - p[0], 0, now.z - p[2]]);
-    this.startle(t);
-    return this.gallopTo([now.x + d[0] * far, now.z + d[2] * far], t + 9);
-  }
   /** Lower the head and run at somebody or something, stopping `gap` metres before it. */
   charge(at: Point, t: number, gap = 0.4): number {
     const p = this.pointOf(at)(t);
@@ -553,29 +597,5 @@ export abstract class Quadruped extends Creature {
     this.pulse('neck', go, -0.55, 12, end - go - 14, 10).pulse('face', go, 0.35, 12, end - go - 14, 10);
     return end;
   }
-  /** Follow somebody at a distance, choosing the gait by their speed. Works in pieces of `every` frames. */
-  follow(who: Actor | Creature, t: number, until: number, o: { gap?: number; side?: number; every?: number } = {}): number {
-    const gap = o.gap ?? 0.9 + this.look.build.length * this.size;
-    const every = o.every ?? 30;
-    let f = t;
-    while (f < until - 8) {
-      const g = Math.min(until, f + every);
-      const [a, b] = [who.rootAt(g - 1), who.rootAt(g)];
-      const move = [b[0] - a[0], b[2] - a[2]];
-      const now = this.placeAt(f);
-      const v = Math.hypot(move[0], move[1]);
-      const dir = v > 0.004 ? Math.atan2(move[0], move[1]) : Math.atan2(b[0] - now.x, b[2] - now.z);
-      const s = o.side ?? 0;
-      const goal: [number, number] = [b[0] - Math.sin(dir) * gap - Math.cos(dir) * s, b[2] - Math.cos(dir) * gap + Math.sin(dir) * s];
-      const d = Math.hypot(goal[0] - now.x, goal[1] - now.z);
-      if (d < 0.12 * this.size) { f = g; continue; }
-      const mps = (d / (g - f)) * 30;
-      const walk = this.tempo(this.gaitNamed(this.gaits.walk)).speed * 30;
-      const trot = this.tempo(this.gaitNamed(this.gaits.trot)).speed * 30;
-      const gait = mps < walk * 1.5 ? this.gaits.walk : mps < trot * 1.45 ? this.gaits.trot : this.gaits.run;
-      f = this.go(goal, f, { gait, frames: g - f });
-    }
-    this.lookAt(who, t);
-    return f;
-  }
+
 }
