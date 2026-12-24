@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 let failed = 0;
 const check = (name: string, ok: boolean, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : `: ${detail}`}`); };
-const { SYSTEM, nodeOk } = await import('./setup.mjs');
+const { SYSTEM, nodeOk } = await import('./setup.mjs' as string);
 const plan = (missing: string) => spawnSync(process.execPath, ['scripts/setup.mjs', '--plan'], { encoding: 'utf8', env: { ...process.env, SETUP_PRETEND_MISSING: missing } });
 const few = plan('ffmpeg,packages,browser');
 check('missing things are named, with their purpose and their command', few.status === 1 && /MISSING {2}FFmpeg/.test(few.stdout) && /joins pictures/.test(few.stdout) && /MISSING {2}npm packages: .*remotion/.test(few.stdout) && /MISSING {2}a small browser/.test(few.stdout), few.stdout.slice(0, 400));
