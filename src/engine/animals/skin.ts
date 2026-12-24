@@ -217,12 +217,15 @@ function drawFace(o: Loft, pose: AnimalPose, d: AnimalDesign): void {
     o.ball(on(0, 0, -S * 0.12), S * 1.05 * cover, S * 1.15 * cover, S * 0.3 * cover, { color: tone(skin, 0.28), ink: 0 }, 12, 5);
     // A heavy lid for sleepy, sly and angry looks.
     const lid = lidded || (calm && !wink) ? 1 : none;
-    const rest = calm ? 0.4 : 0;
+    const rest = calm ? 0.5 : 0;
+    // The lid fills what lies between its edge and the top of the eye, and no more.
+    const [edge, crown] = [0.36 + rest, seen ? 1.42 : 1.12];
     // The outer end is at +x on the left eye and at -x on the right. Angry lids fall toward the nose, tired ones toward the cheek;
-    // a head that hangs down tips the whole eye, so lids are turned back a little.
-    const slope = k * ((f.eyes === 'angry' ? -0.55 : f.eyes === 'squint' ? 0.12 : 0.05) + 0.35 * clamp(-H.z[1], -0.3, 0.9));
+    // a head that hangs down tips the whole eye, so lids are turned back until they are level in the world.
+    const level = clamp((E.x[1] / Math.max(0.25, E.y[1])) * k, -1.1, 1.1);
+    const slope = k * ((f.eyes === 'angry' ? -0.45 : f.eyes === 'squint' ? 0.14 : 0.1) + 0.9 * level);
     o.tube([-1, 0, 1].map((x) => ({ c: onBone(E, x * S * 1.02, S * (0.36 + rest * (1 - 0.35 * x * x) + slope * -x), S * (seen ? 0.42 : 0.24)), x: mul(E.y, S * 0.14 * lid), u: mul(E.z, S * 0.14 * lid) })), 5, ink);
-    o.ball({ ...on(0, S * (0.86 + rest * 1.15), S * 0.02), x: norm(add(E.x, mul(E.y, -slope))), y: norm(add(E.y, mul(E.x, slope))) }, S * (seen ? 1.2 : 0.98) * lid, S * (seen ? 0.62 : 0.5) * lid, S * (seen ? 0.5 : 0.36) * lid, { color: dark ? tone(skin, 0.14) : tone(skin, -0.05), ink: 0 }, 8, 5);
+    o.ball({ ...on(0, S * (edge + crown) / 2, S * 0.02), x: norm(add(E.x, mul(E.y, -slope))), y: norm(add(E.y, mul(E.x, slope))) }, S * (seen ? 1.2 : 0.98) * lid, S * ((crown - edge) / 2 + 0.05) * lid, S * (seen ? 0.5 : 0.36) * lid, { color: dark ? tone(skin, 0.14) : tone(skin, -0.05), ink: 0 }, 8, 5);
     // Brows carry most of the mood.
     const brow = F.brows === false ? none : 1;
     const up = 1.75 + f.brow * 0.42;
@@ -235,12 +238,18 @@ function drawFace(o: Loft, pose: AnimalPose, d: AnimalDesign): void {
     const [tx, ty] = [Math.cos(2 * Math.PI * v) * wideAt * z * 2 * Math.PI, Math.sin(2 * Math.PI * v) * tall * z * 2 * Math.PI];
     // Eyes that face forward have their brow across the forehead, others along the side of the skull.
     const across = (x: number) => {
-      const D = add(mul(E.x, x * S * 0.95), mul(E.y, S * (up * 0.92 + 0.16 * (1 - x * x) + f.browTilt * 0.5 * x * k)));
+      const D = add(mul(E.x, x * S * 0.95), mul(E.y, S * (up * 0.92 + 0.16 * (1 - x * x) + (f.browTilt * 0.5 - 0.75 * level) * x * k)));
       const turn = (dot(D, H.x) * tx + dot(D, H.y) * ty) / (tx * tx + ty * ty);
       return onHead(pose, F.eye[0] + dot(D, H.z) / (h.length * z), k > 0 ? Math.min(0.475, v + turn) : Math.max(0.525, v + turn), S * 0.12);
     };
     const line = [-1, -0.35, 0.35, 1].map((x) => !beside ? across(x) : onHead(pose, F.eye[0] + (x * S * 0.95) / (h.length * z), 0.5 - k * Math.max(0.03, 0.25 * (1 - F.eye[1]) - (S * (up + 0.18 * (1 - x * x) - f.browTilt * 0.5 * x)) / (tall * z * 2 * Math.PI)), S * 0.12));
     o.tube(line.map((q, i) => ({ c: q.at, x: mul(beside ? cross(q.out, H.z) : norm(cross(q.out, E.x)), S * 0.2 * brow * (i === 0 || i === 3 ? 0.62 : 1)), u: mul(q.out, S * 0.2 * brow) })), 5, ink);
+    // The mouth is a line along the lip. Its corner says what the eyes say.
+    const talk = F.beak || F.mouth === false ? none : 1;
+    const mood = f.mouth === 'grin' ? 1 : f.mouth === 'smile' ? 0.8 : f.mouth === 'frown' || f.mouth === 'worry' ? -0.7 : f.mouth === 'grit' ? -0.35 : 0.22;
+    const far = lerp(0.93, h.jaw[0] + 0.1, 0.72 + 0.2 * Math.abs(mood));
+    const lip = [0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => onHead(pose, lerp(0.93, far, t), 0.5 - k * (0.345 - 0.05 * t - 0.085 * mood * t * t), S * 0.03));
+    o.tube(lip.map((q, i) => ({ c: q.at, x: mul(cross(q.out, H.z), S * 0.15 * talk * (i === 5 ? 0.6 : 1)), u: mul(q.out, S * 0.12 * talk) })), 5, ink);
     if (F.nose) {
       const n = onHead(pose, F.nose[0], 0.5 - k * 0.14, 0);
       const N = boneAt(n.at, n.out, H.y);
@@ -283,7 +292,7 @@ function drawEars(o: Loft, pose: AnimalPose, d: AnimalDesign): void {
     point: [[0, 1], [0.2, 0.92], [0.45, 0.72], [0.7, 0.45], [0.9, 0.18], [1, 0.05]],
     round: [[0, 0.72], [0.2, 0.94], [0.45, 1.05], [0.7, 0.96], [0.9, 0.62], [1, 0.25]],
     hang: [[0, 0.45], [0.2, 0.72], [0.45, 0.98], [0.7, 1.04], [0.9, 0.7], [1, 0.25]],
-    fan: [[0, 0.55], [0.2, 0.92], [0.45, 1.08], [0.7, 1], [0.9, 0.6], [1, 0.2]],
+    fan: [[0, 0.5], [0.08, 0.74], [0.2, 0.95], [0.34, 1.05], [0.48, 1.06], [0.62, 0.99], [0.76, 0.83], [0.88, 0.58], [0.96, 0.33], [1, 0.12]],
   };
   for (const k of [1, -1] as const) {
     const E = earBone(pose, k);
@@ -425,7 +434,7 @@ function drawBeak(o: Loft, pose: AnimalPose, d: AnimalDesign): void {
   const hook = b.hook ?? 0.2;
   const half = (B: Bone, up: number, down: number, long: number, bend: number, from: Vec3): Hoop[] => [0, 0.3, 0.6, 0.85, 1].map((t) => {
     const fat = Math.sqrt(Math.max(0.004, 1 - t ** 1.8));
-    return { c: add(from, add(mul(B.z, long * z * t * (1 - 0.18 * bend * t * t)), mul(B.y, -bend * long * z * 0.75 * t ** 2.4))), x: mul(B.x, b.high * z * 0.72 * fat), u: mul(B.y, up * b.high * z * fat), d: mul(B.y, down * b.high * z * fat) };
+    return { c: add(from, add(mul(B.z, long * z * t * (1 - 0.18 * bend * t * t)), mul(B.y, -bend * long * z * 0.75 * t ** 2.4))), x: mul(B.x, b.high * z * (b.wide ?? 0.72) * fat), u: mul(B.y, up * b.high * z * fat), d: mul(B.y, down * b.high * z * fat) };
   });
   const root = onBone(pose.head, 0, (ringAt(h.rings, 0.86)[0] - b.high * 0.15) * z, 0.86 * h.length * z);
   o.tube(half(pose.head, 1, 0.16, b.long, hook, root), 9, { color: b.color, ink: 0.7 });
@@ -482,11 +491,13 @@ function drawPart(o: Loft, pose: AnimalPose, d: AnimalDesign, p: AnimalPart): vo
     m.set(key, s);
   }
   let b = boneOf(pose, p.on);
+  let size = 1;
   if (p.move) {
-    const [x, y, q] = p.move({ frame: pose.frame, lag: pose.lag });
+    const [x, y, q, k] = p.move({ frame: pose.frame, lag: pose.lag });
     b = turnBone(b, x, y, q);
+    size = Math.max(0.001, k ?? 1);
   }
-  o.solid(s, b, pose.size);
+  o.solid(s, b, pose.size * size);
 }
 
 /** Draw the whole animal. `hands` hold its reins. */

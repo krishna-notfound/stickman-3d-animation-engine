@@ -46,7 +46,7 @@ export function inside(p: AnimalPose, q: Vec3): number {
 }
 
 // ---------------------------------------------------------------- feet
-const ORDER: Record<string, string> = { walk: 'LH LF RH RF', amble: 'LH LF RH RF', trot: 'LH+RF RH+LF', pace: 'LH+LF RH+RF', canter: 'LH RH+LF RF', gallop: 'LH RH LF RF', sprint: 'LH RH RF LF', bound: 'LH+RH LF+RF', stalk: 'LH LF RH RF' };
+const ORDER: Record<string, string> = { walk: 'LH LF RH RF', amble: 'LH LF RH RF', trot: 'LH+RF RH+LF', pace: 'LH+LF RH+RF', canter: 'LH RH+LF RF', gallop: 'LH RH LF RF', sprint: 'LH RH RF LF', bound: 'LH+RH LF+RF', stalk: 'LH LF RH RF', plod: 'LH LF RH RF', hurry: 'LH LF RH RF' };
 /** Read from the poses, not from the plan: when each foot comes down. */
 function landings(a: Creature, from: number, to: number): { f: number; leg: string }[] {
   const out: { f: number; leg: string }[] = [];
@@ -338,16 +338,18 @@ for (const [kind, make] of Object.entries(KINDS)) {
     for (const f of [0, 20, 33, 50]) {
       drawAnimal(o, a.pose(f), a.look);
       for (let i = 0; i < o.count * 3; i++) if (!Number.isFinite(o.pos[i]) || !Number.isFinite(o.nor[i])) bad++;
-      // The skin faces outward: points of the trunk moved along their normal go away from its middle.
-      const s = trunkAt(a.pose(f), 0.5);
-      for (let i = 0; i < 300; i++) { const [q, n] = [[o.pos[i * 3], o.pos[i * 3 + 1], o.pos[i * 3 + 2]] as Vec3, [o.nor[i * 3], o.nor[i * 3 + 1], o.nor[i * 3 + 2]] as Vec3]; if (dot(sub(q, s.at), n) < -0.02) out++; }
+      // The skin faces outward: points of the trunk moved along their normal go away from the middle of the nearest ring.
+      const rings = a.pose(f).trunk;
+      for (let i = 0; i < 300; i++) { const [q, n] = [[o.pos[i * 3], o.pos[i * 3 + 1], o.pos[i * 3 + 2]] as Vec3, [o.nor[i * 3], o.nor[i * 3 + 1], o.nor[i * 3 + 2]] as Vec3]; const s = rings.reduce((m, r) => (dist(r.at, q) < dist(m.at, q) ? r : m)); if (dot(sub(q, s.at), n) < -0.02 * Math.min(1, a.size)) out++; }
     }
     if (detail === 1) check(`${kind}: one mesh, finite, right side out`, bad === 0 && out === 0 && o.triangles < 20000, `${o.count} points, ${o.triangles} triangles`);
     else check(`${kind}: far away it has fewer points`, bad === 0, `${o.count} points at ${detail}`);
   }
   check(`${kind}: has a coat`, new Set(coatPixels(a.look)).size > 3, '');
 }
-void ANIMAL_GAITS;
+// A gait that is not in ORDER would be used by an animal and tested by nobody.
+const unknown = Object.entries(KINDS).flatMap(([kind, make]) => Object.values(make().gaits as Record<string, string>).filter((g) => g in ANIMAL_GAITS && !(g in ORDER)).map((g) => `${kind}: ${g}`));
+check('every gait an animal uses is tested', !unknown.length, unknown.join(', ') || `${Object.keys(ORDER).length} gaits`);
 void LEGS;
 console.log(`${quiet} more checks of other animals passed. See them with: node scripts/test-animals.ts all`);
 if (failed) console.log(`${failed} checks of the animals failed`);

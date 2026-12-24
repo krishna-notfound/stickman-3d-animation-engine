@@ -3,6 +3,7 @@ import type { AnimalPose } from '../pose.ts';
 import type { Point } from '../creature.ts';
 import { mergeAnimal, ringAt, young, type AnimalChanges, type AnimalPart } from '../design.ts';
 import { Hoofed } from '../families.ts';
+import { defineGait } from '../gaits.ts';
 import { onBone, spin } from '../pose.ts';
 import { add, lerp, lerp3, mul, norm, ramp, sub, type Vec3 } from '../../math.ts';
 import { tone } from '../../solid/sculpt.ts';
@@ -39,13 +40,13 @@ export const ELEPHANT = mergeAnimal({
       rings: [[-0.3, 0.02, 0.18, 0.16, 0.2], [-0.12, 0.05, 0.34, 0.3, 0.36], [0.2, 0.03, 0.38, 0.32, 0.38], [0.5, 0.01, 0.31, 0.25, 0.3], [0.78, 0, 0.24, 0.2, 0.2], [1, 0, 0.19, 0.18, 0.17], [1.06, 0, 0.16, 0.15, 0.14]],
       jaw: [0.32, 0.86, 0.13],
     },
-    ears: { at: [0.02, 0.8], length: 0.74, wide: 0.4, up: -2.45, out: 0.75, shape: 'fan' },
+    ears: { at: [-0.1, 0.8], length: 0.74, wide: 0.4, up: -2.45, out: 0.75, shape: 'fan' },
     tail: { length: 1.0, angle: 1.35, curl: 0.15, thick: [0.06, 0.035, 0.025], tuft: [0.2, 0.06] },
     nose: { length: 1.55, thick: [0.185, 0.07] },
     reach: 0.42,
   },
   coat: { color: '#8d929f', belly: '#9aa0ad', tail: '#4c4e59', ears: '#868b99' },
-  face: { eye: [0.36, 0.2], eyeSize: 0.05, brows: true },
+  face: { eye: [0.42, 0.3], eyeSize: 0.068, brows: true, white: true, front: 0.7 },
   parts: { domes: domes('#8d929f'), tusks: tusks(0.5) },
 });
 
@@ -58,6 +59,9 @@ export const AFRICAN_ELEPHANT = ELEPHANT.extend({
 
 export const ELEPHANT_CALF = young(ELEPHANT, 0.12).extend({ kind: 'elephant calf', coat: { color: tone('#8d929f', 0.12), belly: '#aab0bd', ears: '#969ba9' }, parts: { tusks: null, domes: domes(tone('#8d929f', 0.12)) } });
 
+/** The walk of something heavy: long, level, the feet just off the ground. */
+defineGait('plod', { liftF: 0.055, liftH: 0.04, bob: [2, 0.006, 0.1], nod: [2, 0.035, 0.42], roll: 0.035 }, 'walk');
+defineGait('hurry', { liftF: 0.085, liftH: 0.06 }, 'amble');
 const JOINTS = 11;
 interface NoseMove { t: number; in: number; until: number; out: number; /** A point for the tip, or how far it curls up: 1 is over the head. */ to?: (f: number) => Vec3; curl?: number }
 
@@ -66,7 +70,7 @@ export class Elephant extends Hoofed {
   static design: AnimalChanges = ELEPHANT;
   voice = 'trumpet';
   energy = 0.6;
-  gaits: Hoofed['gaits'] = { walk: 'walk', trot: 'amble', canter: 'amble', run: 'amble' };
+  gaits: Hoofed['gaits'] = { walk: 'plod', trot: 'hurry', canter: 'hurry', run: 'hurry' };
   private nose: NoseMove[] = [];
 
   /** Bring the tip of the trunk to a point and keep it there until `until`. */
@@ -87,6 +91,9 @@ export class Elephant extends Hoofed {
   /** Pick something up with the trunk. From `grab` on, draw the thing at `at(f)`. */
   take(p: Point, t: number, o: { until?: number } = {}): { grab: number; at: (f: number) => Vec3 } {
     const grab = t + 20;
+    const line = this.pose(grab).nose!;
+    const far = Math.hypot(...sub(this.pointOf(p)(grab), line[0])) - this.look.build.nose!.length * this.size;
+    if (far > 0) this.problems.push(`take at frame ${t}: the trunk is ${far.toFixed(2)} m too short. Walk closer first.`);
     this.reachTo(p, t, { frames: 18, until: grab + 4 });
     this.curlNose(grab + 4, o.until ?? Infinity, 0.42);
     this.note('take', t, grab);

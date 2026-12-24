@@ -253,6 +253,18 @@ defineGear('howdah', {
     const W = s.half * 0.72;
     const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, paint: LoftPaint) => o.sheet((u, v) => onBone(b, lerp(x0, x1, u), y1, lerp(z0, z1, v)), (u, v) => onBone(b, lerp(x0, x1, u), y0, lerp(z0, z1, v)), 3, 3, paint);
     const m = pose.size;
+    // Bolsters fill the room between the flat seat and the round back.
+    for (const k of [1, -1] as const) {
+      const pad = [-1, -0.6, 0, 0.6, 1].map((q): Hoop => {
+        const r = trunkAt(pose, 0.5 + (q * L) / (pose.build.length * m));
+        const skin = skinAt(r, 0.5 - k * 0.13, 0).at;
+        const over = onBone(b, k * W * 0.78, 0.03 * m, q * L);
+        const mid = lerp3(skin, over, 0.5);
+        const half = Math.hypot(...sub(over, skin)) / 2 + 0.03 * m;
+        return { c: mid, x: mul(b.x, 0.12 * m), u: mul(b.y, half) };
+      });
+      o.tube(pad, 10, { color: tone(g.color, -0.18) }, [0.03 * m, 0.03 * m]);
+    }
     box(-W, W, 0, 0.12 * m, -L, L, { color: g.accent });
     for (const k of [1, -1]) box(k * W - 0.015 * m, k * W + 0.015 * m, 0.3 * m, 0.34 * m, -L, L, { color: g.color });
     box(-W, W, 0.4 * m, 0.44 * m, -L - 0.015 * m, -L + 0.015 * m, { color: g.color });
@@ -267,9 +279,11 @@ defineGear('packs', {
   draw: (o, pose, g) => {
     const z = pose.size;
     sheetOn(o, pose, { from: 0.22, to: 0.8, v0: 0.3, v1: 0.7, off: 0.004, thick: 0.018 }, { color: g.accent }, 6, 12);
+    // Bags in proportion to the back that carries them.
+    const fit = Math.min(1, trunkAt(pose, 0.5).half / (0.2 * z));
     for (const k of [1, -1] as const) {
-      const p = skinAt(trunkAt(pose, 0.5), 0.5 - k * 0.2, 0.07 * z);
-      o.ball(boneAt(p.at, pose.hips.z, pose.hips.y), 0.095 * z, 0.16 * z, 0.21 * z, { color: g.color }, 12, 7);
+      const p = skinAt(trunkAt(pose, 0.5), 0.5 - k * 0.2, 0.07 * fit * z);
+      o.ball(boneAt(p.at, pose.hips.z, pose.hips.y), 0.095 * fit * z, 0.16 * fit * z, 0.21 * fit * z, { color: g.color }, 12, 7);
     }
   },
 });

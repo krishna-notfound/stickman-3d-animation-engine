@@ -4,6 +4,8 @@ import { nearest } from '../../custom.ts';
 import * as K from './classes.ts';
 import { Donkey, Horse, Mule } from './horse.ts';
 import { BIRDS } from './birds.ts';
+import { LEGLESS } from './legless.ts';
+import { MORE_BIRDS } from './more-birds.ts';
 
 export * from './classes.ts';
 export * from './cattle.ts';
@@ -13,13 +15,15 @@ export * from './cats.ts';
 export * from './hoofed.ts';
 export * from './small.ts';
 export * from './birds.ts';
+export * from './more-birds.ts';
+export * from './legless.ts';
 export * from './coats.ts';
 export { bell as bellShape, horns, locks, plate, tuft, through as lineThrough } from './bits.ts';
 export { yokeAt } from './finery.ts';
 
 type Kind = new (o?: AnimalOptions) => Creature;
 /** All kinds by name. Add your own with `defineAnimal`. */
-export const ANIMALS: Record<string, Kind> = { horse: Horse as Kind, donkey: Donkey as Kind, mule: Mule as Kind, ...K.KINDS, ...BIRDS };
+export const ANIMALS: Record<string, Kind> = { horse: Horse as Kind, donkey: Donkey as Kind, mule: Mule as Kind, ...K.KINDS, ...BIRDS, ...MORE_BIRDS, ...LEGLESS };
 export const defineAnimal = (name: string, kind: Kind): string => ((ANIMALS[name] = kind), name);
 /** An animal by name: `animal('buffalo', { at: [1, 0], wear: ['bell'] })`. */
 export function animal(name: string, o: AnimalOptions = {}): Creature {

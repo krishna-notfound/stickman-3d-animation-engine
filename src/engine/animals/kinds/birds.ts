@@ -76,7 +76,7 @@ export const SPARROW = PIGEON.extend({
 });
 export const PARROT = PIGEON.extend({
   kind: 'parrot', size: 1.05,
-  build: { hip: 0.105, withers: 0.175, neck: { length: 0.065, angle: 1.25 }, head: { length: 0.08, rings: ball.map(([p, m, h, u, d]): Ring => [p, m, h * 1.22, u * 1.22, d * 1.22]) }, tail: { length: 0.24, angle: 0.75, fan: 0.024 }, wings: { span: 0.32, chord: 0.12, point: 0.7 }, foot: { color: '#8a8590' } },
+  build: { hip: 0.105, withers: 0.175, neck: { length: 0.065, angle: 1.25 }, head: { length: 0.08, rings: ball.map(([p, m, h, u, d]): Ring => [p, m, h * 1.22, u * 1.22, d * 1.22]) }, tail: { length: 0.24, angle: 0.3, fan: 0.024 }, wings: { span: 0.32, chord: 0.12, point: 0.7 }, foot: { color: '#8a8590' } },
   coat: { color: '#3fae4a', belly: '#7ccf57', points: '#8a8590', wing: '#2f9441', feather: '#2563a8', tail: '#2a8a44', paint: (place, u) => (place === 'neck' && u > 0.6 && u < 0.85 ? '#d94a5e' : null) },
   face: { beak: { long: 0.036, high: 0.02, hook: 1, color: '#e4402f' }, eyeColor: '#1a1216', eyeSize: 0.012, white: true },
 });

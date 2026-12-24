@@ -66,8 +66,8 @@ export interface AnimalPart {
   on: BoneName;
   sculpt: (s: Sculpt, info: AnimalPartInfo) => void;
   color?: string; accent?: string;
-  /** Turns the part about its bone, in radians, for this frame. */
-  move?: (o: { frame: number; lag: Vec3 }) => Vec3;
+  /** Turns the part about its bone, in radians, for this frame. A fourth number is its size: 0.001 hides it. */
+  move?: (o: { frame: number; lag: Vec3 }) => Vec3 | [number, number, number, number];
 }
 export interface AnimalGear { style: string; color?: string; accent?: string; [option: string]: unknown }
 
@@ -76,13 +76,15 @@ export interface AnimalFace {
   eye: readonly [place: number, up: number]; eyeSize: number; eyeColor?: string;
   /** Eyes with white round the pupil, which can be read on a dark coat. */
   white?: boolean;
+  /** `false` leaves out the line of the mouth. */
+  mouth?: false;
   /** How far the eyes face forward: 0.3 for a cow with eyes at the sides, 1 for a cat or a monkey. */
   front?: number;
   brows?: boolean;
   /** Nostrils along the face, and their size. */
   nose?: readonly [place: number, size: number]; noseColor?: string;
   /** Beak: length, half height at its root and how much it is hooked. */
-  beak?: { long: number; high: number; hook?: number; color: string };
+  beak?: { long: number; high: number; hook?: number; /** Half width against the height: 0.72 is a pointed beak, 1.5 the bill of a duck. */ wide?: number; color: string };
   /** Big dark nose tip of dogs and cats: half width. */
   tip?: number;
 }

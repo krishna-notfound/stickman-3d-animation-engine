@@ -44,7 +44,7 @@ defineGear('neck beads', {
   draw: (o, pose, g) => {
     const N = pose.neck.length - 1;
     const s = stationAt(pose.neck, N * 0.5);
-    for (const [at, r] of [[0.58, 0.085], [0.44, 0.1]] as const) string(o, (v) => skinAt(stationAt(pose.neck, N * at), v, s.half * r * 0.6), 22, s.half * r * 1.25, [g.color, g.color, g.accent], pose.withers.z);
+    for (const [at, r] of [[0.58, 0.085], [0.44, 0.1]] as const) string(o, (v) => skinAt(stationAt(pose.neck, N * at), v, s.half * r * 1.05), 22, s.half * r * 1.25, [g.color, g.color, g.accent], pose.withers.z);
   },
 });
 

@@ -37,7 +37,7 @@
     "wear": "node scripts/wear.mjs",
     "catalogue": "node scripts/catalogue.ts",
     "check": "tsc --noEmit",
-    "test": "node scripts/test-engine.ts && node scripts/test-fight.ts && node scripts/test-animals.ts"
+    "test": "node scripts/test-all.mjs"
   },
   "peerDependencies": {
     "@react-three/fiber": ">=9",

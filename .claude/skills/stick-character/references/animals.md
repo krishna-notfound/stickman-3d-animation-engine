@@ -14,9 +14,9 @@ const calf = animal('cow', { age: 0.2 });                       // 0 is newborn,
 
 - Horses, cattle and others: `horse donkey mule cow zebu ox bull buffalo camel goat sheep deer pig elephant`
 - With paws: `dog shepherd dachshund cat tiger lion lioness bear monkey rabbit mouse`
-- Birds: `hen rooster chick pigeon crow sparrow parrot eagle`
+- Birds: `hen rooster chick duck peacock pigeon crow sparrow parrot eagle owl`; without legs: `snake cobra fish`
 
-`Object.keys(ANIMALS)` lists all. A wrong name gives an error with the right ones.
+**All kinds, coats, gear, trunks and trains: `animal-kinds.md`.** `Object.keys(ANIMALS)` lists all. A wrong name gives an error with the right ones.
 
 Options: `at facing size age coat wear mood ground seed style`. `coat` is a name or a colour. Gear: `saddle bridle halter collar bell garland blanket harness howdah packs`.
 
@@ -73,7 +73,7 @@ Also: `dog.sit(t, { until })`, `bark`, `wag`, `scratch`, `stalkTo`, `follow(who,
 | Eat and drink | `graze(t, until)`, `eat(point, t, until)`, `drink(t, until)`, `sniff(t)` |
 | Rest | `lieDown(t, { until })`, `fall(t)` |
 | Strong moves | `rear kick buck paw startle flee(from, t) charge(at, t)`, `leapTo([x, z], t)` |
-| Feeling | `mood('happy', t)`: calm happy proud curious angry scared sad sleepy playful hurt |
+| Feeling | `mood('happy', t)`: calm happy proud curious angry scared sad sleepy playful hurt shocked hungry sly |
 | Look, call | `lookAt(who, t)`, `call(t)`; horse: `neigh`; tiger, lion: `roar` |
 | Birds | `flyTo([x, z] or [x, y, z], t)`, `soar([0, 5, -6], 0, 300)`, `peck(t)`, `flutter(t)`, `crow(t)` |
 

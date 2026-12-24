@@ -2,16 +2,27 @@
  * Cattle: the spotted cow of the West, the humped cow of India, bull, buffalo and calf.
  * All grow out of COW; each lists only what makes it different.
  */
-import { mergeAnimal, young, type AnimalPart } from '../design.ts';
+import { mergeAnimal, young, type AnimalChanges, type AnimalPart } from '../design.ts';
 import { belly, layers, patches, whole } from './coats.ts';
-import { horns, legs, locks, through } from './bits.ts';
+import { bothSides, horns, legs, locks, through } from './bits.ts';
 import type { Vec3 } from '../../math.ts';
 
 /** Horns from the top of the skull. The path is that of the left horn, in metres from the poll. */
 export const cattleHorns = (path: Vec3[], r: number, color = '#e9dcc0', end = '#4b3d38'): AnimalPart => ({
   on: 'head', color, accent: end,
-  sculpt: (s, i) => horns(s, path, r, { color: i.color, tip: i.accent }),
+  sculpt: (s, i) => {
+    horns(s, path, r, { color: i.color, tip: i.accent, from: i.tassel ? 0.5 : 0.62 });
+    if (!i.tassel) return;
+    // Brass knobs with tassels on the tips, and rings of brass.
+    bothSides((m) => {
+      const end = m(path[path.length - 1]);
+      s.ball(end, r * 0.62, { color: '#e9b93f', shine: 1 }, { detail: 9 });
+      s.tube([[end[0], end[1] - r * 0.5, end[2]], [end[0], end[1] - r * 1.6, end[2]], [end[0], end[1] - r * 3.4, end[2]]], (t) => r * (0.32 + 0.38 * t), { color: String(i.tassel), ink: 0.7 }, { sides: 8 });
+    });
+  },
 });
+/** Painted horns with tassels, as at an Indian cattle fair: `animal('ox', { look: paintedHorns('#e4573f', '#f2c33d') })`. */
+export const paintedHorns = (color = '#e4573f', tip = '#2f9e6b', tassel = '#c8303a'): AnimalChanges => ({ parts: { horns: { color, accent: tip, tassel } as Partial<AnimalPart> } });
 /** Curly hair between the horns. */
 export const forelock = (color: string, wide = 0.05, long = 0.11): AnimalPart => ({
   on: 'head', color,
@@ -66,7 +77,7 @@ export const COW = mergeAnimal({
     color: '#fbf6ee', muzzle: '#f0b3a6', tail: '#2f282c',
     paint: layers(whole('#fbf6ee', ['tail']), patches('#2f282c', { seed: 4, amount: 0.5, size: 0.17, on: ['trunk', 'neck'] }), (place, u, v) => (place === 'head' && u < 0.6 && Math.abs(v - 0.5) > 0.07 && v > 0.12 && v < 0.88 ? '#2f282c' : null)),
   },
-  face: { eye: [0.34, 0.42], eyeSize: 0.05, white: true, nose: [0.95, 0.017], noseColor: '#8a4c48' },
+  face: { eye: [0.34, 0.42], eyeSize: 0.05, white: true, front: 0.6, nose: [0.95, 0.017], noseColor: '#8a4c48' },
   parts: { horns: cattleHorns([[0.075, 0.07, 0.02], [0.16, 0.1, 0.02], [0.2, 0.19, 0.04]], 0.03), udder: udder() },
 });
 
@@ -98,7 +109,7 @@ export const BULL = COW.extend({
 /** The bull with a hump that pulls carts and ploughs in India. */
 export const OX = ZEBU.extend({
   kind: 'ox', size: 1.05,
-  parts: { udder: null, hump: hump('#cfc0aa', 1.2), horns: cattleHorns([[0.07, 0.075, 0], [0.17, 0.2, -0.03], [0.2, 0.38, 0], [0.13, 0.55, 0.05]], 0.04, '#8d7c70', '#3a2f30') },
+  parts: { udder: null, hump: hump('#f3ead9', 1.2), horns: cattleHorns([[0.07, 0.075, 0], [0.17, 0.2, -0.03], [0.2, 0.38, 0], [0.13, 0.55, 0.05]], 0.04, '#8d7c70', '#3a2f30') },
 });
 
 /** Water buffalo: slate grey, broad and low, with horns swept back like a sickle. */
