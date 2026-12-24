@@ -269,6 +269,26 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
     // Between two blows he stands as if nothing had happened.
     f.gear.falls = (f.gear.falls as number) + 1;
     record(hero, f, m.name, answer, x);
+    bowl(f, x.hit.frame);
+  }
+  /** Somebody who flies into others takes them along, like a ball the pins. */
+  function bowl(f: Fighter, from: number): void {
+    for (const g of foes) {
+      if (g === f || g.down) continue;
+      for (let k = from + 3; k < f.free; k++) {
+        const [p, q] = [f.bones(k), g.bones(k)];
+        if (p.hips[1] < 0.3 || Math.hypot(p.hips[0] - q.hips[0], p.hips[2] - q.hips[2]) > 0.5) continue;
+        if (k < g.free - 2) break;
+        const d = dirTo(hero, g, k);
+        const hit: Hit = { frame: k, at: q.top, dir: d, power: 0.5, kind: 'slam', by: f.name, on: g.name };
+        const e = answerOf('down').perform(g, hero, hit, moveOf('cross'));
+        g.free = e.free ?? k + 30;
+        g.gear.falls = (g.gear.falls as number) + 1;
+        out.hits.push(hit, ...(e.hits ?? []));
+        say(`${f.name} knocks ${g.name} over`, k, g.free, f.name, { hit: k, power: 0.5 });
+        break;
+      }
+    }
   }
   /** Who fell gets up again and goes back to the ring, some of them. */
   function rise(now: number): void {
@@ -328,9 +348,8 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
     const e = comeIn(f, Math.max(f.free, t - 10), 1.3);
     const s = Math.round(Math.max(e - 14, hero.free));
     turnTo(hero, f, s);
-    const answer = m.name === 'swing' ? 'spin' : 'fly far';
-    const x = exchange(hero, f, m, s, { answer: m.name === 'swing' ? 'down' : answer, power: 1 });
-    record(hero, f, m.name, m.name === 'swing' ? 'down' : answer, x);
+    const answer = m.name === 'swing' ? 'down' : 'fly far';
+    record(hero, f, m.name, answer, exchange(hero, f, m, s, { answer, power: 1 }));
     t = hero.free;
   }
   // Nobody stands. He puts his clothes in order and walks out toward the viewer.
