@@ -44,6 +44,17 @@ const l = lead(farmer, cow, 6, 170);          // the cow follows; it wears a 'ha
 // in the picture: <Rope points={l.rope(f)} />
 ```
 
+**Dragged by the rope.** The animal is stubborn, suddenly runs, and drags the person along: big steps, heels dug in, flat on the belly, up again. One line:
+
+```ts
+const ox = animal('ox', { at: [0, 0], facing: FACE.right, wear: ['halter'] }) as Walker;
+const farmer = role('farmer', { at: [-2.2, 0], facing: FACE.right });   // behind it
+const g = runaway(farmer, ox, 0, { to: [22, 0] });                      // way: 'belly' 'slide' (seat) 'skis' 'run'
+// in the picture: <Rope points={g.rope(f)} />. Dust and grooves: g.steps, g.slides, g.hits. They stand again at g.end.
+```
+
+Without the pulling before: `ox.gallopTo([22, 0], 40); const d = farmer.draggedBy(ox, 30, 170);`. Also behind a person, or a point `(f) => [x, y, z]`. Whole scene: `src/examples/Runaway.tsx`.
+
 `pet(who, animal, t, until, 'neck')`, `brush`, `feed`, `milk`, `hug`, `hold` (carry a small one), `landOn(bird, who, t)`. They walk to the right place by themselves and return `start` and `end`. Places to touch: `neck shoulder back flank rump belly forehead cheek muzzle`.
 - A bird sits on `on: 'hand'`, `'arm'` or `'head'`. There is no room on a shoulder: take the arm.
 
@@ -70,13 +81,13 @@ Also: `dog.sit(t, { until })`, `bark`, `wag`, `scratch`, `stalkTo`, `follow(who,
 
 | Want | Command |
 |---|---|
-| Go | `walkTo trotTo canterTo gallopTo([x, z], t)`; several points: `[[2, 0], [4, 3]]` |
+| Go | `walkTo trotTo canterTo gallopTo([x, z], t)`; several points: `[[2, 0], [4, 3]]`, or somebody: `dog.trotTo(boy, t)` |
 | Turn | `turnTo(yaw, t)`, `turnToward(who, t)` |
 | Eat and drink | `graze(t, until)`, `eat(point, t, until)`, `drink(t, until)`, `sniff(t)` |
 | Rest | `lieDown(t, { until })`, `fall(t)` |
 | Strong moves | `rear kick buck paw startle flee(from, t) charge(at, t)`, `leapTo([x, z], t)` |
 | Feeling | `mood('happy', t)`: calm happy proud curious angry scared sad sleepy playful hurt shocked hungry sly |
-| Look, call | `lookAt(who, t)`, `call(t)`; horse: `neigh`; tiger, lion: `roar` |
+| Look, call | `lookAt(who, t)` (people do the same: `boy.lookAt(dog, t)`), `call(t)`; horse: `neigh`; tiger, lion: `roar` |
 | Birds | `flyTo([x, z] or [x, y, z], t)`, `soar([0, 5, -6], 0, 300)`, `peck(t)`, `flutter(t)`, `crow(t)` |
 
 ## For sound, dust and things that are pulled

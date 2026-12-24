@@ -2,15 +2,16 @@
  * Creature: the base of every animal. Like an actor, it takes commands with frame numbers and gives a full pose for any frame.
  * Footsteps are planned first: a foot on the ground never moves, the body travels over it.
  */
-import { EXPRESSIONS, type Actor, type Expression } from '../actor.ts';
+import { DEFAULT_BUILD } from '../design.ts';
+import { EXPRESSIONS, isSomebody, type Actor, type Expression, type Somebody } from '../actor.ts';
 import { nearest } from '../custom.ts';
-import { add, clamp, dist, EASE, forwardOf, lerp, lerp3, mul, ramp, rightOf, sub, wrapPi, type EaseName, type Vec3 } from '../math.ts';
+import { add, clamp, dist, EASE, forwardOf, lerp, lerp3, mul, norm, ramp, rightOf, sub, wrapPi, type EaseName, type Vec3 } from '../math.ts';
 import { mergeAnimal, young, type AnimalChanges, type AnimalDesign, type AnimalFaceState, type FinishedAnimal } from './design.ts';
 import { ANIMAL_GAITS, LEGS, mixGaits, type AnimalGait, type AnimalGaitName, type LegName } from './gaits.ts';
 import { gearNames, gearOf, trunkAt } from './gear.ts';
 import { skinAt, stationAt, type AnimalPose } from './pose.ts';
 import { onHead } from './skin.ts';
-import { rideOn, type Ride, type RideOptions } from './ride.ts';
+import { rideOn, riderAt, type Ride, type RideOptions } from './ride.ts';
 import { makePace, makeWay, paceAt, speedAt, type P2, type Pace, type Way } from './track.ts';
 
 /** Every channel can be keyed directly. Angles are radians, distances are metres of a grown animal. */
@@ -52,7 +53,7 @@ export function defineAnimalMood(name: string, m: Partial<(typeof ANIMAL_MOODS)[
   return name;
 }
 
-export type Point = Vec3 | ((f: number) => Vec3) | Actor | Creature;
+export type Point = Vec3 | ((f: number) => Vec3) | Somebody;
 interface Key { t: number; v: number; ease: EaseName }
 interface Pulse { ch: AnimalChannel; t: number; v: number; in: number; hold: number; out: number; ease: EaseName }
 export interface Footfall { leg: LegName; lift: number; land: number; at: Vec3; yaw: number; /** Extra height, for jumps. */ high: number }
@@ -263,7 +264,9 @@ export abstract class Creature {
    * Go to a place, or through several places. Returns the frame of arrival. A move that starts on the frame the last one ended goes on
    * without a stop: `h.gallopTo([8, 2], h.trotTo([3, 0], 10))` changes from trot to gallop on the way.
    */
-  go(to: P2 | P2[], t: number, o: { gait?: AnimalGaitName; /** Metres per second. */ speed?: number; frames?: number; /** Direction on arrival. */ facing?: number; jumps?: { at: P2; high: number }[] } = {}): number {
+  go(goalOf: P2 | P2[] | Somebody, t: number, o: { gait?: AnimalGaitName; /** Metres per second. */ speed?: number; frames?: number; /** Direction on arrival. */ facing?: number; jumps?: { at: P2; high: number }[]; /** Before somebody it goes to: metres left between them. */ gap?: number } = {}): number {
+    const to = isSomebody(goalOf) ? this.upTo(goalOf, t, o) : goalOf;
+    if (!to) return t;
     const name = o.gait ?? this.gaits.walk;
     let g = this.gaitNamed(name);
     const points = (Array.isArray(to[0]) ? to : [to]) as P2[];
@@ -308,6 +311,35 @@ export abstract class Creature {
     this.touch();
     return m.t1;
   }
+  /** The spot before somebody, so that the nose is `gap` metres away, or null when it is there already. */
+  private upTo(who: Somebody, t: number, o: { gait?: AnimalGaitName; speed?: number; gap?: number }): P2 | null {
+    const b = this.look.build;
+    const nose = (b.length * 0.5 + b.neck.at[0] + b.neck.length * 0.7 + b.head.length * 0.8) * this.size;
+    const now = this.placeAt(t);
+    const v = o.speed ? o.speed / 30 : this.tempo(this.gaitNamed(o.gait ?? this.gaits.walk)).speed;
+    let there = t;
+    let to: P2 = [now.x, now.z];
+    for (let i = 0; i < 6; i++) {
+      const p = who.rootAt(there);
+      const d = Math.hypot(now.x - p[0], now.z - p[2]);
+      const stop = nose + (who.roomFor?.([now.x, 0, now.z], there) ?? 0.2) + (o.gap ?? 0.3);
+      if (d - stop < 0.03) return null;
+      to = [p[0] + ((now.x - p[0]) / d) * stop, p[2] + ((now.z - p[2]) / d) * stop];
+      there = t + (d - stop) / v + 8;
+    }
+    return to;
+  }
+  /** How far from its middle somebody stands who comes from `from`: its outline, long ways and across. */
+  roomFor(from: Vec3, t: number): number {
+    const b = this.look.build;
+    const p = this.placeAt(t);
+    const d: Vec3 = norm([from[0] - p.x, 0, from[2] - p.z]);
+    const f = forwardOf(p.yaw);
+    const c = d[0] * f[0] + d[2] * f[2];
+    const long = (b.length * 0.5 + (c > 0 ? b.neck.at[0] + b.neck.length * 0.7 + b.head.length * 0.8 : 0.12)) * this.size;
+    const wide = Math.max(b.trunk[4][2], b.track[0]) * this.size;
+    return (long * wide) / Math.max(1e-6, Math.hypot(wide * c, long * Math.sqrt(Math.max(0, 1 - c * c))));
+  }
   private contiguous(t: number): Go | undefined {
     const l = this.last();
     return l?.kind === 'go' && Math.abs(t - l.t1) <= 1.01 ? l : undefined;
@@ -321,20 +353,20 @@ export abstract class Creature {
     }
     return Math.max(t, Math.abs(t - l.t1) <= 1.01 ? l.t1 : t);
   }
-  walkTo(to: P2 | P2[], t: number, o: Parameters<Creature['go']>[2] = {}): number {
+  walkTo(to: P2 | P2[] | Somebody, t: number, o: Parameters<Creature['go']>[2] = {}): number {
     return this.go(to, t, { gait: this.gaits.walk, ...o });
   }
-  trotTo(to: P2 | P2[], t: number, o: Parameters<Creature['go']>[2] = {}): number {
+  trotTo(to: P2 | P2[] | Somebody, t: number, o: Parameters<Creature['go']>[2] = {}): number {
     return this.go(to, t, { gait: this.gaits.trot, ...o });
   }
-  canterTo(to: P2 | P2[], t: number, o: Parameters<Creature['go']>[2] = {}): number {
+  canterTo(to: P2 | P2[] | Somebody, t: number, o: Parameters<Creature['go']>[2] = {}): number {
     return this.go(to, t, { gait: this.gaits.canter, ...o });
   }
   /** As fast as it can. */
-  gallopTo(to: P2 | P2[], t: number, o: Parameters<Creature['go']>[2] = {}): number {
+  gallopTo(to: P2 | P2[] | Somebody, t: number, o: Parameters<Creature['go']>[2] = {}): number {
     return this.go(to, t, { gait: this.gaits.run, ...o });
   }
-  runTo(to: P2 | P2[], t: number, o: Parameters<Creature['go']>[2] = {}): number {
+  runTo(to: P2 | P2[] | Somebody, t: number, o: Parameters<Creature['go']>[2] = {}): number {
     return this.gallopTo(to, t, o);
   }
   /** Turn on the spot with real steps. Returns the end frame. */
@@ -935,6 +967,21 @@ export abstract class Creature {
     const high = n ? Math.min(this.seatHigh, 0.02 * this.size) : this.seatHigh;
     return { at: add(s.at, mul(s.y, s.up + high)), dir: s.z, up: s.y };
   }
+  /** On a long or low neck the reins are held nearer, where the arms of the rider reach with bent elbows. */
+  private inReach(t: number, s: { at: Vec3; dir: Vec3; up: Vec3 }, at: Vec3): Vec3 {
+    const b = this.riders.find((r) => !r.seat && t >= r.from && t <= r.until)?.who.build ?? DEFAULT_BUILD;
+    const r = riderAt(this, t, this.has('saddle'));
+    // The lean of the seated body, as in ride.ts.
+    const slope = Math.asin(clamp(s.dir[1], -1, 1));
+    const lean = Math.min(r.lean + r.rock + slope * 0.1 + 0.02, Math.max(0.98, r.lean + 0.1) - Math.max(0, slope) * 1.25);
+    const f = norm([s.dir[0], 0, s.dir[2]]);
+    const shoulders = add(add(s.at, [0, 0.034 + r.up + Math.cos(lean) * b.shoulder, 0]), mul(f, r.up * 0.45 + Math.sin(lean) * b.shoulder));
+    const d = sub(at, shoulders);
+    const l = Math.hypot(...d);
+    // Each hand lies a little inside of its shoulder.
+    const most = Math.sqrt((b.arm * 1.86) ** 2 - (b.chest * 0.92 - 0.055) ** 2);
+    return l <= most ? at : add(shoulders, mul(d, most / l));
+  }
   /** Where the hands hold the reins: above the withers, giving with the neck. */
   reins(t: number): { L: Vec3; R: Vec3; at: Vec3; dir: Vec3 } {
     const p = this.pose(t);
@@ -943,7 +990,7 @@ export abstract class Creature {
     const neck = stationAt(p.neck, 2.6);
     const over = add(neck.at, mul(neck.y, neck.up + 0.055));
     const lap = add(s.at, add(mul(s.dir, 0.3), mul(s.up, 0.2)));
-    const at = lerp3(lap, over, 0.25 + 0.6 * ahead);
+    const at = this.inReach(t, s, lerp3(lap, over, 0.25 + 0.6 * ahead));
     const x = p.withers.x;
     return { L: add(at, mul(x, 0.055)), R: add(at, mul(x, -0.055)), at, dir: s.dir };
   }
@@ -978,6 +1025,12 @@ export abstract class Creature {
       case 'tail': return { at: p.tail[2] ?? p.tail[0], out: [0, 1, 0] };
       default: throw new Error(`There is no spot "${name}" on an animal. Use one of: ${SPOTS.join(', ')}.`);
     }
+  }
+  /** Where a rope is tied: the ring of the halter, or the side of the neck before the shoulder. */
+  tieAt(t: number, side: 'L' | 'R' = 'L'): Vec3 {
+    const p = this.pose(t);
+    if (this.has('halter')) return onHead(p, 0.62, 0, 0.012 * this.size).at;
+    return skinAt(stationAt(p.neck, 0.8), side === 'L' ? 0.27 : 0.73, 0.012).at;
   }
   /** A handful of mane, or the skin before the seat when there is none. */
   grip(t: number, side: 'L' | 'R', n = 0): Vec3 {

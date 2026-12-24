@@ -34,6 +34,9 @@ export function limbPath(l: { a: Vec3; mid: Vec3; end: Vec3 }, n = 22): Vec3[] {
   });
 }
 
+/** Radius of the trouser legs, or 0 for bare legs: a skirt over them lies that much higher. */
+export const trouserRadius = (art: Art): number => (art.legs === false || !art.trousers ? 0 : TROUSER * (art.trousers.wide ?? 1) * Math.max(1, art.limb ?? 1));
+
 /** Fits everything worn round the end of a limb. `path` runs from the shoulder or hip to the hand or foot. */
 export function dressLimb(path: Vec3[], on: 'hand' | 'foot', art: Art): Dressed {
   const list = art.cuffs?.filter((c) => c.on === on) ?? [];

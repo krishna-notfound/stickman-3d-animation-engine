@@ -25,13 +25,14 @@ npm run wear -- boots foot      # something worn, in thirteen poses and both sty
 | `draw.ts` | 2D ink. `paintFace` and `paintMouth` also draw the face of the 3D style |
 | `solid/` | 3D shapes: head, torso, limbs, materials, and `Sculpt`, the shape builder |
 | `shape.ts` | Head and body shapes shared by both styles, skirts, and drawing solid parts as 2D ink |
-| `tailor.ts` `wear.ts` `wardrobe.ts` | Tools for making clothes, layering, and the ready-made pieces |
+| `tailor.ts` `wear.ts` `wardrobe.ts` | Tools for making clothes, layering, and the ready-made pieces. `node scripts/hang-table.ts` measures cloth on bent and sitting bodies |
 | `bands.ts` | Boot shafts, cuffs and bangles: they follow the limb and fit it |
 | `held/` | Clothes and cloth in the hands: `solver` (cloth), `shape` (patterns), `held` (the acts), `ink` and `HeldSolid` (drawing), `Grip` (fingers round things) |
 | `fight/` | Fights. `moves.ts` is the registry, `rig.ts` the body, `script.ts` is `fight()`, `mob.ts` one against many. Look with `node scripts/fight-strip.ts`, measure with `node scripts/fight-table.ts` |
 | `fight/blades/` | Weapons and fights with them. `weapons.ts` is the registry of things, `tool.ts` one weapon in time, `cuts.ts` cuts and parries. Look with `node scripts/blade-strip.ts`, measure with `node scripts/blade-table.ts` |
 | `fight/mounted/` | Fights on horseback. `rider.ts` the body in the saddle, `blows.ts` one blow solved from its contact, `ways.ts` where the animals run, `leave.ts` falls. Look with `node scripts/mounted-strip.ts`, measure with `node scripts/mounted-faults.ts` |
 | `fight/effects/` | Trails, sparks, dust, impacts, fire and energy: flat shapes, one mesh, drawn anew for every frame |
+| `drag.ts` | Somebody dragged by a rope: `actor.draggedBy()`, and `runaway()` in `animals/together.ts`. Measure with `node scripts/drag-strip.ts belly`, `draw` behind it makes a strip |
 | `custom.ts` | Registry of user-defined parts |
 | `Character.tsx` `Character3D.tsx` `Figure.tsx` `hands.tsx` | React components |
 | `animals/` | Animals: `creature.ts` (commands and footsteps), `quadruped.ts` `families.ts` `bird.ts` (bodies), `gaits.ts`, `design.ts`, `kinds/` (looks), `loft.ts` `skin.ts` `gear.ts` (one mesh per animal), `ride.ts` `together.ts` (with people), `herd.ts` |

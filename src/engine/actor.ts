@@ -21,6 +21,7 @@ import {
   type Berth, type Blanket, type Cover, type LieOptions, type Lying,
 } from './rest.ts';
 import type { Held } from './held/held.ts';
+import { draggedBy, type Drag, type DragOptions, type Puller } from './drag.ts';
 
 export type Side = 'L' | 'R';
 export type Eyes = 'normal' | 'wide' | 'happy' | 'closed' | 'squint' | 'wink' | 'angry' | (string & {});
@@ -50,6 +51,13 @@ export type Channel = keyof typeof CHANNELS;
 
 /** World point, body-relative point ({right, up, forward} from the hips), or a function of the frame. */
 export type Target = Vec3 | { right: number; up: number; forward: number } | ((t: number) => Vec3);
+
+/**
+ * Anybody with a head and a place: an actor or an animal. `lookAt`, `turnToward`, `point`, `walkTo` and `standNear` take one of
+ * these, and follow it while it moves. `roomFor` says how far from its middle somebody has to stop.
+ */
+export interface Somebody { headPoint(t: number): Vec3; rootAt(t: number): Vec3; roomFor?(from: Vec3, t: number): number }
+export const isSomebody = (v: unknown): v is Somebody => typeof v === 'object' && v !== null && typeof (v as Somebody).headPoint === 'function' && typeof (v as Somebody).rootAt === 'function';
 
 export interface FootPose { ankle: Vec3; toe: Vec3; planted: boolean; /** Height of the ground below. */ floor?: number }
 export interface LimbPose { a: Vec3; mid: Vec3; end: Vec3 }
@@ -199,6 +207,8 @@ interface Pulse { ch: Channel; t: number; v: number; in: number; hold: number; o
 interface FootEvent { lift: number; land: number; pos: Vec3; yaw: number; height: number; heel: number }
 interface HandMove { t: number; in: number; end: number; out: number; target: Target; ease: EaseName; arc: number; /** It holds the edge of the blanket. */ holds?: boolean }
 interface Gaze { t: number; target: Target | null }
+/** A floor spot, or somebody to walk up to. */
+export type Goal = [number, number] | Somebody;
 
 /** Who someone is: how they move, rest, react and speak. Give these to `actor({ ... })`, or set them as fields of a class. */
 export interface Personality {
@@ -400,11 +410,16 @@ export class Actor implements Personality {
 
   // ---------------------------------------------------------------- locomotion
 
-  /** Walk to [x, z], starting at `t`. Returns the frame of arrival. */
-  walkTo(to: [number, number], t: number, o: { style?: WalkStyle; turn?: boolean; frames?: number; armSwing?: number } = {}): number {
+  /**
+   * Walk to [x, z], or up to a person or an animal, starting at `t`. Returns the frame of arrival.
+   * With somebody as the goal they stop `gap` metres before them, where those are on arrival.
+   */
+  walkTo(goalOf: Goal, t: number, o: { style?: WalkStyle; turn?: boolean; frames?: number; armSwing?: number; gap?: number } = {}): number {
     const style = o.style ?? this.trait('walkStyle');
     const g = GAITS[style];
     if (!g) throw unknown('walk style', style, Object.keys(GAITS), 'defineWalk');
+    const to = isSomebody(goalOf) ? this.upTo(goalOf, t, g, o) : goalOf;
+    if (!to) return t;
     const from: Vec3 = [monotone(this.pathX, t), 0, monotone(this.pathZ, t)];
     const goal: Vec3 = [to[0], 0, to[1]];
     const D = dist(from, goal);
@@ -468,6 +483,24 @@ export class Actor implements Personality {
     return this.touch(), end;
   }
 
+  /** The spot before somebody who may be on the move, or null for one who is there already. */
+  private upTo(who: Somebody, t: number, g: Gait, o: { frames?: number; gap?: number }): [number, number] | null {
+    const from: Vec3 = [monotone(this.pathX, t), 0, monotone(this.pathZ, t)];
+    const F = o.frames ?? g.frames / this.trait('quickness');
+    let there = t;
+    let to: [number, number] = [from[0], from[2]];
+    let D = 0;
+    for (let i = 0; i < 6; i++) {
+      const p = who.rootAt(there);
+      const d = Math.hypot(from[0] - p[0], from[2] - p[2]);
+      const stop = (who.roomFor?.(from, there) ?? 0.3) + (o.gap ?? 0.5);
+      D = d - stop;
+      if (D < 0.02) return null;
+      to = [p[0] + ((from[0] - p[0]) / d) * stop, p[2] + ((from[2] - p[2]) / d) * stop];
+      there = t + (D / (g.step * (this.build.leg / DEFAULT_BUILD.leg)) + 1) * F;
+    }
+    return to;
+  }
   /** The first place on a way where the floor drops or rises too much for a step. */
   private cliff(from: Vec3, goal: Vec3, D: number): { d: number; up: boolean } | null {
     if (this.flat) return null;
@@ -522,6 +555,13 @@ export class Actor implements Personality {
   /** Ride an animal, or sit on whatever carries people: `hero.ride(horse, 0, 200)`. Give the animal its moves first. */
   ride<O, R>(animal: Rideable<O, R>, from: number, until = Infinity, o?: O): R {
     return animal.carry(this, from, until, o);
+  }
+  /**
+   * Hold a rope and be dragged behind an animal, a person or a moving point: big steps, heels dug in, then on the belly, and up again.
+   * Give the one who pulls its way first: `ox.gallopTo([14, 0], 40); const d = farmer.draggedBy(ox, 30, 170);`. Draw `<Rope points={d.rope(f)} />`.
+   */
+  draggedBy(puller: Puller, from: number, until: number, o?: DragOptions): Drag {
+    return draggedBy(this, puller, from, until, o);
   }
   /** For whatever carries people: take over the body between two frames. */
   carriedBy(c: Carrier): this {
@@ -584,17 +624,17 @@ export class Actor implements Personality {
 
   // ---------------------------------------------------------------- attention and face
 
-  /** Look at a point, another actor's head, or `null` to look ahead again. */
   /**
-   * Turn toward the person or thing you talk to, body and eyes, but stay a little open to the viewer, so the face can be read.
+   * Turn toward the person, animal or thing you talk to, body and eyes, but stay a little open to the viewer, so the face can be read.
    * `open` 0 faces them fully, 1 faces the viewer. Someone behind you is turned to over the nearer shoulder. Returns the end frame.
    */
-  turnToward(target: Vec3 | ((t: number) => Vec3) | Actor, t: number, o: { open?: number; frames?: number } = {}): number {
+  turnToward(target: Vec3 | ((t: number) => Vec3) | Somebody, t: number, o: { open?: number; frames?: number } = {}): number {
     this.lookAt(target, t - 2);
-    return this.turnTo(towardYaw(this.rootAt(t), target instanceof Actor ? target.rootAt(t) : typeof target === 'function' ? target(t) : target, o.open), t, o.frames);
+    return this.turnTo(towardYaw(this.rootAt(t), isSomebody(target) ? target.rootAt(t) : typeof target === 'function' ? target(t) : target, o.open), t, o.frames);
   }
-  lookAt(target: Target | Actor | null, t: number): this {
-    const tg = target instanceof Actor ? (f: number) => target.headPoint(f) : target;
+  /** Look at a point, the head of a person or an animal, or `null` to look ahead again. */
+  lookAt(target: Target | Somebody | null, t: number): this {
+    const tg = isSomebody(target) ? (f: number) => target.headPoint(f) : target;
     this.looks.push({ t, target: tg });
     this.looks.sort((a, b) => a.t - b.t);
     return this.touch();
@@ -779,9 +819,9 @@ export class Actor implements Personality {
     return k;
   }
 
-  /** Point at something and hold. */
-  point(target: Target | Actor, t: number, hold = 24, side?: Side): this {
-    if (target instanceof Actor) {
+  /** Point at something, or at a person or an animal, and hold. */
+  point(target: Target | Somebody, t: number, hold = 24, side?: Side): this {
+    if (isSomebody(target)) {
       const who = target;
       target = (f: number) => who.headPoint(f);
     }
@@ -1376,9 +1416,12 @@ export class Actor implements Personality {
   }
 
   /** Where to stand so `target` is comfortably in reach, coming from the current side. */
-  standNear(target: Vec3, t: number, gap = 0.34): [number, number] {
+  standNear(target: Vec3 | Somebody, t: number, gap = 0.34): [number, number] {
     const from: Vec3 = [monotone(this.pathX, t), 0, monotone(this.pathZ, t)];
-    const flat: Vec3 = [target[0], 0, target[2]];
+    const near = isSomebody(target);
+    const p = near ? target.rootAt(t) : target;
+    if (near) gap += target.roomFor?.(from, t) ?? 0.3;
+    const flat: Vec3 = [p[0], 0, p[2]];
     const d = sub(from, flat);
     const l = Math.max(1e-4, dist(from, flat));
     return [flat[0] + (d[0] / l) * gap, flat[2] + (d[2] / l) * gap];

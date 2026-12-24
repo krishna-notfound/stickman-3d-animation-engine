@@ -382,7 +382,11 @@ export function tailor(w: Work) {
         path.push(on(f(0), f(1), points[0][2] === undefined ? undefined : f(2)));
       }
       if (!o.loop) path.push(on(...points[points.length - 1]));
+      // An end that falls far below the waist hangs with the cloth there. Fixed to the back it would stand out like a stick when they bend.
+      const free = !o.loop && points.some((q) => q[1] < -0.2);
+      if (free) s.hang = true;
       s.tube(path, radius, { color, shine: o.shine, ink: o.ink }, { loop: o.loop });
+      if (free) s.hang = false;
       return T;
     },
   };
