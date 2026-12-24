@@ -7,6 +7,7 @@ import type { Actor } from '../actor.ts';
 import { nearest } from '../custom.ts';
 import { add, clamp, lerp, mul, norm, rightOf, seeded, type Vec3 } from '../math.ts';
 import { getUp } from './falls.ts';
+import { boltsOf, type Bolt } from './hero.ts';
 import { allActs, allAnswers, allMoves, answerOf, findAct, findAnswer, findMove, movesOf, styleOf, type AnswerName, type Hit, type Move, type StanceName, type StyleName, type Zone } from './moves.ts';
 import { Fighter, type Place } from './rig.ts';
 import { flatDist } from './space.ts';
@@ -21,6 +22,8 @@ export interface Best { frame: number; from: number; to: number; at: Vec3; why: 
 export interface Fight {
   hits: Hit[]; beats: Beat[]; end: number; best: Best[];
   a: Fighter; b: Fighter;
+  /** Energy and fire that left somebody's hands: where they are on every frame, for whoever draws them. */
+  bolts: Bolt[];
   /** The beats as text, to print, to change and to give back as `beats`. */
   script: string[];
 }
@@ -97,6 +100,7 @@ export class Ring {
   t: number;
   tempo: number;
   /** The last blow, for combinations. */
+  private fromAbove: Fighter | null = null;
   private last: { who: Fighter; next: number } | null = null;
   names: [string, string];
   /** Frames before the next attack may start after the last one landed. */
@@ -123,10 +127,12 @@ export class Ring {
   fighter(i: 0 | 1): Fighter { return i ? this.b : this.a; }
   other(f: Fighter): Fighter { return f === this.a ? this.b : this.a; }
   /** Both take their stance, at a good distance. Returns when ready. */
-  ready(t = this.t, gap = 1.6): number {
+  ready(t = this.t, gap = 1.6, enters?: { who: Fighter; air: boolean }): number {
     const D = flatDist(this.a.rootAt(t), this.b.rootAt(t));
+    if (enters) gap = D;
     let end = t;
     for (const [f, delay] of [[this.a, 0], [this.b, 5]] as const) {
+      if (enters?.air && enters.who === f) { this.fromAbove = f; continue; }
       const o = this.other(f);
       const p = f.rootAt(t);
       const d = dirTo(f, o, t);
@@ -140,7 +146,7 @@ export class Ring {
       f.free = e + 4;
       end = Math.max(end, f.free);
     }
-    return (this.t = end);
+    return (this.t = enters ? enters.who.free : end);
   }
   /** Turn to each other again and close or open the distance, when it is needed. */
   settle(f: Fighter, t: number, gap?: number): number {
@@ -205,7 +211,7 @@ export class Ring {
     return end;
   }
   finish(until: number, stays: (f: Fighter) => boolean): void {
-    for (const f of [this.a, this.b]) f.hold(f.down && stays(f) ? 1e6 : Math.max(until, f.free));
+    for (const f of [this.a, this.b]) f.hold(f.down && stays(f) ? 1e6 : Math.max(until, f.free), f === this.fromAbove ? { in: 0 } : {});
   }
 }
 const near = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
@@ -280,25 +286,32 @@ export function playBeats(ring: Ring, beats: string[]): void {
  */
 export function fight(A: Actor, B: Actor, o: FightOptions): Fight {
   const style = styleOf(o.style ?? 'street');
-  const perform = (seconds?: number): Ring => {
+  const perform = (seconds?: number, variant = 0): Ring => {
     const ring = new Ring(A, B, o);
-    let t = ring.ready();
+    // An entrance as the first beat: a leap or a dash needs the whole way.
+    const first = o.beats?.length ? clauses(o.beats[0], ring.names, 0)[0] : undefined;
+    const act = first && look(findAct, first.words);
+    let t = ring.ready(o.from, 1.6, act?.enters ? { who: ring.fighter(first!.who), air: act.enters === 'air' } : undefined);
     for (const f of [ring.a, ring.b]) if (style.prepare) { f.free = style.prepare(f, ring.other(f), Math.max(o.from, f.free - 4)); t = Math.max(t, f.free); }
-    ring.t = Math.max(ring.t, t);
+    ring.t = act?.enters ? ring.t : Math.max(ring.t, t);
     if (o.beats) playBeats(ring, o.beats);
-    else compose(ring, { ...o, seconds });
+    else compose(ring, { ...o, seconds }, variant);
     return ring;
   };
   const wish = o.seconds ?? 10;
   let ring = perform(wish);
-  // A long throw at the end makes it longer than asked: write it again with less in the middle, and keep the nearest.
-  if (!o.beats) for (let i = 1, ask = wish; i < 9; i++) {
-    const off = (r: Ring) => (Math.max(r.t, r.a.free, r.b.free) - o.from) / 30 - wish;
-    if (Math.abs(off(ring)) < 0.7) break;
-    ask = Math.max(3, ask - off(ring) * 0.7);
-    const other = perform(ask);
-    if (Math.abs(off(other)) < Math.abs(off(ring))) ring = other;
-    else ask += 0.35 * i;
+  // Written several times, with more or less in the middle and other choices, until the length is right and every blow arrives.
+  // The first good one is taken, so the same wish always gives the same fight.
+  if (!o.beats) {
+    const off = (q: Ring) => (Math.max(q.t, q.a.free, q.b.free) - o.from) / 30 - wish;
+    const faults = (q: Ring) => Math.max(0, Math.abs(off(q)) - 0.7) + 15 * short(q);
+    let least = faults(ring);
+    for (let i = 1, ask = wish - off(ring) * 0.7; i < 12 && least > 0.35; i++) {
+      const other = perform(Math.max(3, ask), i >> 1);
+      const n = faults(other);
+      if (Math.abs(off(other)) > 0.7) ask -= off(other) * 0.5;
+      if (n < least) [ring, least] = [other, n];
+    }
   }
   const won = o.winner === 'none' ? null : o.winner === 'b' ? ring.b : o.winner === 'a' ? ring.a : ring.a.down && !ring.b.down ? ring.b : ring.b.down && !ring.a.down ? ring.a : null;
   let end = Math.max(ring.t, ring.a.free, ring.b.free);
@@ -308,15 +321,29 @@ export function fight(A: Actor, B: Actor, o: FightOptions): Fight {
   ring.finish(end, () => !o.rise);
   ring.hits.sort((x, y) => x.frame - y.frame);
   for (const f of [ring.a, ring.b]) f.actor.log.push({ t: o.from, kind: 'fight', until: end });
-  return { hits: ring.hits, beats: ring.beats, end, best: ring.best, a: ring.a, b: ring.b, script: ring.beats.map((b) => b.text) };
+  return { hits: ring.hits, beats: ring.beats, end, best: ring.best, bolts: [...boltsOf(ring.a), ...boltsOf(ring.b)], a: ring.a, b: ring.b, script: ring.beats.map((b) => b.text) };
 }
 
+/** The blow that stays furthest from its target, in metres beyond what the eye forgives. */
+function short(ring: Ring): number {
+  let worst = 0;
+  for (const h of ring.hits) {
+    if (h.missed || (h.kind !== 'punch' && h.kind !== 'kick' && h.kind !== 'block')) continue;
+    const a = h.by === ring.a.name ? ring.a : ring.b;
+    const far = (p: Vec3) => Math.hypot(p[0] - h.at[0], p[1] - h.at[1], p[2] - h.at[2]);
+    const c = a.bones(h.frame);
+    const reach = Math.min(far(a.handAt(h.frame, 'L')), far(a.handAt(h.frame, 'R')), far(a.footAt('L', h.frame).p), far(a.footAt('R', h.frame).p), far(c.headBase) - a.build.head);
+    const tooFar = (['L', 'R'] as const).map((s) => { const p = a.handAt(h.frame, s); const q = a.shoulder(h.frame, s); return far(p) < 0.05 ? Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) - a.build.arm * 2.3 : 0; });
+    if (reach < 0.05) worst = Math.max(worst, ...tooFar);
+  }
+  return Math.max(0, worst - 0.02);
+}
 /**
  * The shape of a good fight: they measure each other, test, exchange, the one who will win gets into trouble, turns it round,
  * and ends it with one clear blow. Fast parts are short and stand between still ones.
  */
-function compose(ring: Ring, o: FightOptions): void {
-  const r = seeded((o.seed ?? 1) * 7919 + 13);
+function compose(ring: Ring, o: FightOptions, variant: number): void {
+  const r = seeded((o.seed ?? 1) * 7919 + 13 + variant * 101);
   const style = o.style ?? 'street';
   const pool = movesOf(style).filter((m) => (m.often ?? 1) > 0);
   if (!pool.length) throw new Error(`The style "${style}" has no moves yet. Use one of: ${['street', 'boxing', 'martial', 'hero', 'mass'].filter((s) => movesOf(s).length).join(', ')}.`);

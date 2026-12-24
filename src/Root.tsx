@@ -4,7 +4,7 @@ import { Composition, Folder } from 'remotion';
 import { Actions, CastSheet, GALLERY_FRAMES, Turnaround } from './sheets/Sheets';
 import { Heads, Options, Poses, Talking, Wardrobe } from './sheets/Studio';
 import { Loose, Pairs, Solo } from './sheets/Acting';
-import { FightView } from './sheets/Fights';
+import { FightView, MobView } from './sheets/Fights';
 import { Crowd } from './examples/Crowd';
 import { Invented } from './examples/Invented';
 
@@ -26,6 +26,7 @@ export const RemotionRoot: React.FC = () => (
     </Folder>
     <Folder name="Fights">
       {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Fight-${style}`} component={FightView} width={960} height={640} fps={30} durationInFrames={400} defaultProps={{ style }} />)}
+      {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Mob-${style}`} component={MobView} width={960} height={540} fps={30} durationInFrames={500} defaultProps={{ style }} />)}
     </Folder>
     <Folder name="Sheets">
       <Composition id="Cast" component={CastSheet} width={1920} height={1320} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: false }} />

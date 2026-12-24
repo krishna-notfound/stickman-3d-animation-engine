@@ -3,6 +3,8 @@ import '../src/engine/fight/all.ts';
 import { actor, type Actor, type Pose } from '../src/engine/actor.ts';
 import { measure } from '../src/engine/fight/check.ts';
 import { allActs, allAnswers, allMoves, defineMove, moveOf } from '../src/engine/fight/moves.ts';
+import { heroLanding, stopHeavy, superJump } from '../src/engine/fight/hero.ts';
+import { mob } from '../src/engine/fight/mob.ts';
 import { exchange, fight, fightWords, type FightOptions } from '../src/engine/fight/script.ts';
 import { Fighter } from '../src/engine/fight/rig.ts';
 import { bodySpot, dirTo, headSpot } from '../src/engine/fight/strikes.ts';
@@ -61,9 +63,9 @@ const joints = (p: Pose): Vec3[] => [p.hips, p.torsoTop, p.headCenter, p.armL.mi
     long = Math.max(long, r.end / 30);
     if ((winner === 'a' ? r.b : r.a).down && !(winner === 'a' ? r.a : r.b).down) ended++;
   }
-  check('whole fights: blows arrive', w.reach < 0.1, `${total} fights, ${beats} beats, worst ${cm(w.reach)} (${where.reach})`);
+  check('whole fights: blows arrive', w.reach < 0.075, `${total} fights, ${beats} beats, worst ${cm(w.reach)} (${where.reach})`);
   check('whole fights: limbs stay outside', w.through < 0.075, `worst ${cm(w.through)} (${where.through})`);
-  check('whole fights: heads and bodies keep apart', w.crowd < 0.18, `worst ${cm(w.crowd)} (${where.crowd})`);
+  check('whole fights: heads and bodies keep apart', w.crowd < 0.1, `worst ${cm(w.crowd)} (${where.crowd})`);
   check('whole fights: standing feet do not slide', w.slide < 0.004, `worst ${cm(w.slide)} (${where.slide})`);
   check('whole fights: no jumps', w.jump < 1.05, `fastest joint ${cm(w.jump)} per frame (${where.jump})`);
   check('whole fights: nobody in the ground', w.sunk < 0.01, `worst ${cm(w.sunk)} (${where.sunk})`);
@@ -137,6 +139,61 @@ const joints = (p: Pose): Vec3[] => [p.hips, p.torsoTop, p.headCenter, p.armL.mi
   const t = fight(c, d, { from: 0, place: { tables: [{ at: [2.4, 0, 0], height: 0.6 }] }, beats: ['a uppercut!! > b table'] });
   const on = t.hits.find((h) => h.kind === 'crash')!;
   check('through a table at the frame of the crash', !!on && Math.abs(d.pose(on.frame).hips[1] - 0.6 - 0.12) < 0.04 && dist(d.pose(t.end).hips, [2.4, 0.12, 0]) < 0.15, `hips ${cm(d.pose(on.frame).hips[1])} high on the hit`);
+}
+// ---- one against many
+{
+  const w = { through: 0, crowd: -9, slide: 0, jump: 0, foes: -9 };
+  const where: Record<string, string> = {};
+  let [n, short, long, lying] = [0, 99, 0, 0];
+  for (const count of [3, 4, 6]) for (const finish of ['ground punch', 'last one', 'run away'] as const) for (let seed = 1; seed <= 4; seed++) {
+    const hero = actor({ at: [0, 0], facing: 0.3, seed });
+    const foes = Array.from({ length: count }, (_, i) => actor({ at: [(i % 2 ? -1 : 1) * (4 + i * 0.6), -0.6 * (i % 3) + 0.2], facing: i % 2 ? Math.PI / 2 : -Math.PI / 2, seed: i + 2 }));
+    const r = mob(hero, foes, { from: 0, seconds: 14, seed, finish });
+    const held = r.beats.filter((q) => q.move && (moveOf(q.move).holds || q.answer === 'catch' || q.text.includes('each other')));
+    const skip = (f: number) => held.some((q) => f >= q.frame && f <= q.end);
+    const tag = `${count} foes, ${finish}, seed ${seed}`;
+    for (const [i, f] of r.foes.entries()) {
+      const c = measure(r.hero, f, [], 0, r.end, skip);
+      for (const k of ['through', 'crowd', 'slide', 'jump'] as const) if (c[k].worst > w[k]) { w[k] = c[k].worst; where[k] = `${tag}, frame ${c[k].frame}`; }
+      for (const g of r.foes.slice(i + 1)) { const q = measure(f, g, [], 0, r.end, (x) => skip(x) || f.bones(x).trunk.u[1] < 0.5 || g.bones(x).trunk.u[1] < 0.5); if (q.crowd.worst > w.foes) { w.foes = q.crowd.worst; where.foes = `${tag}, frame ${q.crowd.frame}`; } }
+    }
+    n++;
+    short = Math.min(short, r.end / 30);
+    long = Math.max(long, r.end / 30);
+    if (!r.hero.down && (finish === 'run away' || r.foes.every((f) => f.down))) lying++;
+  }
+  check('one against many: limbs stay outside', w.through < 0.08, `${n} fights, worst ${cm(w.through)} (${where.through})`);
+  check('one against many: he has room', w.crowd < 0.12, `worst ${cm(w.crowd)} (${where.crowd})`);
+  check('one against many: they do not run into each other', w.foes < 0.15, `worst ${cm(w.foes)} (${where.foes})`);
+  check('one against many: feet and jumps', w.slide < 0.004 && w.jump < 1.05, `slide ${cm(w.slide)} (${where.slide}), fastest ${cm(w.jump)} (${where.jump})`);
+  check('one against many: he stands at the end, about in time', lying === n && short > 10.5 && long < 18.5, `${lying} of ${n}, ${short.toFixed(1)} to ${long.toFixed(1)} s of 14`);
+}
+// ---- heroes
+{
+  const [a] = pair(1);
+  const h = new Fighter(a, 0, { name: 'hero' });
+  const l = heroLanding(h, 4);
+  const s = superJump(h, Math.ceil(l.end), [3, 0]);
+  h.hold(s.end);
+  const p = a.pose(l.hit);
+  const q = a.pose(s.hit);
+  const fist = (x: Pose) => Math.min(x.armL.end[1], x.armR.end[1]);
+  const knee = (x: Pose) => Math.min(x.legL.mid[1], x.legR.mid[1]);
+  check('a hero lands on one knee and a fist', fist(p) < 0.06 && knee(p) < 0.12 && fist(q) < 0.06 && knee(q) < 0.12 && Math.abs(q.root[0] - 3) < 0.02, `fist ${cm(fist(p))}, knee ${cm(knee(p))}, after the leap ${cm(fist(q))} and ${cm(knee(q))}`);
+  const top = Math.max(...Array.from({ length: s.hit }, (_, i) => a.pose(i).hips[1]).slice(Math.ceil(l.end)));
+  check('a leap goes high', top > 1.2, `${cm(top)}`);
+  const [c] = pair(1);
+  const g = new Fighter(c, 0, { name: 'hero' });
+  const stop = stopHeavy(g, 4, { dir: [-1, 0, 0] });
+  g.hold(stop.end);
+  let off = 0;
+  for (let f = stop.hit; f < stop.end - 14; f++) { const x = c.pose(f); off = Math.max(off, Math.min(dist(x.armL.end, stop.front(f)), dist(x.armR.end, stop.front(f)))); }
+  const v = [stop.front(stop.hit - 1), stop.front(stop.hit), stop.front(stop.hit + 1)];
+  check('something heavy stops at his hand', off < 0.02 && dist(v[0], v[1]) > dist(v[1], v[2]) && dist(stop.front(stop.end), stop.front(stop.end - 10)) < 1e-6, `hand off by ${cm(off)}, ${cm(dist(v[0], v[1]))} per frame before`);
+  const [d, e] = pair(2.6);
+  const r = fight(d, e, { from: 0, style: 'hero', beats: ['a energy blast > b fly'] });
+  const bolt = r.bolts[0];
+  check('energy leaves the hands and arrives on the hit', r.bolts.length === 1 && dist(bolt.at(bolt.arrive), r.hits[0].at) < 0.02 && bolt.arrive === r.hits[0].frame && dist(bolt.at(bolt.release), r.a.handAt(bolt.release, 'front')) < 0.12, `released at ${bolt?.release}, there at ${bolt?.arrive}`);
 }
 // ---- a move from somewhere else plugs in
 {

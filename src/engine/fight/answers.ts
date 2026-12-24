@@ -98,7 +98,7 @@ defineAnswer('stagger', { perform: (b, a, hit) => {
     b.pulse('sway', t + i * F, (i % 2 ? -0.16 : 0.16) * k, F * 0.5, 0, F * 0.7, 'inOut').pulse('h', t + (i + 1) * F - 1, -0.05, 2, 0, F - 2);
   }
   // Arms look for balance, one after the other.
-  HALVES.forEach((h, i) => b.hand(h, t, t + 4 + i * 2, (f) => { const c = b.bones(f); const w = (f - t) * 0.42 + i * Math.PI; const s = b.side(h) === 'R' ? 1 : -1; return add(b.shoulder(f, h), add(mul(c.trunk.r, s * (0.36 + 0.06 * Math.sin(w))), add(mul(c.trunk.u, 0.02 + 0.2 * Math.sin(w)), mul(c.trunk.f, 0.16 + 0.12 * Math.cos(w))))); }, { ease: 'out' }));
+  HALVES.forEach((h, i) => b.hand(h, t, t + 4 + i * 2, (f) => { const c = b.bones(f); const w = (f - t) * 0.42 + i * Math.PI; const s = b.side(h, f) === 'R' ? 1 : -1; return add(b.shoulder(f, h), add(mul(c.trunk.r, s * (0.36 + 0.06 * Math.sin(w))), add(mul(c.trunk.u, 0.02 + 0.2 * Math.sin(w)), mul(c.trunk.f, 0.16 + 0.12 * Math.cos(w))))); }, { ease: 'out' }));
   sore(b, t, 0.6);
   const end = t + steps * F;
   guard(b, end, end + 13);
@@ -227,7 +227,7 @@ defineAnswer('giveup', { down: true, words: ['gives up', 'surrenders', 'begs'], 
   b.set(t, t + 8, { lean: -0.1, hip: 0, twist: 0, look: 1 });
   const on = kneel(b, t + 14, 11);
   b.set(on - 4, on + 6, { lean: 0.12 });
-  for (const h of HALVES) b.hand(h, on, on + 8, (f) => { const c = b.bones(f); const s = b.side(h) === 'R' ? 1 : -1; return add(add(c.hips, mul(c.trunk.u, 0.42 + 0.02 * Math.sin(f * 0.6))), add(mul(c.trunk.f, 0.3), mul(c.trunk.r, 0.022 * s))); });
+  for (const h of HALVES) b.hand(h, on, on + 8, (f) => { const c = b.bones(f); const s = b.side(h, f) === 'R' ? 1 : -1; return add(add(c.hips, mul(c.trunk.u, 0.42 + 0.02 * Math.sin(f * 0.6))), add(mul(c.trunk.f, 0.3), mul(c.trunk.r, 0.022 * s))); });
   b.down = true;
   return { free: on + 10 };
 } });
@@ -241,17 +241,23 @@ defineAnswer('block', { avoids: true, kind: 'block', words: ['guards', 'covers']
   const t = Math.max(h - 6, b.start);
   const stay = planned(b, h, dirTo(a, b, h), 0);
   b.cut(t);
-  if (Math.hypot(stay[0] - b.rootAt(h)[0], stay[1] - b.rootAt(h)[2]) > 0.03) shuffle(b, t, stay, h - t, { yaw: b.value('yaw', h) });
   const d = flat(hit.dir);
   const high = hit.at[1] > b.shoulder(h, 'front')[1] - 0.12;
   const R = rightOfDir(d);
   b.set(t, h - 1, { hip: -0.25, twist: 0, lean: high ? 0.02 : 0.2, h: b.build.hip - 0.11, alive: 0 }, 'out');
+  // The head behind the arms, not in them: whoever still leaned back when the blow began stands further away now.
+  const lean = sub(b.headAt(h), b.rootAt(h));
+  const way = dirTo(a, b, h);
+  if (high) { const k = dot(sub(hit.at, [stay[0], 0, stay[1]]), way) + b.build.head + 0.12 - dot(lean, way); stay[0] += way[0] * k; stay[1] += way[2] * k; }
+  if (Math.hypot(stay[0] - b.rootAt(h)[0], stay[1] - b.rootAt(h)[2]) > 0.03) shuffle(b, t, stay, h - t, { yaw: b.value('yaw', h) });
   // Both forearms stand where the blow arrives: the front one takes it, the other one is behind it.
   HALVES.forEach((q, i) => {
     const k = b.side(q) === 'R' ? -1 : 1;
     const up = high ? 0.12 : -0.02;
     b.hand(q, t, h - 1, add(hit.at, add(mul(R, 0.055 * k), add([0, up + i * 0.02, 0], mul(d, 0.045 + i * 0.03)))), { ease: 'out', elbow: [0.45, -1, 0.35] });
   });
+  // Then the arms go with the body.
+  HALVES.forEach((q) => b.hand(q, h + 1, h + 5, { right: q === 'front' ? -0.05 : 0.07, up: high ? 0.62 : 0.36, forward: 0.3 }, { ease: 'out', elbow: [0.45, -1, 0.35] }));
   b.face('effort', t, 0.4).face('angry', h + 10, 0);
   give(b, h, hit, 0.6 + hit.power);
   guard(b, h + 6, h + 14);
@@ -278,12 +284,12 @@ export const handOf = (a: Fighter, t: number, at: Vec3): Half => { const far = (
 defineAnswer('duck', { avoids: true, words: ['ducks', 'goes under'], perform: (b, a, hit) => {
   const h = hit.frame;
   const t = Math.max(h - 7, b.start);
-  const to = planned(b, h, dirTo(a, b, h), 0.26);
+  const to = planned(b, h, dirTo(a, b, h), 0.38);
   b.cut(t);
   const q = felt(b, h, hit.dir);
   const away = Math.abs(q.r) > 0.3 ? -Math.sign(q.r) : 1;
   // Straight down with the knees, under the arm, and up on the other side.
-  b.set(t, h - 1.5, { h: b.build.hip * 0.42, lean: 0.8, sway: 0.1 * away, hip: -0.2, neckF: 0.12, headPitch: -0.35, alive: 0 }, 'out');
+  b.set(t, h - 1.5, { h: b.build.hip * 0.42, lean: 0.7, sway: 0.1 * away, hip: -0.2, neckF: 0.12, headPitch: -0.35, alive: 0 }, 'out');
   b.set(h + 1, h + 6, { sway: -0.2 * away });
   for (const k of HALVES) b.hand(k, t, h - 1, { right: k === 'front' ? -0.13 : 0.13, up: 0.42, forward: 0.3 }, { ease: 'out' });
   b.go(t, h - 1, to);

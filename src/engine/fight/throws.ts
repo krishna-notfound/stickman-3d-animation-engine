@@ -84,14 +84,14 @@ function shoulder(high: boolean) {
     a.set(H + 1, H + 9, { h: a.build.hip * 0.66, lean: 0.35, hip: 0, twist: 0, look: 0 });
     a.set(H + 9, H + 17, { h: a.build.hip * 0.95, lean: 0.95 }, 'inOut').set(H + 17, H + 24, { h: a.build.hip * 0.72, lean: 0.85 }, 'in');
     // Both hold the same arm.
-    const grip = (f: number): Vec3 => { const k = a.bones(f); const w = smooth((f - H - 8) / 14); return add(k.hips, add(mul(k.trunk.u, lerp(0.5, 0.42, w)), add(mul(k.trunk.f, lerp(0.22, 0.42, w)), mul(k.trunk.r, 0.1 * a.m)))); };
-    a.hand('front', H, H + 7, grip, { elbow: [0.8, -0.3, 0] }).hand('back', H, H + 8, (f) => add(grip(f), mul(a.bones(f).trunk.r, 0.1 * a.m)), { elbow: [0.8, -0.3, 0] });
+    const grip = (f: number): Vec3 => { const k = a.bones(f); const w = smooth((f - H - 8) / 14); return add(k.hips, add(mul(k.trunk.u, lerp(0.5, 0.42, w)), add(mul(k.trunk.f, lerp(0.22, 0.42, w)), mul(k.trunk.r, 0.1 * a.mAt(f))))); };
+    a.hand('front', H, H + 7, grip, { elbow: [0.8, -0.3, 0] }).hand('back', H, H + 8, (f) => add(grip(f), mul(a.bones(f).trunk.r, 0.1 * a.mAt(f))), { elbow: [0.8, -0.3, 0] });
     b.set(H, H + 8, { lean: 0.35, h: b.build.hip - 0.03, look: 0, alive: 0, hip: 0, twist: 0 });
     b.go(H, H + 8, ahead(q, c.dir, -0.1));
     b.hand('front', H, H + 5, grip).hand('back', H, H + 6, { right: 0.36, up: 0.5, forward: 0.2 });
     const d = mul(c.dir, -1);
     const [t0, t1] = [H + 8, H + 24];
-    const to = ahead([inTo[0], 0, inTo[1]], d, 1.22);
+    const to = ahead([inTo[0], 0, inTo[1]], d, 1.42);
     over(a, b, t0, t1, to, high ? 0.72 : 0.42);
     b.hand('front', t0, t0 + 2, grip).hand('front', t1 - 5, t1, { right: -0.4, up: 0.6, forward: 0.2 });
     const free = landing(b, t1, d, 0.16);
@@ -123,7 +123,8 @@ defineMove('spin throw', {
     const out = start + N;
     const p = a.rootAt(H);
     // By the feet, round and round, faster and faster.
-    const angle = (f: number) => { const u = clamp((f - H - 4) / (out - H - 4), 0, 1.4); return turns * Math.PI * 2 * (0.45 * u + 0.55 * u * u) * a.m; };
+    const m = a.m;
+    const angle = (f: number) => { const u = clamp((f - H - 4) / (out - H - 4), 0, 1.06); return turns * Math.PI * 2 * (0.45 * u + 0.55 * u * u) * m; };
     a.key('yaw', H + 4, H + 4.01, (f) => (yaw + angle(f)) * 1, 'linear');
     a.set(H, H + 9, { lean: -0.05, h: a.build.hip - 0.14, hip: 0, twist: 0, look: 0 }).set(start, out, { lean: -0.38 });
     const way = (f: number): Vec3 => { const y = yaw + angle(f); return [Math.sin(y), 0, Math.cos(y)]; };
@@ -138,7 +139,7 @@ defineMove('spin throw', {
       a.hand(h, H + 1, H + 8, grip, { elbow: [0.5, -0.8, 0] });
       const mine = b.side('front') === (s > 0 ? 'L' : 'R') ? 'front' : 'back';
       b.foot(mine, H + 1, H + 9, (f) => ({ p: add(grip(f), add(mul(way(f), -0.04), [0, 0.06, 0])), d: norm(add([0, 1, 0], mul(way(f), -0.4))), g: 0 }), { knee: [0.3, 0, 1] });
-      b.hand(h, H + 2, H + 12, (f) => { const k = b.bones(f); return add(b.shoulder(f, h), add(mul(k.trunk.u, 0.4), mul(k.chest.r, (b.side(h) === 'R' ? 1 : -1) * 0.2))); });
+      b.hand(h, H + 2, H + 12, (f) => { const k = b.bones(f); return add(b.shoulder(f, h), add(mul(k.trunk.u, 0.4), mul(k.chest.r, (b.side(h, f) === 'R' ? 1 : -1) * 0.2))); });
     }
     // Small steps round.
     for (let f = H + 4, i = 0; f < out - 2; i++) {
@@ -187,8 +188,8 @@ defineMove('lift', {
       a.hand(h, H + 1, H + 8, (f) => add(b.bodyAt(f, h === 'front' ? 0.55 : 0.15), mul(a.bones(f).body.r, 0.12 * s)));
       a.hand(h, H + 8, up, (f) => { const k = a.bones(f); return add(add(k.headBase, [0, a.build.head * 0.98, 0]), add(mul(k.body.r, 0.27 * s), mul(k.body.f, 0.02))); }, { elbow: [1, 0, -0.2] });
       // Kicking and waving up there.
-      b.hand(h, up, up + 5, (f) => { const k = b.bones(f); return add(b.shoulder(f, h), add(mul(k.chest.r, (b.side(h) === 'R' ? 1 : -1) * 0.36), mul(k.trunk.f, 0.18 * Math.sin(f * 0.9 + s)))); });
-      b.foot(h, up, up + 5, (f) => { const k = b.bones(f); const w = Math.sin(f * 0.8 + s * 1.6); return { p: add(k.hips, add(mul(k.body.u, -0.6), add(mul(k.body.f, 0.05 + 0.14 * w), mul(k.body.r, (b.side(h) === 'R' ? 1 : -1) * 0.1)))), d: norm(add(mul(k.body.u, -0.5), mul(k.body.f, 1))), g: 0 }; });
+      b.hand(h, up, up + 5, (f) => { const k = b.bones(f); return add(b.shoulder(f, h), add(mul(k.chest.r, (b.side(h, f) === 'R' ? 1 : -1) * 0.36), mul(k.trunk.f, 0.18 * Math.sin(f * 0.9 + s)))); });
+      b.foot(h, up, up + 5, (f) => { const k = b.bones(f); const w = Math.sin(f * 0.8 + s * 1.6); return { p: add(k.hips, add(mul(k.body.u, -0.6), add(mul(k.body.f, 0.05 + 0.14 * w), mul(k.body.r, (b.side(h, f) === 'R' ? 1 : -1) * 0.1)))), d: norm(add(mul(k.body.u, -0.5), mul(k.body.f, 1))), g: 0 }; });
     }
     a.pulse('h', up + 6, -0.05, 4, 2, 5, 'inOut');
     a.set(go - 8, go - 3, { lean: -0.3, h: a.build.hip - 0.12 }).set(go - 3, go + 2, { lean: 0.5, h: a.build.hip - 0.05 }, 'in');

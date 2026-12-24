@@ -12,7 +12,7 @@ const serveUrl = await bundle({ entryPoint: path.resolve('src/index.ts'), onProg
 const inputProps = JSON.parse(props);
 const puppeteerInstance = await openBrowser('chrome', gl);
 for (const style of styles.split(',')) {
-  const composition = await selectComposition({ serveUrl, id: `Fight-${style}`, inputProps, puppeteerInstance, ...gl });
+  const composition = await selectComposition({ serveUrl, id: `${inputProps.count ? 'Mob' : 'Fight'}-${style}`, inputProps, puppeteerInstance, ...gl });
   const dir = path.resolve('out/look', `f${process.pid}-${style}`);
   fs.mkdirSync(dir, { recursive: true });
   for (const [i, frame] of frames.entries()) await renderStill({ serveUrl, composition, frame, inputProps, puppeteerInstance, output: path.join(dir, `p${String(i).padStart(4, '0')}.jpeg`), imageFormat: 'jpeg', scale: Number(size) / 960, ...gl });

@@ -35,6 +35,7 @@ defineMove('sweep', {
     const to: [number, number] = [r[0] - c.dir[0] * gap, r[2] - c.dir[2] * gap];
     const yaw = near(a.value('yaw', t), yawOf(c.dir));
     const drop = t + 7;
+    const m = a.m;
     a.go(t, drop, to).key('alive', t, t + 3, 0);
     const base = ahead([to[0], 0, to[1]], c.dir, 0.04);
     a.step('front', t, t + 5, base, yaw - 0.4 * a.m, { height: 0.03 });
@@ -45,11 +46,11 @@ defineMove('sweep', {
     const at = turn(c.hit);
     // Turned away first, like a spring.
     a.key('yaw', t + 1, c.hit - 7, yaw - at * Math.PI * 2 * a.m, 'inOut');
-    a.key('yaw', c.hit - 7, c.hit - 6.99, (f) => yaw + (turn(f) - at) * Math.PI * 2 * a.m, 'linear');
+    a.key('yaw', c.hit - 7, c.hit - 6.99, (f) => yaw + (turn(f) - at) * Math.PI * 2 * m, 'linear');
     const ring = (f: number): FootAt => {
       const aim = sub(c.at, [base[0], 0, base[1]]);
       const R = Math.hypot(aim[0], aim[2]);
-      const q = Math.atan2(aim[0], aim[2]) + (turn(f) - at) * Math.PI * 2 * a.m;
+      const q = Math.atan2(aim[0], aim[2]) + (turn(f) - at) * Math.PI * 2 * m;
       const d: Vec3 = [Math.sin(q), 0, Math.cos(q)];
       const p = add([base[0], 0, base[1]], mul(d, R + 0.05));
       return { p: [p[0], a.actor.groundAt(p[0], p[2]) + 0.06, p[2]], d: norm(add(d, [0, 0.35, 0])), g: 0 };

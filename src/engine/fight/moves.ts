@@ -105,7 +105,7 @@ export interface StyleDef {
 }
 
 /** Anything one person does alone between blows, for the beat reader: 'a circles', 'b gets up', 'a draws the sword'. */
-export interface ActDef { words?: string[]; styles?: StyleName[]; /** Returns when they are free again. Set `down` on the fighter when they lie. */ perform: (f: Fighter, other: Fighter, t: number, amount?: number) => number | { end: number; hits?: Hit[] } }
+export interface ActDef { words?: string[]; /** As the first beat it is an entrance: nobody comes closer before it. 'air' comes from above and is not seen before. */ enters?: true | 'air'; styles?: StyleName[]; /** Returns when they are free again. Set `down` on the fighter when they lie. */ perform: (f: Fighter, other: Fighter, t: number, amount?: number) => number | { end: number; hits?: Hit[] } }
 
 export interface Move extends MoveDef { name: string }
 export interface Answer extends AnswerDef { name: string }

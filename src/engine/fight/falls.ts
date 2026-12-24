@@ -21,7 +21,7 @@ export function limp(b: Fighter, t0: number, t1: number, o: { arms?: number; leg
   const way = (f: number): Vec3 => { const v = sub(b.bones(f).hips, b.bones(f - 2).hips); const l = len(v); return l < 0.004 ? [0, 0, 0] : mul(v, -Math.min(1, l / 0.09) / l); };
   for (const h of HALVES) {
     const k = b.side(h) === 'R' ? 1 : -1;
-    b.hand(h, t0, t1, (f) => { const c = b.bones(f); const d = norm(add(mul(way(f), 1), add(mul(c.chest.r, k * spread), mul(c.trunk.u, 0.25 + 0.12 * k * b.m)))); return add(b.shoulder(f, h), mul(d, b.build.arm * 1.78)); }, { ease: o.ease ?? 'out', elbow: [0.5, -0.2, -0.8] });
+    b.hand(h, t0, t1, (f) => { const c = b.bones(f); const d = norm(add(mul(way(f), 1), add(mul(c.chest.r, k * spread), mul(c.trunk.u, 0.25 + 0.12 * k * b.mAt(f))))); return add(b.shoulder(f, h), mul(d, b.build.arm * 1.78)); }, { ease: o.ease ?? 'out', elbow: [0.5, -0.2, -0.8] });
     b.foot(h, t0, t1, (f): FootAt => { const c = b.bones(f); const d = norm(add(mul(way(f), 0.75), add(mul(c.body.r, k * 0.16 * (o.legs ?? 1)), mul(c.body.u, h === 'front' ? -0.75 : -1)))); const p = add(c.hips, mul(d, b.build.leg * (h === 'front' ? 1.62 : 1.85))); return { p, d: norm(add(d, mul(c.body.f, 0.5))), g: 0 }; }, { ease: o.ease ?? 'out', knee: [0.25, 0.2, 1] });
   }
 }
@@ -217,7 +217,7 @@ export function getUp(b: Fighter, t: number, how: 'slow' | 'normal' | 'quick' | 
     b.step('back', t + D * 0.06, t + D * 0.24, footSpot('back', 0.3), yaw, { height: 0.06 }).step('front', t + D * 0.14, t + D * 0.34, footSpot('front', 0.36), yaw, { height: 0.08 });
     b.hand('back', t, A, { right: 0.3, up: 0.04, forward: -0.24 }, { elbow: [0.4, 0.3, -1] }).hand('front', t + D * 0.08, A, { right: -0.24, up: 0.16, forward: 0.26 });
     b.set(A, B, { flip: 0, lean: 0.85, h: b.build.hip * 0.5, neckF: 0 }, 'inOut').go(A - 1, B, ahead(P, f, 0.24));
-    b.hand('back', A + 2, B, { right: 0.2, up: 0.02, forward: 0.38 }).hand('front', A + 2, B, (q) => { const l = b.bones(q); return add(l.hips, add(mul(l.body.f, 0.22), add(mul(l.body.r, side('front') * 0.1 * b.m), [0, -0.02, 0]))); });
+    b.hand('back', A + 2, B, { right: 0.2, up: 0.02, forward: 0.38 }).hand('front', A + 2, B, (q) => { const l = b.bones(q); return add(l.hips, add(mul(l.body.f, 0.22), add(mul(l.body.r, side('front') * 0.1 * b.mAt(q)), [0, -0.02, 0]))); });
     stand = [...ahead(P, f, 0.3), 0] as unknown as Vec3;
     stand = [stand[0], 0, stand[1]];
     return rise(b, B, t + D, stand, s.lean, how, o);

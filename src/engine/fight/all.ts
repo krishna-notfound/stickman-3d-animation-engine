@@ -4,3 +4,4 @@ import './answers.ts';
 import './acts.ts';
 import './leaps.ts';
 import './throws.ts';
+import './hero.ts';

@@ -95,8 +95,8 @@ export class Fighter {
   readonly actor: Actor;
   readonly name: string;
   readonly start: number;
-  /** The side in front, L or R, and 1 or -1 for mirroring. */
-  lead: Side;
+  /** The side in front, and since when: what was planned before a change keeps its own side. */
+  private leads: { t: number; side: Side }[];
   /** The other one: looked at, and faced by `face()`. */
   foe: Fighter | null = null;
   /** Everybody else in the fight, whose bodies are solid for this one. */
@@ -129,7 +129,7 @@ export class Fighter {
     this.name = o.name ?? 'a';
     this.start = t;
     this.free = t;
-    this.lead = o.lead ?? 'L';
+    this.leads = [{ t: -Infinity, side: o.lead ?? 'L' }];
     this.stance = o.stance ?? 'street';
     this.seed = o.seed ?? 1;
     const p = actor.pose(t);
@@ -150,8 +150,14 @@ export class Fighter {
   }
 
   // ---------------------------------------------------------------- names of sides
+  /** The side in front, L or R. Change it with `turnLead`. */
+  get lead(): Side { return this.leads[this.leads.length - 1].side; }
+  turnLead(t: number, side: Side): this { if (side !== this.lead) this.leads.push({ t, side }); return this; }
+  private leadAt(t: number): Side { for (let i = this.leads.length - 1; i > 0; i--) if (this.leads[i].t <= t) return this.leads[i].side; return this.leads[0].side; }
+  /** 1 for a left lead, -1 for a right one. `mAt` is for functions of the frame. */
   get m(): number { return this.lead === 'L' ? 1 : -1; }
-  side(h: Half | Side): Side { return h === 'front' ? this.lead : h === 'back' ? other(this.lead) : h; }
+  mAt(t: number): number { return this.leadAt(t) === 'L' ? 1 : -1; }
+  side(h: Half | Side, t?: number): Side { const l = t === undefined ? this.lead : this.leadAt(t); return h === 'front' ? l : h === 'back' ? other(l) : h; }
   get build() { return this.actor.build; }
 
   // ---------------------------------------------------------------- writing
@@ -175,7 +181,8 @@ export class Fighter {
   aim(a: Aim): (t: number) => Vec3 {
     if (typeof a === 'function') return a;
     if (Array.isArray(a)) return () => a;
-    return (t) => { const c = this.bones(t); return inFrame(c.hips, a.chest ? c.chest : c.trunk, a.right * this.m, a.up * c.squash, a.forward); };
+    const m = this.m;
+    return (t) => { const c = this.bones(t); return inFrame(c.hips, a.chest ? c.chest : c.trunk, a.right * m, a.up * c.squash, a.forward); };
   }
   /** A hand goes somewhere and stays there. `elbow` is where it points: [outward, up, forward]. */
   hand(h: Half | Side, t0: number, t1: number, to: Aim, o: { ease?: Ease; arc?: number; elbow?: Vec3 } = {}): this {
@@ -231,13 +238,14 @@ export class Fighter {
   mark(): () => void {
     const parts = Object.values(this.parts).map((k) => [k, k.copy()] as const);
     const more = [this.roots, ...(['L', 'R'] as const).flatMap((s) => [this.hands[s], this.elbows[s], this.feet[s], this.knees[s]])].map((k) => [k as Track<unknown>, k.copy() as Go<unknown>[]] as const);
-    const [pulses, faces, lead, down, free, stance] = [[...this.pulses], [...this.faces], this.lead, this.down, this.free, this.stance];
+    const [pulses, faces, leads, down, free, stance] = [[...this.pulses], [...this.faces], [...this.leads], this.down, this.free, this.stance];
     return () => {
       for (const [k, l] of parts) k.list = [...l];
       for (const [k, l] of more) k.list = [...l];
       this.pulses = [...pulses];
       this.faces = [...faces];
-      Object.assign(this, { lead, down, free, stance });
+      this.leads = [...leads];
+      Object.assign(this, { down, free, stance });
       this.touch();
     };
   }
@@ -253,10 +261,10 @@ export class Fighter {
     return v;
   }
   rootAt(t: number): Vec3 { return this.bones(t).root; }
-  footAt(h: Half | Side, t: number): FootAt { return this.feet[this.side(h)].at(t, (v, y) => ({ ...v, p: [v.p[0], v.p[1] + y, v.p[2]] })); }
+  footAt(h: Half | Side, t: number): FootAt { return this.feet[this.side(h, t)].at(t, (v, y) => ({ ...v, p: [v.p[0], v.p[1] + y, v.p[2]] })); }
   /** True when the foot stands still on the ground. */
   planted(h: Half | Side, t: number): boolean {
-    const now = this.feet[this.side(h)].active(t);
+    const now = this.feet[this.side(h, t)].active(t);
     if (!now.length) return true;
     const v = now.map((g) => (typeof g.to === 'function' ? null : g.to));
     return v.every((q) => q && q.g === 1 && dist(q.p, v[0]!.p) < 1e-6) && (now[0].t1 <= t || dist(this.footAt(h, t).p, v[0]!.p) < 1e-6);
@@ -327,14 +335,14 @@ export class Fighter {
   bodyAt(t: number, up = 0.45): Vec3 { const c = this.bones(t); return add(c.hips, mul(c.trunk.u, this.build.torso * up)); }
   shoulder(t: number, h: Half | Side): Vec3 {
     const c = this.bones(t);
-    return add(add(c.hips, mul(c.trunk.u, this.build.shoulder * c.squash)), mul(c.chest.r, (this.side(h) === 'R' ? 1 : -1) * this.build.chest * 0.92));
+    return add(add(c.hips, mul(c.trunk.u, this.build.shoulder * c.squash)), mul(c.chest.r, (this.side(h, t) === 'R' ? 1 : -1) * this.build.chest * 0.92));
   }
   handAt(t: number, h: Half | Side): Vec3 {
-    const s = this.side(h);
+    const s = this.side(h, t);
     const p = this.hands[s].at(t, (v, y) => add(v, mul(this.bones(t).body.u, y)));
     const alive = this.value('alive', t);
     if (alive > 0) {
-      const k = t * 0.36 + this.seed * 2.1 + (s === this.lead ? 0 : 2.2);
+      const k = t * 0.36 + this.seed * 2.1 + (s === 'L' ? 0 : 2.2);
       p[1] += alive * 0.012 * Math.sin(k);
       const f = this.bones(t).body.f;
       return add(p, mul(f, alive * 0.012 * Math.cos(k)));
@@ -444,7 +452,8 @@ export class Fighter {
     const c = this.bones(until);
     // The ball of the foot stays, the heel comes down.
     const foot = (s: Side) => { const f = this.footAt(s, until); const y = yawOf(f.d); return { heel: [f.p[0] - Math.sin(y) * this.build.foot, 0, f.p[2] - Math.cos(y) * this.build.foot] as Vec3, yaw: y }; };
-    this.actor.perform({ from: this.start, in: o.in ?? 7, until, out: o.out ?? 14, core: (t) => this.core(t), pose: (p, t, w) => this.pose(p, t, w), end: { at: [c.root[0], c.root[2]], yaw: c.yaw, L: foot('L'), R: foot('R') } });
+    // Without a blend it begins one frame earlier: who comes from the sky is never seen standing there before.
+    this.actor.perform({ from: this.start - (o.in === 0 ? 1 : 0), in: o.in === 0 ? 0.01 : o.in ?? 7, until, out: o.out ?? 14, core: (t) => this.core(t), pose: (p, t, w) => this.pose(p, t, w), end: { at: [c.root[0], c.root[2]], yaw: c.yaw, L: foot('L'), R: foot('R') } });
     return this;
   }
 }

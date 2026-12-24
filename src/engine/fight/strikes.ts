@@ -358,7 +358,7 @@ define('knee', {
     a.key('alive', t, t + 3, 0);
     a.set(t, go - 2, { hip: -0.4, lean: 0.0, h: a.build.hip - 0.09 }, 'out').set(go - 2, c.hit, { hip: 0.35, lean: -0.5, h: a.build.hip + 0.02, shiftF: 0.2 }, 'in');
     // The shin hangs back under the knee, and the knee is at the target.
-    a.foot('back', go - 2, c.hit, (f) => { const k = a.bones(f); const s = a.side('back') === 'R' ? 1 : -1; const joint = add(k.hips, mul(k.pelvis.r, s * a.build.waist * 0.45)); const to = norm(sub(c.at, joint)); const at = add(add(joint, mul(to, a.build.leg)), add(mul(UP, -a.build.leg * 0.82), mul(c.dir, -a.build.leg * 0.5))); return { p: at, d: norm(add(mul(UP, -1), mul(c.dir, 0.25))), g: 0 }; }, { ease: 'fall', knee: [0, 0.5, 1] });
+    a.foot('back', go - 2, c.hit, (f) => { const k = a.bones(f); const s = a.side('back', f) === 'R' ? 1 : -1; const joint = add(k.hips, mul(k.pelvis.r, s * a.build.waist * 0.45)); const to = norm(sub(c.at, joint)); const at = add(add(joint, mul(to, a.build.leg)), add(mul(UP, -a.build.leg * 0.82), mul(c.dir, -a.build.leg * 0.5))); return { p: at, d: norm(add(mul(UP, -1), mul(c.dir, 0.25))), g: 0 }; }, { ease: 'fall', knee: [0, 0.5, 1] });
     };
     // The thigh is as long as it is: the distance is found from it.
     for (let i = 0; i < 7; i++) {
