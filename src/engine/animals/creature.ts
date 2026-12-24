@@ -60,6 +60,8 @@ type Move = Go | Turn | Leap;
 /** A foot that leaves its place for a while: `at` is in the frame of its end of the body, or in the world. */
 export interface FreeFoot { leg: LegName; t: number; in: number; until: number; out: number; /** Left, up and forward from below the joint, in metres of a grown animal; `y` is the height above the ground. */ at: (f: number) => Vec3; pitch: number; world?: boolean }
 interface Reach { t: number; in: number; until: number; out: number; at: (f: number) => Vec3 }
+/** One time of a foot on the ground: from the frame it touches until the frame it leaves. */
+export interface AnimalStep { leg: LegName; frame: number; until: number; at: Vec3; dir: Vec3; load: number; size: [halfLength: number, halfWidth: number]; kind: string }
 export type AnimalSound = { frame: number; kind: string; until: number };
 
 export interface AnimalOptions {
@@ -85,7 +87,11 @@ export type AnimalClass<T extends Creature = Creature> = (new (o?: AnimalOptions
 /** The design of a class: that of its parents first, then its own changes. */
 export function animalDesign(type: { name: string; design?: AnimalChanges }): FinishedAnimal {
   const chain: AnimalChanges[] = [];
-  for (let c = type as { name: string; design?: AnimalChanges } | null; c && c !== Function.prototype; c = Object.getPrototypeOf(c)) if (Object.hasOwn(c, 'design') && c.design) chain.unshift(c.design);
+  for (let c = type as { name: string; design?: AnimalChanges } | null; c && c !== Function.prototype; c = Object.getPrototypeOf(c)) if (Object.hasOwn(c, 'design') && c.design) {
+    chain.unshift(c.design);
+    // A finished design stands for itself: what it took off (`horns: null`) must not come back from a parent.
+    if (typeof (c.design as { extend?: unknown }).extend === 'function') break;
+  }
   let d = mergeAnimal({} as AnimalDesign, chain[0] ?? {}, type.name);
   for (const c of chain.slice(1)) d = mergeAnimal(d, c, `${type.name}.design`);
   if (!d.build) throw new Error(`${type.name}: this class has no build. Extend a kind such as Horse, or give it a full design.`);
@@ -626,6 +632,34 @@ export abstract class Creature {
   beats(from = 0, until = Infinity): { frame: number; at: Vec3; dir: Vec3; power: number; kind: 'step'; by: LegName }[] {
     const all = this.legs.flatMap((l) => this.footfalls(l)).filter((e) => e.land >= from && e.land <= until && e.land > -1e5);
     return all.map((e) => ({ frame: e.land, at: e.at, dir: [0, 1, 0] as Vec3, power: clamp(0.12 + this.speedAt(e.land) * 2.2 * this.size + e.high, 0.1, 0.75), kind: 'step' as const, by: e.leg })).sort((a, b) => a.frame - b.frame);
+  }
+  /** Weight in kilograms, worked out from the size of the trunk. */
+  get weight(): number {
+    const b = this.look.build;
+    const t = b.trunk;
+    let v = 0;
+    for (let i = 1; i < t.length; i++) v += (t[i][0] - t[i - 1][0]) * b.length * Math.PI * ((t[i][2] + t[i - 1][2]) / 2) * ((t[i][3] + t[i - 1][3] + t[i][4] + t[i - 1][4]) / 4);
+    return Math.round(v * 1250 * this.size ** 3);
+  }
+  /**
+   * The footsteps as data, for ground that gives way, dust and sound: every time a foot is on the ground between two frames.
+   * `at` is the middle of the foot, `dir` the way it points, `load` the most it carries in kilograms, `size` half its length and width in metres.
+   */
+  steps(from = 0, until = Infinity): AnimalStep[] {
+    const f = this.look.build.foot;
+    const s = f.size * this.size;
+    const size: [number, number] = f.kind === 'paw' ? [s * 1.15, s * 0.9] : f.kind === 'claw' ? [s, s * 0.7] : [s * 1.06, s];
+    const kg = this.weight + this.riders.length * 65;
+    return this.legs.flatMap((leg) => {
+      const list = this.footfalls(leg);
+      return list.map((e, i): AnimalStep => {
+        const leave = list[i + 1]?.lift ?? Infinity;
+        const { g, k } = this.gaitAt(e.land + 1);
+        // The shorter a foot is down, the more it carries at once; standing, each carries its quarter.
+        const push = (kg / this.legs.length) * lerp(1, Math.PI / 2 / (2 * g.down), Math.min(1, k)) * (e.high ? 1.8 : 1) * (this.legs.length > 2 ? (leg[1] === 'F' ? 1.15 : 0.85) : 1);
+        return { leg, frame: e.land, until: leave, at: e.at, dir: forwardOf(e.yaw), load: Math.round(push), size, kind: f.kind };
+      });
+    }).filter((e) => e.until >= from && e.frame <= until).sort((a, b) => a.frame - b.frame);
   }
   /** Extra height of the forehand and the hindquarters in a jump, and how far the legs are folded. */
   protected airAt(t: number): { fore: number; hind: number; tuck: number; base: number | null } {

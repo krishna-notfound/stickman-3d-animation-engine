@@ -141,7 +141,9 @@ export abstract class Quadruped extends Creature {
       const level = lerp(prev.at[1], cur.at[1], ramp(u, 0.05, 0.75));
       const tuck = F.tuck * leg * (fore ? 0.3 : 0.2) * Math.sin(Math.PI * u) ** 0.6;
       const jump = this.airAt(t).base === null ? air * Math.min(1, Math.sin(Math.PI * u) * 2.2) : Math.max(0, air - level) * Math.min(1, Math.sin(Math.PI * u) * 2.2);
-      toe[1] = Math.max(level + jump + hump * lift + tuck, this.ground(toe[0], toe[2]) + 0.012 * z * hump);
+      // Folded, but never into the body.
+      const roof = J.at[1] - (fore ? 0.36 : 0.44) * leg;
+      toe[1] = Math.max(Math.min(level + jump + hump * lift + tuck, Math.max(roof, level + jump * 0.5)), this.ground(toe[0], toe[2]) + 0.012 * z * hump);
       yaw = prev.yaw + wrapPi(cur.yaw - prev.yaw) * ramp(u, 0, 0.8);
       const curl = 0.55 + clamp(lift / (0.3 * leg), 0, 1) * (fore ? 1 : 0.75) + F.tuck * 0.5;
       pitch = u < 0.3 ? lerp(roll * far, curl, ramp(u, 0, 0.3)) : lerp(curl, -0.16 * far, ramp(u, 0.3, 0.86)) * (1 - ramp(u, 0.86, 1));

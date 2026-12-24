@@ -5,6 +5,7 @@ import { Actions, CastSheet, GALLERY_FRAMES, Turnaround } from './sheets/Sheets'
 import { Heads, Options, Poses, Talking, Wardrobe } from './sheets/Studio';
 import { Loose, Pairs, Solo } from './sheets/Acting';
 import { RideCam, Strip, Turn } from './sheets/Animals';
+import { BeastFaces, BeastGrid, BeastRow } from './sheets/Beasts';
 import { Crowd } from './examples/Crowd';
 import { Invented } from './examples/Invented';
 
@@ -26,6 +27,9 @@ export const RemotionRoot: React.FC = () => (
     </Folder>
     <Folder name="Animals">
       <Composition id="Turn" component={Turn} width={1920} height={560} fps={30} durationInFrames={300} defaultProps={{}} />
+      <Composition id="BeastGrid" component={BeastGrid} width={1920} height={1200} fps={30} durationInFrames={300} defaultProps={{}} calculateMetadata={({ props }) => ({ height: Math.max(1, (props as { kinds?: string[] }).kinds?.length ?? 4) * 300 })} />
+      <Composition id="BeastRow" component={BeastRow} width={1920} height={640} fps={30} durationInFrames={300} defaultProps={{}} />
+      <Composition id="BeastFaces" component={BeastFaces} width={1600} height={800} fps={30} durationInFrames={300} defaultProps={{}} />
       <Composition id="Strip" component={Strip} width={1920} height={500} fps={30} durationInFrames={2} defaultProps={{}} />
       <Composition id="RideCam" component={RideCam} width={900} height={900} fps={30} durationInFrames={400} defaultProps={{}} />
     </Folder>

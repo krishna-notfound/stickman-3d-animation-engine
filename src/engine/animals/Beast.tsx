@@ -63,7 +63,7 @@ export const Beast: React.FC<BeastProps> = ({ animal, frame, style, tint, shadow
   // Far animals need fewer sides. Three steps, so that a slow camera does not rebuild them.
   const away = Math.max(0.5, Math.hypot(camera[0] - pose.root[0], camera[1] - pose.root[1] - pose.size, camera[2] - pose.root[2]));
   const px = (pose.size * high) / (away * Math.tan((cam.fov * Math.PI) / 360));
-  const detail = px > 420 ? 1 : px > 130 ? 0.72 : 0.5;
+  const detail = px > 240 ? 1 : px > 100 ? 0.72 : 0.5;
 
   const own = useMemo(() => {
     const map = coatTexture(animal.look);
@@ -96,7 +96,9 @@ export const Beast: React.FC<BeastProps> = ({ animal, frame, style, tint, shadow
 
   const art = stage.art ?? {};
   const sun = light ?? stage.light;
-  own.line.width.value = (art.ink ?? 1) * (flat ? 1.12 : 1);
+  // A line made for a horse would swallow a mouse.
+  const tall = pose.size * Math.max(pose.build.withers, pose.build.hip);
+  own.line.width.value = (art.ink ?? 1) * (flat ? 1.12 : 1) * Math.min(1.35, Math.max(0.1, tall / 0.75) ** (tall < 0.75 ? 0.6 : 0.3));
   own.line.material.color.set(art.inkColor ?? INK);
   own.flat.material.color.set(tint ?? stage.tint);
   own.flat.light.value.set(...sun).normalize();

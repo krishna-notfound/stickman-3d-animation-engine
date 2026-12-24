@@ -1,10 +1,10 @@
 /** Sheets for animals: every side of a kind, and strips of neighbouring frames for judging movement. */
 import React from 'react';
 import { useCurrentFrame } from 'remotion';
-import { add, type Actor, type AnimalOptions, Beast, FACE, Figure, FigureSettings, Horse, type Quadruped, role, StageContext, useStage, type Creature, type FigureStyle, type RoleName, standBeside, type Vec3 } from '../engine';
+import { add, type Actor, type AnimalOptions, ANIMALS, Beast, FACE, Figure, FigureSettings, type Quadruped, role, StageContext, useStage, type Creature, type FigureStyle, type RoleName, standBeside, type Vec3 } from '../engine';
 import { Stage, usePlay } from '../demo/Stage';
 
-export const KIND_CLASSES: Record<string, new (o?: object) => Creature> = { horse: Horse as never };
+export const KIND_CLASSES = ANIMALS as unknown as Record<string, new (o?: object) => Creature>;
 
 /** One kind from four sides. */
 export const Turn: React.FC<{ kind?: string; style?: FigureStyle; options?: object; at?: number }> = ({ kind = 'horse', style = '3d', options = {}, at = 0 }) => {

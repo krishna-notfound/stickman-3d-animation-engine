@@ -90,7 +90,9 @@ function earBone(pose: AnimalPose, k: 1 | -1): Bone {
   // `z` runs up along the ear, `y` out of its open side.
   const out = e.out + spread;
   const dir = add(add(mul(H.y, Math.sin(e.up) * Math.cos(out)), mul(H.x, k * Math.sin(out))), mul(H.z, -Math.cos(e.up) * Math.cos(out)));
-  const b = boneAt(spot.at, dir, add(H.z, mul(H.x, k * 0.55)));
+  // The fan of an elephant hangs beside the head and is open to the front; others open to the nose.
+  const open = e.shape === 'fan' ? add(H.y, mul(H.x, k * 0.3)) : add(H.z, mul(H.x, k * 0.55));
+  const b = boneAt(spot.at, dir, open);
   return turnBone(b, -turn);
 }
 
@@ -140,6 +142,7 @@ function drawLeg(o: Loft, pose: AnimalPose, d: AnimalDesign, l: AnimalLeg): void
   }
 }
 
+const luma = (hex: string): number => { const v = parseInt(hex.slice(1), 16); return (0.3 * (v >> 16) + 0.59 * ((v >> 8) & 255) + 0.11 * (v & 255)) / 255; };
 function drawFace(o: Loft, pose: AnimalPose, d: AnimalDesign): void {
   const F = d.face;
   const f = pose.face;
@@ -147,43 +150,65 @@ function drawFace(o: Loft, pose: AnimalPose, d: AnimalDesign): void {
   const H = pose.head;
   const S = F.eyeSize * z;
   const ink = { color: 'ink' } as const;
+  const [a0, a1] = [pose.build.head.rings[0][0], pose.build.head.rings[pose.build.head.rings.length - 1][0]];
+  const skin = coatColor(d, 'head', clamp((F.eye[0] - a0) / (a1 - a0), 0, 1), 0.75 - 0.25 * F.eye[1]);
+  const dark = luma(skin) < 0.35;
   const shut = f.blink || f.eyes === 'closed' || f.eyes === 'happy';
   const wide = f.eyes === 'wide' && !f.blink;
   const lidded = !shut && (f.eyes === 'squint' || f.eyes === 'angry');
+  // White eyes without a lid look startled, so at rest a lid covers their top.
+  const calm = !!F.white && !shut && !wide && !lidded;
   for (const k of [1, -1] as const) {
     const wink = f.eyes === 'wink' && k > 0;
     const closed = shut || wink;
     const spot = onHead(pose, F.eye[0], 0.5 - k * 0.25 * (1 - F.eye[1]));
     // Eyes look a little forward, so that both can be seen from the front.
-    const E = boneAt(spot.at, add(spot.out, mul(H.z, 0.3)), H.y);
+    const E = boneAt(spot.at, add(spot.out, mul(H.z, F.front ?? 0.3)), H.y);
     const on = (x: number, y: number, q: number): Bone => ({ ...E, at: onBone(E, x, y, q) });
     const none = 0.0001;
     const ball = closed ? none : 1;
-    const white = wide ? 1 : none;
+    const white = wide || (F.white && !closed) ? 1 : none;
     // `x` of the eye runs to the animal's left; forward is on opposite sides for both eyes.
     const [gx, gy] = [f.gazeX * -1, -f.gazeY];
-    o.ball(on(0, 0, -S * 0.1), S * 1.12 * white, S * 1.32 * white, S * 0.42 * white, { color: '#ffffff', ink: 0.55 }, 10, 5);
-    const pupil = wide ? 0.55 : 1;
-    const [px, py] = [gx * S * (wide ? 0.42 : 0.2), gy * S * (wide ? 0.5 : 0.18)];
-    o.ball(on(px, py, wide ? S * 0.22 : 0), S * 0.74 * ball * pupil, S * ball * pupil, S * 0.3 * ball, { color: F.eyeColor ?? '#1a1216', ink: 0 }, 10, 5);
-    o.ball(on(px + S * 0.2 * pupil, py + S * 0.36 * pupil, S * (wide ? 0.5 : 0.25)), S * 0.2 * ball, S * 0.22 * ball, S * 0.08 * ball, { color: '#ffffff', ink: 0 }, 6, 4);
+    o.ball(on(0, 0, -S * 0.1), S * 1.12 * white, S * 1.32 * white, S * 0.42 * white, { color: '#ffffff', ink: 0.55 }, 14, 6);
+    const pupil = wide ? 0.55 : F.white ? 0.66 : 1;
+    const seen = wide || F.white;
+    const [px, py] = [gx * S * (seen ? 0.42 : 0.2), gy * S * (seen ? 0.46 : 0.18)];
+    o.ball(on(px, py, seen ? S * 0.22 : 0), S * 0.74 * ball * pupil, S * ball * pupil, S * 0.3 * ball, { color: F.eyeColor ?? '#1a1216', ink: 0 }, 10, 5);
+    o.ball(on(px + S * 0.2 * pupil, py + S * 0.36 * pupil, S * (seen ? 0.5 : 0.25)), S * 0.2 * ball, S * 0.22 * ball, S * 0.08 * ball, { color: '#ffffff', ink: 0 }, 6, 4);
     // Closed eyes are one line, round upward when happy.
     const bow = f.eyes === 'happy' && !f.blink ? 1 : -0.7;
     const lash = closed ? 1 : none;
     o.tube([-1, -0.5, 0, 0.5, 1].map((x) => ({ c: onBone(E, x * S * 0.95, bow * S * 0.55 * (0.6 - x * x), S * 0.1), x: mul(E.y, S * 0.17 * lash), u: mul(E.z, S * 0.17 * lash) })), 5, ink);
+    // On a dark coat a closed eye is a lighter lid under that line, or it would not be seen.
+    const cover = closed && dark ? 1 : none;
+    o.ball(on(0, 0, -S * 0.12), S * 1.05 * cover, S * 1.15 * cover, S * 0.3 * cover, { color: tone(skin, 0.28), ink: 0 }, 12, 5);
     // A heavy lid for sleepy, sly and angry looks.
-    const lid = lidded ? 1 : none;
-    const slope = f.eyes === 'angry' ? 0.42 * k : 0;
-    o.tube([-1, 0, 1].map((x) => ({ c: onBone(E, x * S * 1.02, S * (0.36 + slope * -x), S * 0.24), x: mul(E.y, S * 0.14 * lid), u: mul(E.z, S * 0.14 * lid) })), 5, ink);
-    o.ball({ ...on(0, S * 0.86, S * 0.02), x: norm(add(E.x, mul(E.y, -slope))), y: norm(add(E.y, mul(E.x, slope))) }, S * 0.98 * lid, S * 0.5 * lid, S * 0.36 * lid, { color: d.coat.color, ink: 0 }, 8, 5);
+    const lid = lidded || (calm && !wink) ? 1 : none;
+    const rest = calm ? 0.4 : 0;
+    // The outer end is at +x on the left eye and at -x on the right. Angry lids fall toward the nose, tired ones toward the cheek;
+    // a head that hangs down tips the whole eye, so lids are turned back a little.
+    const slope = k * ((f.eyes === 'angry' ? -0.55 : f.eyes === 'squint' ? 0.12 : 0.05) + 0.35 * clamp(-H.z[1], -0.3, 0.9));
+    o.tube([-1, 0, 1].map((x) => ({ c: onBone(E, x * S * 1.02, S * (0.36 + rest * (1 - 0.35 * x * x) + slope * -x), S * (seen ? 0.42 : 0.24)), x: mul(E.y, S * 0.14 * lid), u: mul(E.z, S * 0.14 * lid) })), 5, ink);
+    o.ball({ ...on(0, S * (0.86 + rest * 1.15), S * 0.02), x: norm(add(E.x, mul(E.y, -slope))), y: norm(add(E.y, mul(E.x, slope))) }, S * (seen ? 1.2 : 0.98) * lid, S * (seen ? 0.62 : 0.5) * lid, S * (seen ? 0.5 : 0.36) * lid, { color: dark ? tone(skin, 0.14) : tone(skin, -0.05), ink: 0 }, 8, 5);
     // Brows carry most of the mood.
     const brow = F.brows === false ? none : 1;
     const up = 1.75 + f.brow * 0.42;
     const h = pose.build.head;
     const [, , tall] = ringAt(h.rings, F.eye[0]);
     // Laid on the skull above the eye. `x` runs toward the nose.
-    const line = [-1, -0.35, 0.35, 1].map((x) => onHead(pose, F.eye[0] + (x * S * 0.95) / (h.length * z), 0.5 - k * Math.max(0.03, 0.25 * (1 - F.eye[1]) - (S * (up + 0.18 * (1 - x * x) - f.browTilt * 0.5 * x)) / (tall * z * 2 * Math.PI)), S * 0.12));
-    o.tube(line.map((q, i) => ({ c: q.at, x: mul(cross(q.out, H.z), S * 0.2 * brow * (i === 0 || i === 3 ? 0.62 : 1)), u: mul(q.out, S * 0.2 * brow) })), 5, ink);
+    const beside = (F.front ?? 0.3) < 0.6;
+    const [, wideAt] = ringAt(h.rings, F.eye[0]);
+    const v = 0.5 - k * 0.25 * (1 - F.eye[1]);
+    const [tx, ty] = [Math.cos(2 * Math.PI * v) * wideAt * z * 2 * Math.PI, Math.sin(2 * Math.PI * v) * tall * z * 2 * Math.PI];
+    // Eyes that face forward have their brow across the forehead, others along the side of the skull.
+    const across = (x: number) => {
+      const D = add(mul(E.x, x * S * 0.95), mul(E.y, S * (up * 0.92 + 0.16 * (1 - x * x) + f.browTilt * 0.5 * x * k)));
+      const turn = (dot(D, H.x) * tx + dot(D, H.y) * ty) / (tx * tx + ty * ty);
+      return onHead(pose, F.eye[0] + dot(D, H.z) / (h.length * z), k > 0 ? Math.min(0.475, v + turn) : Math.max(0.525, v + turn), S * 0.12);
+    };
+    const line = [-1, -0.35, 0.35, 1].map((x) => !beside ? across(x) : onHead(pose, F.eye[0] + (x * S * 0.95) / (h.length * z), 0.5 - k * Math.max(0.03, 0.25 * (1 - F.eye[1]) - (S * (up + 0.18 * (1 - x * x) - f.browTilt * 0.5 * x)) / (tall * z * 2 * Math.PI)), S * 0.12));
+    o.tube(line.map((q, i) => ({ c: q.at, x: mul(beside ? cross(q.out, H.z) : norm(cross(q.out, E.x)), S * 0.2 * brow * (i === 0 || i === 3 ? 0.62 : 1)), u: mul(q.out, S * 0.2 * brow) })), 5, ink);
     if (F.nose) {
       const n = onHead(pose, F.nose[0], 0.5 - k * 0.14, 0);
       const N = boneAt(n.at, n.out, H.y);
