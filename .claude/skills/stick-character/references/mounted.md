@@ -1,6 +1,6 @@
 # Fights on horseback
 
-One line plans everything: the way of the animals, their speed, when a blow falls, who falls where. Nobody bleeds, no animal is hurt.
+One line plans everything: ways, speed, blows, falls. Nobody bleeds, no animal is hurt.
 
 ```tsx
 import { FACE, horse, role } from '../engine';
