@@ -106,7 +106,7 @@ export class Tool implements Along {
     this.turn(t0, t1, (this.off ? r?.off : r?.main) ?? REST);
     if (this.weapon.grip2 !== undefined && !this.off) this.both(t0 + (t1 - t0) * 0.4, t1, this.owner.gear.oneHand ? 0 : 1);
   }
-  done(t: number): void { if (this.inHand(t) && !this.owner.down) this.turn(t, t + 14, this.off ? { y: [0, 1, 0], x: [1, 0, 0] } : this.weapon.as === 'staff' || this.weapon.as === 'spear' ? { y: [0.08, 0.98, 0.1] } : REST); }
+  done(t: number): void { if (this.inHand(t) && !this.owner.down) this.turn(t, t + 14, this.off ? { y: [0, 1, 0], x: [1, 0, 0] } : ['staff', 'spear', 'bow'].includes(this.weapon.as) ? { y: [0.08, 0.98, 0.1] } : REST); }
   /** How much the second hand holds on. */
   heldByBoth(t: number): number { return this.weapon.grip2 === undefined || this.off || !this.inHand(t) ? 0 : clamp(this.two.at(t), 0, 1); }
   private way(w: Way): Turn {
@@ -212,7 +212,7 @@ export class Tool implements Along {
     const room = this.weapon.blunt ? Math.min(0.02, (this.weapon.thick ?? 0.012) * 0.5) : 0.03;
     for (const o of this.owner.others) { const c = trunkOf(o, t); if (Math.abs(c.hips[0] - at[0]) + Math.abs(c.hips[2] - at[2]) < 3) all.push([c, o.build, room]); }
     const ground = this.owner.actor.groundAt(at[0], at[2]) + 0.012;
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 9; i++) {
       let moved = 0;
       const push = (s: number, by: Vec3) => {
         const l = Math.hypot(...by);
@@ -255,7 +255,7 @@ export class Tool implements Along {
     const w = this.whereAt(t);
     if (w.kind !== 'hand') return;
     const main = this.hand === 'L' ? p.armL : p.armR;
-    main.end = solidHand(p, this.hand);
+    main.end = solidHand({ ...p, headPop: 0 }, this.hand);
     const g = this.weapon.grip2;
     const k = g === undefined || this.off ? 0 : clamp(this.two.at(t), 0, 1);
     if (k <= 0) return;

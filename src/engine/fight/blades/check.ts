@@ -79,6 +79,8 @@ export function measureBlades(people: Fighter[], tools: Tool[], hits: Hit[], fro
   for (const h of hits) {
     if (h.kind !== 'clash' || h.missed) continue;
     const [A, B] = [held(byName(h.by), h.frame), held(byName(h.on), h.frame)];
+    // An arrow and a lash meet somewhere else than where the hand is.
+    if (A.some((q) => q.weapon.as === 'bow' || q.weapon.as === 'whip') || (byName(h.by)?.gear.missile as { hit: number } | undefined)?.hit === h.frame) continue;
     let best = Infinity;
     for (const a of A) for (const b of B) {
       const [p, q] = [a.at(h.frame), b.at(h.frame)];
@@ -86,7 +88,8 @@ export function measureBlades(people: Fighter[], tools: Tool[], hits: Hit[], fro
       const [u, v] = [seg(a, p), seg(b, q)];
       const k = between(...u, ...v);
       const on = dist(add(u[0], mul(sub(u[1], u[0]), k.s)), h.at);
-      best = Math.min(best, Math.max(k.d - a.thick - b.thick, on - 0.045));
+      // Two that lie nearly along each other touch in many places: then only the distance counts.
+      best = Math.min(best, Math.max(k.d - a.thick - b.thick, Math.abs(dot(p.y, q.y)) > 0.85 ? 0 : on - 0.045));
     }
     if (A.length && B.length) up(m.meet, best, h.frame, `${h.by} on ${h.on}`);
   }

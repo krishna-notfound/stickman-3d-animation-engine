@@ -309,7 +309,7 @@ export function defineCut(name: string, cut: CutDef, d: Partial<MoveDef> & Pick<
   });
 }
 const DOWN = { h: -0.12, lean: 0.3, shiftF: 0.08 };
-defineCut('overhead cut', { y: [0.02, 0.3, 0.95], v: [0, -1, 0.25], swing: 2.5, through: 1.5, load: [0.15, 0.88, 0.0], arc: 0.1, elbow: [0.9, 0.1, 0.1], wind: { lean: -0.12, h: -0.02, hip: -0.35, twist: -0.2 }, land: { ...DOWN, hip: -0.05, twist: 0.15 }, spot: [0, 0.8, 0.44] },
+defineCut('overhead cut', { y: [0.02, 0.3, 0.95], v: [0, -1, 0.25], swing: 2.5, through: 1.5, load: [0.15, 0.88, 0.0], arc: 0.1, elbow: [0.9, 0.1, 0.1], wind: { lean: -0.12, h: -0.02, hip: -0.35, twist: -0.2 }, land: { ...DOWN, hip: -0.05, twist: 0.15 }, spot: [0, 0.8, 0.56] },
   { words: ['overhead', 'chop', 'cuts down', 'head cut'], power: 0.65, direction: [0, -0.9, 0.4], frames: { wind: 15, recover: 11 }, answers: { hit: ['stagger', 'down', 'giveup'], avoid: ['parry', 'parry', 'sidestep', 'back'] } });
 defineCut('cut', { y: [0.32, 0.5, 0.8], v: [-0.75, -0.65, 0.1], swing: 2.5, load: [0.32, 0.72, -0.1], elbow: [1, 0, -0.4], wind: { hip: -0.8, twist: -0.4, lean: -0.05, h: -0.08 }, land: { ...DOWN, hip: 0.1, twist: 0.4 }, spot: [0.1, 0.62, 0.48] },
   { words: ['slash', 'diagonal cut', 'right cut', 'cuts', 'strikes'], power: 0.5, direction: [-0.7, -0.6, 0.4], often: 1.5, part: 'open' });

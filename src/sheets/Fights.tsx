@@ -1,7 +1,7 @@
 /** Fights for looking: one list of beats or a written fight, from the side or from three quarters, in ink and solid. */
 import React from 'react';
 import { getInputProps, useCurrentFrame } from 'remotion';
-import { actor, fight, Figure, mob, role, type MobOptions, type Fight, type FightOptions, type FigureStyle, type Vec3, Weapons, weaponNames, weaponOf, Tool, Fighter } from '../engine';
+import { actor, fight, Figure, mob, role, type MobOptions, type Fight, type FightOptions, type FigureStyle, type Vec3, FightEffects, Weapons, weaponNames, weaponOf, Tool, Fighter } from '../engine';
 import { Stage, usePlay } from '../demo/Stage';
 
 export interface FightSheet { style?: FigureStyle; angle?: number; options?: Partial<FightOptions>; gap?: number; who?: [string, string]; far?: number; /** Look at this point, for close pictures. */ at?: Vec3; fov?: number }
@@ -29,6 +29,7 @@ export const FightView: React.FC<FightSheet> = (given) => {
       <Figure actor={play.a} frame={f} style={props.style ?? '2d'} />
       <Figure actor={play.b} frame={f} style={props.style ?? '2d'} />
       <Weapons of={play.r} frame={f} style={props.style ?? '2d'} />
+      <FightEffects of={play.r} frame={f} />
     </Stage>
   );
 };
@@ -49,6 +50,8 @@ export const MobView: React.FC<{ style?: FigureStyle; angle?: number; options?: 
   return (
     <Stage shots={[{ f: 0, pos: cam, look: [0, 0.8, 0] }]} fov={26} fog={[24, 50]} span={7}>
       {[play.hero, ...play.foes].map((a, i) => <Figure key={i} actor={a} frame={f} style={props.style ?? '2d'} />)}
+      <Weapons of={play.r} frame={f} style={props.style ?? '2d'} />
+      <FightEffects of={play.r} frame={f} />
     </Stage>
   );
 };

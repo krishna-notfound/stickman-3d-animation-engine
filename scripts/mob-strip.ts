@@ -8,7 +8,7 @@ import { mob } from '../src/engine/fight/mob.ts';
 import { span, strip, weaponLines } from './strip.ts';
 const [file, opts, n, from, to, step, view] = process.argv.slice(2);
 const count = Number(n ?? 4);
-const hero = actor({ at: [0, 0], facing: 0.3, seed: 1 });
+const hero = actor({ at: [0, 0], facing: 0.3, seed: Number(process.env.HERO ?? 1) });
 const foes = Array.from({ length: count }, (_, i) => actor({ at: [(i % 2 ? -1 : 1) * (4 + i * 0.6), -0.6 * (i % 3) + 0.2], facing: i % 2 ? Math.PI / 2 : -Math.PI / 2, seed: i + 2 }));
 const r = mob(hero, foes, { from: 0, ...JSON.parse(opts ?? '{}') });
 for (const b of r.beats) console.log(`${b.frame.toFixed(0)}-${b.end.toFixed(0)} hit ${b.hit ?? ''}: ${b.text}`);

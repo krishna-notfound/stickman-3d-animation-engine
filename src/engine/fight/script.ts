@@ -10,7 +10,8 @@ import { getUp } from './falls.ts';
 import { boltsOf, type Bolt } from './hero.ts';
 import { allActs, allAnswers, allMoves, answerOf, findAct, findAnswer, findMove, movesOf, styleOf, type AnswerName, type Hit, type Move, type StanceName, type StyleName, type Zone } from './moves.ts';
 import { Fighter, type Place } from './rig.ts';
-import { arm, armsOf, type Arming } from './blades/arm.ts';
+import { arm, armsOf, inHand, type Arming } from './blades/arm.ts';
+import { draw } from './blades/acts.ts';
 import { untangle } from './blades/check.ts';
 import type { Tool } from './blades/tool.ts';
 import { flatDist } from './space.ts';
@@ -197,6 +198,8 @@ export class Ring {
     // Cuts that follow each other are quick, also when nobody asked for it.
     if (flows && m.with && o.quick === undefined) return this.strike(who, m, { ...o, quick: 0.72 });
     if (who.down) t = getUp(who, t, 'quick');
+    // Put away before: it comes out again first.
+    if (m.with && !inHand(who, t)) t = who.free = draw(who, t);
     if (on.down) { on.free = getUp(on, Math.max(on.free, this.t), 'normal'); t = Math.max(t, on.free); }
     // Nobody is hit twice in the same instant: the last blow has to be seen first.
     t = Math.max(t, (flows ? on.open : on.free - 4) - wind);
