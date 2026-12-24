@@ -94,3 +94,9 @@ export function nearestTo(h: Creature, at: [number, number], from: number, to: n
   }
   return { frame, far };
 }
+/** The first frame at which it comes past a place on its way. */
+export function passing(h: Creature, at: P2, from: number, to: number): number {
+  const far = (t: number) => { const r = h.rootAt(t); return Math.hypot(r[0] - at[0], r[2] - at[1]); };
+  for (let t = Math.ceil(from); t < to; t++) if (far(t) < 0.45 && far(t + 1) >= far(t)) return t;
+  return nearestTo(h, at, from, to).frame;
+}

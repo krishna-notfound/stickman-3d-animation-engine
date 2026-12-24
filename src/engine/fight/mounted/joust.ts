@@ -71,7 +71,7 @@ export function joust(A: Mount, B: Mount, o: JoustOptions): MountedFight {
     shatter(book, win, hit, add(wd, mul(rightOf(Math.atan2(wd[0], wd[2])), 0.5)));
     // Back over the croup, and a little away from the line of the other horse.
     const push = norm(add(mul(wd, 1), mul(rightOf(Math.atan2(wd[0], wd[2])), -0.55)));
-    const u = unhorse(lose, hit, push, { by: win.name, rise: o.rise ?? true, dist: 1.05 });
+    const u = unhorse(lose, hit, push, { by: win.name, rise: o.rise ?? true, dist: 1.05, clear: [win.horse, lose.horse] });
     book.foes.push(u.fighter);
     book.hits.push(...u.hits);
     book.moment(hit, markOn(win === a ? b : a, wd)(hit), 'finish', win.name, lose.name, 24);
@@ -81,7 +81,7 @@ export function joust(A: Mount, B: Mount, o: JoustOptions): MountedFight {
     const [we, le] = win === a ? [m.a.end, m.b.end] : [m.b.end, m.a.end];
     lose.horse.lookAt((f) => u.fighter.headAt(f), le + 4);
     end = Math.max(we, u.fighter.free, u.still + 20);
-    win.carry(we - 10, we + 6, 'high');
+    win.carry(we - 10, we + 6, 'raised');
     win.actor.face('happy', we, 0.8);
     book.say(`${win.name} lifts the lance`, we - 10, we + 30, win.name);
     end = Math.max(end, we + 30);

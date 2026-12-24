@@ -5,7 +5,7 @@
 import type { Creature } from '../../animals/creature.ts';
 import { add, clamp, dist, dot, len, lerp, mul, norm, ramp, sub, twoBone, type Vec3 } from '../../math.ts';
 import type { Tool } from '../blades/tool.ts';
-import type { Beside, Rider } from './rider.ts';
+import type { Beside, Carry, Rider } from './rider.ts';
 
 /** `down` from above, `up` swung from below like a polo stick, `back` behind the saddle, `thrust` straight, `shield` a push with it. */
 export type BlowWay = 'down' | 'up' | 'back' | 'thrust' | 'shield';
@@ -20,7 +20,7 @@ export interface BlowOptions {
   /** Do not go back to carrying afterwards. */
   stay?: boolean;
   /** How it is carried afterwards. */
-  then?: 'rest' | 'high' | 'couched' | 'forward';
+  then?: Carry;
 }
 export interface MountedBlow { hit: number; at: Vec3; start: number; end: number; /** Metres between the weapon and the point on the frame of the hit. */ miss: number; along: number }
 
@@ -61,7 +61,7 @@ export function blow(r: Rider, hit: number, P: Vec3, o: BlowOptions = {}): Mount
   if (!w) throw new Error(`${r.name}: a blow needs a weapon. Give one: { weapon: 'sword' }.`);
   const spear = w.weapon.as === 'spear';
   const way = o.way ?? (spear ? 'thrust' : 'down');
-  const along = o.along ?? (spear ? w.long : w.weapon.as === 'mace' ? 0.56 : w.long * 0.72);
+  let along = o.along ?? (spear ? w.long : w.weapon.as === 'mace' ? 0.56 : w.long * 0.72);
   // A blow that follows another one quickly has a shorter preparation.
   const t0 = Math.max(hit - (o.wind ?? 14), Math.min(r.busy, hit - 7));
   const tw = hit - (way === 'thrust' ? 4 : 5);
@@ -91,9 +91,11 @@ export function blow(r: Rider, hit: number, P: Vec3, o: BlowOptions = {}): Mount
   // ---- hand and weapon on the frame of the contact
   const S = r.shoulder(hit, 'back');
   const D = dist(S, P);
+  // Something near is met with the lower part of the blade: no wrist folds back on its own arm.
+  if (way !== 'thrust') along = Math.min(along, Math.max(0.28, D * 0.66));
   const pole = way === 'up' ? r.dir(hit, [0.2, -1, -0.2]) : way === 'back' ? r.dir(hit, [0.3, 1, 0.3]) : r.dir(hit, [0.25 * Math.sign(side || 1), 1, behind ? 0.4 : -0.35]);
   let goal = P;
-  const hold = clamp(way === 'thrust' ? Math.max(0.26, D - along) : D * 0.5, 0.26, arm * 0.96);
+  const hold = clamp(way === 'thrust' ? Math.max(0.26, D - along) : D * 0.6, 0.3, arm * 0.96);
   const solve = (p: Vec3): { hand: Vec3; blade: Vec3 } => {
     const q = twoBone(S, p, clamp(Math.max(hold, dist(S, p) - along * 0.985), 0.2, arm * 0.98), along, pole, 1);
     const y = norm(sub(p, q.mid));

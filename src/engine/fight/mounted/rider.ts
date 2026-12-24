@@ -27,6 +27,8 @@ export interface RiderOptions {
   drives?: boolean;
   seed?: number;
 }
+/** How a weapon is carried: beside the hip, ready to strike, under the arm, pointed at the enemy, or lifted to the sky. */
+export type Carry = 'rest' | 'high' | 'couched' | 'forward' | 'raised';
 /** A direction or a place beside the rider: [out to the side of the weapon, up, forward], in the frame of the animal. */
 export type Beside = Vec3;
 const FAR = 1e6;
@@ -193,13 +195,14 @@ export class Rider extends Fighter {
     return this;
   }
   /** The weapon as it is carried between two blows. `high` for an attack, `couched` for a lance under the arm. */
-  carry(t0: number, t1: number, how: 'rest' | 'high' | 'couched' | 'forward' = 'rest'): this {
+  carry(t0: number, t1: number, how: Carry = 'rest'): this {
     const w = this.weapon;
     if (!w) return this;
     const as = w.weapon.as;
     this.key('alive', t0, t1, how === 'couched' ? 0.35 : 1);
     const put = (hand: { right: number; up: number; forward: number }, y: Beside, x?: Beside, elbow?: Vec3) => { this.hand('back', t0, t1, hand, { elbow }); this.aimAt(w, t0, t1, y, x); };
-    if (as === 'bow') {
+    if (how === 'raised') put({ right: 0.27, up: 1.02, forward: 0.1 }, [0.05, 1, 0.06], undefined, [0.9, 0.1, -0.2]);
+    else if (as === 'bow') {
       this.hand('front', t0, t1, { right: -0.22, up: 0.12, forward: 0.3 });
       this.aimAt(w, t0, t1, [-0.25, 0.75, 0.55]);
       this.hand('back', t0, t1, { right: 0.22, up: 0.1, forward: 0.18 });
