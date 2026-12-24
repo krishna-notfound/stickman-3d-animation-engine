@@ -28,6 +28,8 @@ export interface BladesMeasured {
   ground: Worst;
 }
 const seg = (t: Tool, s: Spot, from = -t.weapon.end): [Vec3, Vec3] => [add(s.at, mul(s.y, from)), add(s.at, mul(s.y, t.weapon.long))];
+/** Two who lie on each other after a fall, or get up from there: a weapon under them touches both, and nobody is hit by it. */
+const lies = (p: Pose): boolean => p.hips[1] - Math.min(p.footL.floor ?? 0, p.footR.floor ?? 0) < p.build.hip * 0.6;
 /** On which side of the other one a weapon is, where they are close: positive, negative, or 0 when they do not cross. */
 export function sideOf(a: Tool, b: Tool, f: number): { v: number; n: Vec3 } | null {
   const [p, q] = [a.at(f), b.at(f)];
@@ -79,13 +81,17 @@ export function measureBlades(people: Fighter[], tools: Tool[], hits: Hit[], fro
   for (const h of hits) {
     if (h.kind !== 'clash' || h.missed) continue;
     const [A, B] = [held(byName(h.by), h.frame), held(byName(h.on), h.frame)];
+    // An arrow and a lash meet somewhere else than where the hand is.
+    if (A.some((q) => q.weapon.as === 'bow' || q.weapon.as === 'whip') || (byName(h.by)?.gear.missile as { hit: number } | undefined)?.hit === h.frame) continue;
     let best = Infinity;
     for (const a of A) for (const b of B) {
       const [p, q] = [a.at(h.frame), b.at(h.frame)];
       if (b.weapon.face || a.weapon.face) { const [s, o] = b.weapon.face ? [b, a] : [a, b]; const c = s.at(h.frame); const z = cross(c.x, c.y); const e = seg(o, o.at(h.frame)); const k = between(e[0], e[1], add(c.at, mul(z, 0.05)), add(c.at, mul(z, 0.12))); best = Math.min(best, Math.max(0, k.d - Math.min(...s.weapon.face!))); continue; }
-      const k = between(...seg(a, p, 0), ...seg(b, q, 0));
-      const on = dist(add(p.at, mul(p.y, k.s * a.weapon.long)), h.at);
-      best = Math.min(best, Math.max(k.d - a.thick - b.thick, on - 0.045));
+      const [u, v] = [seg(a, p), seg(b, q)];
+      const k = between(...u, ...v);
+      const on = dist(add(u[0], mul(sub(u[1], u[0]), k.s)), h.at);
+      // Two that lie nearly along each other touch in many places: then only the distance counts.
+      best = Math.min(best, Math.max(k.d - a.thick - b.thick, Math.abs(dot(p.y, q.y)) > 0.85 ? 0 : on - 0.045));
     }
     if (A.length && B.length) up(m.meet, best, h.frame, `${h.by} on ${h.on}`);
   }
@@ -98,7 +104,7 @@ export function measureBlades(people: Fighter[], tools: Tool[], hits: Hit[], fro
       const own = t.owner.actor.pose(f);
       const arm = t.hand === 'L' ? own.armL : own.armR;
       up(m.grip, dist(arm.end, s.at), f, `${t.owner.name} ${t.weapon.name}`);
-      if (t.heldByBoth(f) > 0.99 && (!t.owner.held || f <= t.owner.held.until)) up(m.second, dist((t.hand === 'L' ? own.armR : own.armL).end, add(s.at, mul(s.y, t.weapon.grip2!))), f, `${t.owner.name} ${t.weapon.name}`);
+      if (t.heldByBoth(f) > 0.99 && (!t.owner.held || f <= t.owner.held.until)) up(m.second, dist((t.hand === 'L' ? own.armR : own.armL).end, add(s.at, mul(s.y, t.secondAt(own, s)))), f, `${t.owner.name} ${t.weapon.name}`);
       if (t.weapon.as !== 'shield') {
         up(m.wrist, (Math.acos(clamp(dot(norm(sub(arm.end, arm.mid)), s.y), -1, 1)) * 180) / Math.PI, f, `${t.owner.name} ${t.weapon.name}`);
         const o = last.get(t);
@@ -107,7 +113,7 @@ export function measureBlades(people: Fighter[], tools: Tool[], hits: Hit[], fro
         const floor = t.owner.actor.groundAt(s.at[0], s.at[2]);
         up(m.ground, floor - Math.min(e[0][1], e[1][1]), f, `${t.owner.name} ${t.weapon.name}`);
         const into = (p: Pose, a: number): number => depthIn(p, { name: 'blade', a: add(s.at, mul(s.y, a)), b: e[1], r: 0 });
-        for (const [p, q] of poses) if (p === t.owner) up(m.self, into(q, 0.16), f, `${p.name} ${t.weapon.name}`); else up(t.weapon.blunt ? m.blunt : m.cut, into(q, 0), f, `${t.owner.name} ${t.weapon.name} in ${p.name}`);
+        for (const [p, q] of poses) if (p === t.owner) up(m.self, into(q, 0.16), f, `${p.name} ${t.weapon.name}`); else if (lies(q) && lies(own)) continue; else up(t.weapon.blunt ? m.blunt : m.cut, into(q, 0), f, `${t.owner.name} ${t.weapon.name} in ${p.name}`);
       }
       last.set(t, s);
     }

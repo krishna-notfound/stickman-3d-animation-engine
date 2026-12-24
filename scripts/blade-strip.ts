@@ -2,8 +2,7 @@
 import '../src/engine/fight/all.ts';
 import { actor } from '../src/engine/actor.ts';
 import { fight } from '../src/engine/fight/script.ts';
-import { add, mul, type Vec3 } from '../src/engine/math.ts';
-import { span, strip } from './strip.ts';
+import { span, strip, weaponLines } from './strip.ts';
 
 const [file, text, from, to, step, view, gap] = process.argv.slice(2);
 const g = Number(gap ?? 2);
@@ -13,16 +12,4 @@ const opts = JSON.parse(process.env.FIGHT ?? '{}');
 const r = fight(a, b, { from: 0, style: 'sword', ...(text.startsWith('auto') ? {} : { beats: text.split(';') }), ...opts });
 if (!process.env.QUIET) for (const x of r.beats) console.log(`${x.frame}-${x.end} hit ${x.hit ?? ''}: ${x.text}`);
 for (const h of r.hits) if (!process.env.QUIET) console.log(`  hit ${h.frame} ${h.kind} ${h.by}>${h.on} p${h.power.toFixed(2)}${h.missed ? ' missed' : ''} at ${h.at.map((v) => v.toFixed(2))}`);
-type Line = { a: Vec3; b: Vec3; color?: [number, number, number]; r?: number };
-const lines = (f: number): Line[] => r.arms.flatMap((w): Line[] => {
-  const s = w.at(f);
-  const out: Line[] = [];
-  const at = (y: number, x = 0): Vec3 => add(s.at, add(mul(s.y, y), mul(s.x, x)));
-  if (w.weapon.face) { const [x, y] = w.weapon.face; for (const k of [-1, 1]) out.push({ a: at(-y, k * x * 0.7), b: at(y, k * x * 0.7), color: [180, 60, 50] }); out.push({ a: at(0, -x), b: at(0, x), color: [180, 60, 50] }); return out; }
-  out.push({ a: at(-w.weapon.end), b: at(0.05), color: [230, 170, 40], r: 0.018 }, { a: at(0.05), b: at(w.weapon.long), color: w.weapon.blunt ? [150, 95, 50] : [95, 125, 165], r: 0.013 });
-  if (w.worn) { const q = w.sheathAt(f); out.push({ a: add(q.at, mul(q.y, 0.06)), b: add(q.at, mul(q.y, w.weapon.long)), color: [110, 45, 40], r: 0.02 }); }
-  const t = w.trail(f);
-  for (let i = 1; i < t.length; i++) out.push({ a: t[i - 1].tip, b: t[i].tip, color: [150, 200, 240], r: 0.006 });
-  return out;
-});
-strip(file, [a, b], span(Number(from ?? 0), Number(to ?? r.end), Number(step ?? 1)), { view: Number(view ?? 0), marks: r.hits, lines, span: Number(process.env.SPAN ?? 3.2), cols: Number(process.env.COLS ?? 8), cell: (process.env.CELL ?? '230,220').split(',').map(Number) as [number, number] });
+strip(file, [a, b], span(Number(from ?? 0), Number(to ?? r.end), Number(step ?? 1)), { view: Number(view ?? 0), marks: r.hits, lines: weaponLines(r.arms), span: Number(process.env.SPAN ?? 3.2), cols: Number(process.env.COLS ?? 8), cell: (process.env.CELL ?? '230,220').split(',').map(Number) as [number, number] });

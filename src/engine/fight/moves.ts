@@ -80,7 +80,7 @@ export interface MoveDef {
   /** Whether it goes past without touching anything. Without it: when the answer avoids and records no contact. */
   misses?: (a: Fighter, b: Fighter, hit: number, answer: Answer) => boolean;
   /** Own place for the contact, when a zone is not enough. Called before `perform`. */
-  contact?: (a: Fighter, b: Fighter, hit: number) => Vec3;
+  contact?: (a: Fighter, b: Fighter, hit: number, answer?: Answer) => Vec3;
 }
 /** Optional corrections by the move or the answer: the real point, when it is over, and further hits (a fall, a second blow). */
 export interface Performed { at?: Vec3; /** Frame when the one who acted is free again. */ end?: number; /** Frame when the other one is free again. */ free?: number; /** Frame when the other one can be hit again: combinations go on before `free`. */ open?: number; hits?: Hit[] }

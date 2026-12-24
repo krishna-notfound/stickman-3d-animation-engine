@@ -16,6 +16,8 @@ export const armsOf = (f: Fighter): Arms | undefined => f.gear.arms as Arms | un
 export const inHand = (f: Fighter, t: number): Tool | undefined => { const m = armsOf(f)?.main; return m && m.owner === f && m.inHand(t) ? m : undefined; };
 export const shieldOf = (f: Fighter, t: number): Tool | undefined => { const m = armsOf(f)?.off; return m && m.weapon.as === 'shield' && m.inHand(t) ? m : undefined; };
 
+/** Called for every weapon that is given to somebody: a whip gets its lash. */
+export const whenArmed: ((t: Tool) => void)[] = [];
 type Body = Omit<Stance, 'hands'>;
 const SWORD: Body = { front: [-0.03, 0.2, 0.05, 0], back: [0.06, -0.2, 0.75, 0.25], low: 0.08, turn: 0.22, lean: 0.07, alive: 0.45 };
 const stance = (name: string, body: Body, hands: Stance['hands'], main: Way, off?: Way, elbows?: Stance['elbows']) => { defineStance(name, { ...body, hands, elbows }); defineReady(name, main, off); };
@@ -62,6 +64,7 @@ export function arm(f: Fighter, what: Arming, o: { drawn?: boolean } = {}): Arms
   const arms: Arms = { all: [], kind: main.as };
   arms.main = new Tool(f, main, { hand, worn, drawn: o.drawn || !worn, colors: { color: w.color, accent: w.accent } });
   arms.all.push(arms.main);
+  for (const fn of whenArmed) fn(arms.main);
   if (w.off) { arms.off = new Tool(f, w.off, { hand: free, off: true, drawn: true, colors: w.offColors }); arms.all.push(arms.off); }
   f.gear.arms = arms;
   f.stance = stanceWith(f, f.start);

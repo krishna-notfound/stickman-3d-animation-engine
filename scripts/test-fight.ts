@@ -2,7 +2,7 @@
 import '../src/engine/fight/all.ts';
 import { actor, type Actor, type Pose } from '../src/engine/actor.ts';
 import { measure } from '../src/engine/fight/check.ts';
-import { allActs, allAnswers, allMoves, defineMove, moveOf } from '../src/engine/fight/moves.ts';
+import { allActs, allAnswers, allMoves as everyMove, defineMove, moveOf } from '../src/engine/fight/moves.ts';
 import { heroLanding, stopHeavy, superJump } from '../src/engine/fight/hero.ts';
 import { mob } from '../src/engine/fight/mob.ts';
 import { exchange, fight, fightWords, type FightOptions } from '../src/engine/fight/script.ts';
@@ -10,6 +10,8 @@ import { Fighter } from '../src/engine/fight/rig.ts';
 import { bodySpot, dirTo, headSpot } from '../src/engine/fight/strikes.ts';
 import { dist, len, sub, type Vec3 } from '../src/engine/math.ts';
 
+/** Hand to hand. Moves with weapons are measured in test-blades.ts. */
+const allMoves = () => everyMove().filter((m) => !m.with);
 let failed = 0;
 const check = (name: string, ok: boolean, detail: string) => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${detail}`); };
 const cm = (m: number) => `${(m * 100).toFixed(1)} cm`;

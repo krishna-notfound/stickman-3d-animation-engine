@@ -10,7 +10,8 @@ import { getUp } from './falls.ts';
 import { boltsOf, type Bolt } from './hero.ts';
 import { allActs, allAnswers, allMoves, answerOf, findAct, findAnswer, findMove, movesOf, styleOf, type AnswerName, type Hit, type Move, type StanceName, type StyleName, type Zone } from './moves.ts';
 import { Fighter, type Place } from './rig.ts';
-import { arm, armsOf, type Arming } from './blades/arm.ts';
+import { arm, armsOf, inHand, type Arming } from './blades/arm.ts';
+import { draw } from './blades/acts.ts';
 import { untangle } from './blades/check.ts';
 import type { Tool } from './blades/tool.ts';
 import { flatDist } from './space.ts';
@@ -57,8 +58,8 @@ export interface FightOptions {
 }
 
 /** Where a move would land. */
-function target(a: Fighter, b: Fighter, m: Move, hit: number): Vec3 {
-  if (m.contact) return m.contact(a, b, hit);
+function target(a: Fighter, b: Fighter, m: Move, hit: number, answer?: ReturnType<typeof answerOf>): Vec3 {
+  if (m.contact) return m.contact(a, b, hit, answer);
   const d = dirTo(a, b, hit);
   const by: Record<Zone, () => Vec3> = { head: () => headSpot(b, hit, d), chin: () => headSpot(b, hit, d, 0, 0.9), body: () => bodySpot(b, hit, d), legs: () => legSpot(b, hit), weapon: () => add(b.bodyAt(hit, 0.7), mul(d, -0.45)), none: () => b.bodyAt(hit) };
   return by[m.zone]();
@@ -83,7 +84,7 @@ export function exchange(a: Fighter, b: Fighter, m: Move, t: number, o: { answer
   const dir = dirTo(a, b, hit);
   const [r, u, f] = m.direction;
   const force = norm(add(mul(rightOfDir(dir), r * a.m), add([0, u, 0], mul(dir, f))));
-  let at = target(a, b, m, hit);
+  let at = target(a, b, m, hit, answer);
   if (answer.meet) at = answer.meet(b, a, at, dir);
   const missed = m.misses ? m.misses(a, b, hit, answer) : !!answer.avoids && !answer.kind;
   const done = m.perform(a, b, t, { hit, at, dir, gap: m.distance, power, answer: name, missed }) || {};
@@ -105,6 +106,8 @@ export function exchange(a: Fighter, b: Fighter, m: Move, t: number, o: { answer
   return { hit: h, hits: [h, ...(done.hits ?? []), ...(r2.hits ?? [])], end: a.free, free: b.free, start: t };
 }
 
+/** Archers stay where they are, unless they are too close. */
+const bowGap = (r: Ring): number | undefined => ([r.a, r.b].some((f) => armsOf(f)?.kind === 'bow') ? clamp(flatDist(r.a.rootAt(r.t), r.b.rootAt(r.t)), 3.4, 6.5) : undefined);
 /** Beats that are done with a weapon need one, also when nobody said which. */
 function needed(o: FightOptions, names: [string, string]): string | undefined {
   for (const [i, text] of (o.beats ?? []).entries()) for (const c of clauses(text, names, i)) { const k = look(findMove, c.words)?.with?.[0]; if (k) return k; }
@@ -195,6 +198,8 @@ export class Ring {
     // Cuts that follow each other are quick, also when nobody asked for it.
     if (flows && m.with && o.quick === undefined) return this.strike(who, m, { ...o, quick: 0.72 });
     if (who.down) t = getUp(who, t, 'quick');
+    // Put away before: it comes out again first.
+    if (m.with && !inHand(who, t)) t = who.free = draw(who, t);
     if (on.down) { on.free = getUp(on, Math.max(on.free, this.t), 'normal'); t = Math.max(t, on.free); }
     // Nobody is hit twice in the same instant: the last blow has to be seen first.
     t = Math.max(t, (flows ? on.open : on.free - 4) - wind);
@@ -327,7 +332,7 @@ export function fight(A: Actor, B: Actor, o: FightOptions): Fight {
     // An entrance as the first beat: a leap or a dash needs the whole way.
     const first = o.beats?.length ? clauses(o.beats[0], ring.names, 0)[0] : undefined;
     const act = first && look(findAct, first.words);
-    let t = ring.ready(o.from, style.gap ?? (armsOf(ring.a) || armsOf(ring.b) ? 1.9 : 1.6), act?.enters ? { who: ring.fighter(first!.who), air: act.enters === 'air' } : undefined);
+    let t = ring.ready(o.from, bowGap(ring) ?? style.gap ?? (armsOf(ring.a) || armsOf(ring.b) ? 1.9 : 1.6), act?.enters ? { who: ring.fighter(first!.who), air: act.enters === 'air' } : undefined);
     const prepare = style.prepare ?? (armsOf(ring.a) || armsOf(ring.b) ? styleOf('sword').prepare : undefined);
     for (const f of [ring.a, ring.b]) if (prepare) { f.free = prepare(f, ring.other(f), Math.max(o.from, f.free - 4)); t = Math.max(t, f.free); }
     ring.t = act?.enters ? ring.t : Math.max(ring.t, t);

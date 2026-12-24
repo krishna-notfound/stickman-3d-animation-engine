@@ -20,7 +20,8 @@ type Where =
   | { kind: 'hand'; side: Side }
   | { kind: 'worn'; on: 'belt' | 'back' }
   | { kind: 'air'; from: number; to: (t: number) => Spot; until: number; turns: number; lift: number }
-  | { kind: 'follows'; at: (t: number) => Spot }
+  | { kind: 'follows'; at: (t: number) => Spot; quiet?: boolean }
+  | { kind: 'gone' }
   | { kind: 'lies'; spot: Spot; stuck: boolean; since: number };
 /** While two weapons touch: this one stays on the side `n` of the other one. */
 export interface Latch { t0: number; t1: number; foe: Tool; n: Vec3; /** Added afterwards, where two weapons would have passed through each other. */ found?: boolean }
@@ -105,7 +106,7 @@ export class Tool implements Along {
     this.turn(t0, t1, (this.off ? r?.off : r?.main) ?? REST);
     if (this.weapon.grip2 !== undefined && !this.off) this.both(t0 + (t1 - t0) * 0.4, t1, this.owner.gear.oneHand ? 0 : 1);
   }
-  done(t: number): void { if (this.inHand(t) && !this.owner.down) this.turn(t, t + 14, this.off ? { y: [0, 1, 0], x: [1, 0, 0] } : this.weapon.as === 'staff' || this.weapon.as === 'spear' ? { y: [0.08, 0.98, 0.1] } : REST); }
+  done(t: number): void { if (this.inHand(t) && !this.owner.down) this.turn(t, t + 14, this.off ? { y: [0, 1, 0], x: [1, 0, 0] } : ['staff', 'spear', 'bow'].includes(this.weapon.as) ? { y: [0.08, 0.98, 0.1] } : REST); }
   /** How much the second hand holds on. */
   heldByBoth(t: number): number { return this.weapon.grip2 === undefined || this.off || !this.inHand(t) ? 0 : clamp(this.two.at(t), 0, 1); }
   private way(w: Way): Turn {
@@ -144,7 +145,9 @@ export class Tool implements Along {
   /** Lies or stands somewhere from a frame on. */
   lay(t: number, spot: Spot, stuck = false): this { return this.put(t, { kind: 'lies', spot, stuck, since: -1e6 }); }
   /** Goes where a function says: an arrow on the string, or in somebody's shield. */
-  follow(t: number, at: (t: number) => Spot): this { return this.put(t, { kind: 'follows', at }); }
+  follow(t: number, at: (t: number) => Spot, quiet = false): this { return this.put(t, { kind: 'follows', at, quiet }); }
+  /** Not there yet, or not any more: an arrow in the quiver. */
+  hide(t: number): this { return this.put(t, { kind: 'gone' }); }
   /** From `t0` to `t1` this one stays on the side `n` of the other weapon. */
   latch(l: Latch): this {
     // Only one of two yields to the other, or nobody could be placed.
@@ -178,6 +181,8 @@ export class Tool implements Along {
     }
     return v;
   }
+  /** Which way it is meant to point, without asking where the hands are: for the other hand that has to follow it. */
+  planned(t: number): { y: Vec3; x: Vec3 } { const r = this.turnAt(this.owner.bones(t).body, t); return { y: spun(r, [0, 1, 0]), x: spun(r, [1, 0, 0]) }; }
   /** Where it is for a body in this pose, when it is in the hand. */
   private solve(p: Pose, t: number): Spot {
     const at = (this.hand === 'L' ? p.armL : p.armR).end;
@@ -207,7 +212,7 @@ export class Tool implements Along {
     const room = this.weapon.blunt ? Math.min(0.02, (this.weapon.thick ?? 0.012) * 0.5) : 0.03;
     for (const o of this.owner.others) { const c = trunkOf(o, t); if (Math.abs(c.hips[0] - at[0]) + Math.abs(c.hips[2] - at[2]) < 3) all.push([c, o.build, room]); }
     const ground = this.owner.actor.groundAt(at[0], at[2]) + 0.012;
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 9; i++) {
       let moved = 0;
       const push = (s: number, by: Vec3) => {
         const l = Math.hypot(...by);
@@ -237,7 +242,7 @@ export class Tool implements Along {
     const w = l.found ? 1 : 1 - ramp(t, l.t1 - 2, l.t1);
     for (let i = 0; i < 4; i++) {
       const { s, t: u } = lines(at, y, o.at, o.y);
-      if (s < 0.05 || s > this.weapon.long * 1.05 || u < -l.foe.weapon.end || u > l.foe.weapon.long * 1.05) return y;
+      if ((s < 0.05 && s > -0.1) || s < -this.weapon.end || s > this.weapon.long * 1.05 || u < -l.foe.weapon.end || u > l.foe.weapon.long * 1.05) return y;
       const gap = dot(sub(add(at, mul(y, s)), add(o.at, mul(o.y, u))), l.n);
       if (gap >= need - 1e-4) return y;
       y = norm(add(y, mul(l.n, ((need - gap) * w) / s)));
@@ -250,18 +255,31 @@ export class Tool implements Along {
     const w = this.whereAt(t);
     if (w.kind !== 'hand') return;
     const main = this.hand === 'L' ? p.armL : p.armR;
-    main.end = solidHand(p, this.hand);
+    main.end = solidHand({ ...p, headPop: 0 }, this.hand);
     const g = this.weapon.grip2;
     const k = g === undefined || this.off ? 0 : clamp(this.two.at(t), 0, 1);
     if (k <= 0) return;
     const s = this.solve(p, t);
     const arm = this.hand === 'L' ? p.armR : p.armL;
-    const goal = add(s.at, mul(s.y, g!));
+    const goal = add(s.at, mul(s.y, this.slide(s, arm.a, p)));
     const pole = sub(arm.mid, mul(add(arm.a, arm.end), 0.5));
     const ik = twoBone(arm.a, lerp3(arm.end, goal, k), p.build.arm, p.build.arm, add(pole, [0, -0.02, 0]), 1.15);
     arm.mid = ik.mid;
     arm.end = ik.end;
   }
+  /** Where the second hand holds: at its place, or as far along a pole as the arm needs. */
+  private slide(s: Spot, shoulder: Vec3, p: Pose): number {
+    const g = this.weapon.grip2!;
+    if (this.weapon.as !== 'staff' && this.weapon.as !== 'spear') return g;
+    const v = sub(s.at, shoulder);
+    const b = dot(v, s.y);
+    const R = p.build.arm * 2 * 0.985;
+    const d = b * b - (dot(v, v) - R * R);
+    const [lo, hi] = d <= 0 ? [-b, -b] : [-b - Math.sqrt(d), -b + Math.sqrt(d)];
+    return clamp(clamp(g, lo, hi), Math.min(0.11, g), 0.62);
+  }
+  /** The place of the second hand along the weapon on a frame, for the fingers. */
+  secondAt(p: Pose, s: Spot): number { return dot(sub((this.hand === 'L' ? p.armR : p.armL).end, s.at), s.y); }
   /** The place of the sheath, and of the weapon while it is in it. */
   sheathAt(t: number): Spot {
     const o = this.owner;
@@ -277,8 +295,12 @@ export class Tool implements Along {
     const dir = (v: Vec3): Vec3 => norm(sub(at(v), F.at));
     const deep = b.depth * (b.waist / 0.165);
     if (this.worn === 'back') { const y = dir([0.58, -0.81, 0.02]); return { at: at([-0.21 * (b.chest / 0.115), b.torso * 1.02, -deep * 0.95 - 0.055]), y, x: edgeFor(y, dir([0.8, 0.6, 0])) }; }
-    const y = dir([0.16, -0.6, -0.78]);
-    return { at: at([b.waist * 1.0 + 0.045, 0.1, 0.1]), y, x: edgeFor(y, dir([0, 0.8, -0.6])) };
+    const grip = at([b.waist * 1.0 + 0.045, 0.1, 0.1]);
+    let y = dir([0.16, -0.6, -0.78]);
+    // Nobody who lies has it in the ground.
+    const low = this.owner.actor.groundAt(grip[0], grip[2]) + 0.03;
+    if (grip[1] + y[1] * this.weapon.long < low) { const v = clamp((low - grip[1]) / this.weapon.long, -1, 0.9); const h = Math.hypot(y[0], y[2]) || 1; const k = Math.sqrt(1 - v * v) / h; y = [y[0] * k, v, y[2] * k]; }
+    return { at: grip, y, x: edgeFor(y, dir([0, 0.8, -0.6])) };
   }
   /** Where it is on a frame. */
   at(t: number): Spot {
@@ -296,6 +318,7 @@ export class Tool implements Along {
     if (w.kind === 'hand') return this.solve(this.owner.body(t), t);
     if (w.kind === 'worn') return this.sheathAt(t);
     if (w.kind === 'follows') return w.at(t);
+    if (w.kind === 'gone') return { at: [0, -50, 0], y: [0, 1, 0], x: [1, 0, 0] };
     if (w.kind === 'lies') {
       if (!w.stuck || t - w.since > 40) return w.spot;
       // It trembles after it has stuck.
@@ -328,7 +351,7 @@ export class Tool implements Along {
     const n = o.frames ?? 3.5;
     const per = o.steps ?? 5;
     const w = this.whereAt(t);
-    if ((w.kind !== 'hand' && w.kind !== 'air') || this.weapon.as === 'shield' || this.weapon.as === 'bow') return [];
+    if ((w.kind !== 'hand' && w.kind !== 'air' && !(w.kind === 'follows' && !w.quiet)) || this.weapon.as === 'shield' || this.weapon.as === 'bow') return [];
     const N = Math.round(n * per);
     const out: TrailPoint[] = [];
     let last: Vec3 | null = null;

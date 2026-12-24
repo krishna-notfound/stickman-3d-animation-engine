@@ -171,7 +171,7 @@ const One: React.FC<{ tool: Tool; frame: number; style: FigureStyle; camera: Vec
   const hand = art.hands ?? (art.arms || art.inkColor || INK);
   const big = clamp((art.handSize ?? 1) * Math.max(1, (art.limb ?? 1) * 0.85), 0.7, 1.4);
   const arms = tool.hand === 'L' ? [pose.armL, pose.armR] : [pose.armR, pose.armL];
-  const grips = where.kind === 'hand' && art.arms !== false ? [0, ...(w.grip2 !== undefined && !tool.off && dist2(arms[1].end, add(spot.at, mul(spot.y, w.grip2))) < 0.0009 ? [w.grip2] : [])] : [];
+  const grips = where.kind === 'hand' && art.arms !== false ? [0, ...(w.grip2 !== undefined && !tool.off && dist2(arms[1].end, add(spot.at, mul(spot.y, tool.secondAt(pose, spot)))) < 0.0009 && tool.heldByBoth(frame) > 0.5 ? [tool.secondAt(pose, spot)] : [])] : [];
   const m = matrix(spot);
   if (tool.worn) { const q = tool.sheathAt(frame); place(second.d, add(q.at, mul(q.y, w.long * 0.4)), true); if (second.d.pull.value > 0) second.d.pull.value += 0.05; }
   return (
@@ -194,6 +194,7 @@ const Styled: React.FC<{ tool: Tool; frame: number; style?: FigureStyle; shadow:
   const actor = tool.owner.actor;
   const kind = useFigureStyle(actor, style);
   const art = useMemo(() => dressedArt(actor.look, stage.art), [actor, stage.art]);
+  if (tool.whereAt(frame).kind === 'gone') return null;
   return <One tool={tool} frame={frame} style={kind} camera={stage.camera} light={stage.light} tint={stage.tint} art={art} shadow={shadow} />;
 };
 /** Every weapon of a fight, of one fighter, or a list of them: `<Weapons of={fight} frame={f} />`. */

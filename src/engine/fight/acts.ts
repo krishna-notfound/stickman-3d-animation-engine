@@ -12,7 +12,17 @@ const side = (h: Half) => (h === 'front' ? -1 : 1);
 const step = (f: Fighter, o: Fighter, t: number, k: number, F: number) => { const d = dirTo(f, o, t); const p = f.rootAt(t); return shuffle(f, t, [p[0] + d[0] * k, p[2] + d[2] * k], F); };
 
 defineAct('waits', { words: ['pause', 'pauses', 'wait', 'stares', 'sizes up'], perform: (f, _o, t, n) => { f.pulse('lean', t, 0.04, 8, 4, 10, 'inOut'); return t + (n ? n * 30 : 18); } });
-defineAct('circles', { words: ['circle', 'circles round', 'walks round'], perform: (f, _o, t, n) => circle(f, t, (n ? (n * Math.PI) / 180 : 0.55) * (f.m > 0 ? 1 : -1), { frames: n ? undefined : 26 }) });
+defineAct('circles', { words: ['circle', 'circles round', 'walks round'], perform: (f, o, t, n) => {
+  let a = (n ? (n * Math.PI) / 180 : 0.4) * (f.m > 0 ? 1 : -1);
+  if (!n) {
+    // Round the other one, but never so far that one of them stands with the back to the viewer.
+    const p = f.rootAt(t);
+    const c = o.rootAt(t);
+    const depth = (x: number) => { const q = Math.atan2(p[0] - c[0], p[2] - c[2]) + x; return Math.abs(Math.sin(q) * f.view[0] + Math.cos(q) * f.view[2]); };
+    if (depth(a) > 0.3) a = depth(-a) < depth(a) ? -a : a * 0.4;
+  }
+  return circle(f, t, a, { frames: n ? undefined : 26 });
+} });
 defineAct('closes in', { words: ['steps in', 'comes closer', 'advances'], perform: (f, o, t, n) => { step(f, o, t, n ?? 0.4, 11); return t + 11; } });
 defineAct('backs off', { words: ['retreats', 'moves away'], perform: (f, o, t, n) => { step(f, o, t, -(n ?? 0.5), 13); return t + 13; } });
 defineAct('feints', { words: ['feint', 'fakes'], perform: (f, _o, t) => { f.hand('front', t, t + 3, { right: -0.1, up: 0.56, forward: 0.46 }, { ease: 'in' }).pulse('lean', t, 0.12, 3, 0, 6).pulse('h', t, -0.05, 3, 0, 6); guard(f, t + 4, t + 11); return t + 10; } });
