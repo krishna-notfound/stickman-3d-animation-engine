@@ -4,7 +4,7 @@
  */
 import { EXPRESSIONS, type Actor, type Expression } from '../actor.ts';
 import { nearest } from '../custom.ts';
-import { add, clamp, EASE, forwardOf, lerp, lerp3, mul, ramp, rightOf, sub, wrapPi, type EaseName, type Vec3 } from '../math.ts';
+import { add, clamp, dist, EASE, forwardOf, lerp, lerp3, mul, ramp, rightOf, sub, wrapPi, type EaseName, type Vec3 } from '../math.ts';
 import { mergeAnimal, young, type AnimalChanges, type AnimalDesign, type AnimalFaceState, type FinishedAnimal } from './design.ts';
 import { ANIMAL_GAITS, LEGS, mixGaits, type AnimalGait, type AnimalGaitName, type LegName } from './gaits.ts';
 import { gearNames, gearOf, trunkAt } from './gear.ts';
@@ -891,7 +891,11 @@ export abstract class Creature {
     const r = this.riders.find((q) => q.hands && t >= q.from && t <= q.until);
     if (!r) return null;
     const p = r.who.pose(t);
-    return { L: p.armL.end, R: p.armR.end };
+    const [L, R, at] = [p.armL.end, p.armR.end, this.reins(t)];
+    // A hand that is raised with a sword or a flag has given its rein to the other one. With none left they lie on the neck.
+    const [l, q] = [ramp(dist(L, at.L), 0.1, 0.24), ramp(dist(R, at.R), 0.1, 0.24)];
+    if (l >= 1 && q >= 1) return null;
+    return { L: lerp3(L, R, l * (1 - q)), R: lerp3(R, L, q * (1 - l)) };
   }
   /** Something outside changed what is drawn. */
   changed(): this {

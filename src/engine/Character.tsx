@@ -3,7 +3,7 @@ import React, { createContext, useContext, useEffect, useMemo, useRef } from 're
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import type { Actor, Pose } from './actor';
-import { cameraView, drawCharacter, lightView, poseArea, type Area, type Art, type Look, type View } from './draw';
+import { cameraView, drawCharacter, lightView, poseArea, riderCards, type Area, type Art, type Look, type View } from './draw';
 import type { Vec3 } from './math';
 import { wornParts } from './shape';
 import { Bedding } from './Bedding';
@@ -132,13 +132,7 @@ export const Character: React.FC<CharacterProps> = (props) => {
   // With a blanket it stands before the cloth, whose covered part is left out of the drawing.
   // A rider is drawn on three cards: the body in the middle, and each leg on its own side of the animal.
   const view = cameraView(pose.root, camera, pose.blanket ? 0.6 : pose.carried ? 0.1 : pose.nearer ? 0.32 + pose.nearer : undefined);
-  const legs = pose.carried && (['L', 'R'] as const).map((s) => {
-    const [l, foot] = s === 'L' ? [pose.legL, pose.footL] : [pose.legR, pose.footR];
-    const deep = (p: Vec3) => (p[0] - pose.root[0]) * view.n[0] + (p[2] - pose.root[2]) * view.n[2];
-    const [a, b] = [deep(l.mid), deep(foot.ankle)];
-    const own = cameraView(pose.root, camera, a + b > 0 ? Math.max(a, b) + 0.05 : Math.min(a, b) + 0.02);
-    return { side: s, view: own, area: poseArea(pose, own, look) };
-  });
+  const legs = pose.carried && riderCards(pose, camera, look);
   const side = light[0] * view.u[0] + light[2] * view.u[2];
   const area = poseArea(pose, view, look);
   const key = `${frame}|${camera.join()}|${light.join()}|${sharpness}|${visible}`;
@@ -149,14 +143,14 @@ export const Character: React.FC<CharacterProps> = (props) => {
     drawCharacter(parts.art.ctx, pose, look, view, area, { lightFrom: side, art: stage.art, only: legs ? 'body' : undefined });
     parts.art.texture.needsUpdate = true;
     if (legs) {
-      parts.legs ??= legs.map(() => {
+      while ((parts.legs ??= []).length < legs.length) {
         const card = makeCard(8);
-        return { card, material: new THREE.MeshBasicMaterial({ map: card.texture, transparent: true, alphaTest: 0.02, toneMapped: false, side: THREE.DoubleSide }) };
-      });
+        parts.legs.push({ card, material: new THREE.MeshBasicMaterial({ map: card.texture, transparent: true, alphaTest: 0.02, toneMapped: false, side: THREE.DoubleSide }) });
+      }
       legs.forEach((l, i) => {
         const { card } = parts.legs![i];
         fitCard(card, l.area, sharpness);
-        drawCharacter(card.ctx, pose, look, l.view, l.area, { lightFrom: side, art: stage.art, only: l.side });
+        drawCharacter(card.ctx, pose, look, l.view, l.area, { lightFrom: side, art: stage.art, only: l.only, beyond: l.beyond });
         card.texture.needsUpdate = true;
       });
     }
@@ -178,8 +172,8 @@ export const Character: React.FC<CharacterProps> = (props) => {
       <mesh visible={visible} position={cardPosition(view, area)} rotation={[0, view.yaw, 0]} material={parts.material} renderOrder={10}>
         <planeGeometry args={[area.w, area.h]} />
       </mesh>
-      {visible && legs?.map((l, i) => parts.legs && (
-        <mesh key={l.side} position={cardPosition(l.view, l.area)} rotation={[0, l.view.yaw, 0]} material={parts.legs[i].material} renderOrder={10}>
+      {visible && legs?.map((l, i) => parts.legs?.[i] && (
+        <mesh key={l.only} position={cardPosition(l.view, l.area)} rotation={[0, l.view.yaw, 0]} material={parts.legs[i].material} renderOrder={10}>
           <planeGeometry args={[l.area.w, l.area.h]} />
         </mesh>
       ))}

@@ -33,6 +33,7 @@ hero.wave(80, 3);                             // hands may do anything, then the
 - **Give the animal its way first**, then call `ride`.
 - Later than frame 0, the rider walks to it and gets on: `const r = hero.ride(h, 10, 200)`. `r.seated` is when they sit, `r.off` when they get off, `r.end` when they stand. Let the horse go from `r.seated + 6`.
 - `ride(h, from, until, { mount: 'jump', dismount: 'fall', side: 'R', seat: 1 })`. `seat: 1` sits behind the first.
+- Skirts, coat tails, capes and scarfs of a rider lie over the saddle and blow back in a gallop by themselves. Your own cape needs `t.cape()`, your own skirt `t.skirt()`.
 - Over a fence: `h.jumpOver([16, 0], 0, [{ at: [8, 0], high: 0.6 }])`.
 
 ## 2. Leading, petting, feeding
@@ -44,6 +45,7 @@ const l = lead(farmer, cow, 6, 170);          // the cow follows; it wears a 'ha
 ```
 
 `pet(who, animal, t, until, 'neck')`, `brush`, `feed`, `milk`, `hug`, `hold` (carry a small one), `landOn(bird, who, t)`. They walk to the right place by themselves and return `start` and `end`. Places to touch: `neck shoulder back flank rump belly forehead cheek muzzle`.
+- A bird sits on `on: 'hand'`, `'arm'` or `'head'`. There is no room on a shoulder: take the arm.
 
 ## 3. A herd
 

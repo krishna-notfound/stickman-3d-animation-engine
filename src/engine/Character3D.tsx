@@ -8,7 +8,7 @@ import type { Build, Pose } from './actor';
 import { clamp, mul, wrapPi, type Vec3 } from './math';
 import { Bedding } from './Bedding';
 import { clothPainters, dressedArt, hatLine } from './wear';
-import { boxy, drape, limbFrame, partSculpt, torsoFrame, wornParts, type Place, type WornPart } from './shape';
+import { boxy, drape, limbFrame, partSculpt, torsoFrame, trailOf, wornParts, type Place, type WornPart } from './shape';
 import { HeldSolid } from './held/HeldSolid';
 import { buildGear, buildSkull, buildTail, FACE_SPAN, TAIL_AT } from './solid/head';
 import { limbColors, makeLimbs, normals, poseLimbs, solidHand } from './solid/limbs';
@@ -225,10 +225,12 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
   /** Custom parts: a component, a sculpted shape, or a 2D drawing standing up as a card. */
   const inv = new THREE.Matrix4().compose(V(pose.hips), body, new THREE.Vector3(F.fat, F.tall, F.fat)).invert();
   const hanging = drape(pose, F);
+  // The cape and scarf of a rider fall and blow by themselves.
+  const trail = trailOf(pose, F);
   /** This character's own copy of a skirt, laid over the legs for this frame. */
   const draped = (w: WornPart): THREE.BufferGeometry | null => {
     const s = partSculpt(w, b);
-    if (!s?.hangs) return null;
+    if (!s?.hangs && !(s?.trails && trail)) return null;
     let g = own.skirts.get(s);
     const { pos, idx, pieces } = s.mesh();
     if (!g) {
@@ -238,14 +240,19 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
     const P = g.getAttribute('position') as THREE.BufferAttribute;
     const N = g.getAttribute('normal') as THREE.BufferAttribute;
     const v = new THREE.Vector3();
-    for (const p of pieces) if (p.hang) for (let i = p.v0; i < p.v1; i++) {
-      v.fromArray(hanging([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]).at).applyMatrix4(inv);
-      P.setXYZ(i, v.x, v.y, v.z);
+    for (const p of pieces) {
+      const blown = p.trail && trail ? trail(p.trail) : null;
+      if (p.hang || p.trail) for (let i = p.v0; i < p.v1; i++) {
+        const q: Vec3 = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
+        if (!p.hang && !blown) { P.setXYZ(i, ...q); continue; }
+        v.fromArray(p.hang ? hanging(q).at : blown!(q)).applyMatrix4(inv);
+        P.setXYZ(i, v.x, v.y, v.z);
+      }
     }
     // The waist, buttons and trims keep their own normals.
     const kept = Float32Array.from(N.array);
     normals(P.array as Float32Array, N.array as Float32Array, idx);
-    for (const p of pieces) if (!p.hang) (N.array as Float32Array).set(kept.subarray(p.v0 * 3, p.v1 * 3), p.v0 * 3);
+    for (const p of pieces) if (!p.hang && !(p.trail && trail)) (N.array as Float32Array).set(kept.subarray(p.v0 * 3, p.v1 * 3), p.v0 * 3);
     P.needsUpdate = N.needsUpdate = true;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.6);
     return g;
@@ -255,7 +262,8 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
     if (Solid) return <Solid key={i} frame={frame} pose={pose} part={w.info} size={b.head} />;
     const g = (on === 'body' && draped(w)) || partGeometry(w, b);
     if (!g) return null;
-    if (!move) return <React.Fragment key={i}>{part(g, own.solid.material)}</React.Fragment>;
+    // A cape that blows by itself does not swing as a whole.
+    if (!move || (trail && partSculpt(w, b)?.trails)) return <React.Fragment key={i}>{part(g, own.solid.material)}</React.Fragment>;
     const c = mul(pivot?.(w.info) ?? [0, 0, 0], on === 'head' ? b.head : 1);
     return (
       <group key={i} position={c} rotation={move({ frame, lag, pose })}>
