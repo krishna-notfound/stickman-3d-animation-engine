@@ -13,11 +13,12 @@ const Window: React.FC<{ from: Vec3; to: Vec3; scale: number; children: React.Re
 /** Top of the animal at rest, for fitting it into a cell. */
 const span = (a: Creature) => { const p = a.pose(0); const b = p.build; return Math.max((p.head.at[1] + (b.ears.length * Math.max(0, Math.sin(b.ears.up)) + 0.16 * b.withers) * p.size) * 1.2, p.size * (b.length * 1.75 + b.neck.length * 0.6)); };
 
-export interface BeastGridProps { kinds?: string[]; style?: FigureStyle; views?: number[]; options?: AnimalOptions; at?: number; walk?: string }
-export const BeastGrid: React.FC<BeastGridProps> = ({ kinds = ['cow'], style = '2d', views = [Math.PI / 2, 0.75, 0, Math.PI, -2.3], options = {}, at = 0, walk }) => {
+export interface BeastGridProps { kinds?: string[]; /** Options for each row, by its place in `kinds`. */ rows?: AnimalOptions[]; style?: FigureStyle; views?: number[]; options?: AnimalOptions; at?: number; walk?: string; act?: [string, ...unknown[]][]; high?: number; zoom?: number }
+export const BeastGrid: React.FC<BeastGridProps> = ({ kinds = ['cow'], style = '2d', views = [Math.PI / 2, 0.75, 0, Math.PI, -2.3], options = {}, at = 0, walk, rows: each = [], act = [], high = 2.2, zoom = 1 }) => {
   const f = useCurrentFrame() + at;
-  const rows = usePlay(() => kinds.map((k) => views.map((facing) => {
-    const a = animal(k, { facing, ...options });
+  const rows = usePlay(() => kinds.map((k, j) => views.map((facing) => {
+    const a = animal(k, { facing, ...options, ...each[j] });
+    for (const [name, ...args] of act) (a as unknown as Record<string, (...x: unknown[]) => unknown>)[name]?.(...args);
     if (walk) a.walkTo([Math.sin(facing) * 60, Math.cos(facing) * 60], 0, { gait: walk });
     return a;
   })));
@@ -25,13 +26,13 @@ export const BeastGrid: React.FC<BeastGridProps> = ({ kinds = ['cow'], style = '
   const W = 9.6 / views.length;
   return (
     <FigureSettings style={style}>
-      <Stage shots={[{ f: 0, pos: [0, H / 2 + 2.2, 30], look: [0, H / 2, 0] }]} fov={(2 * Math.atan(H / 2 / 30) * 180) / Math.PI} span={9} wall="#efe6d6" floor="#efe6d6" fog={[90, 100]}>
+      <Stage shots={[{ f: 0, pos: [0, H / 2 + high, 30], look: [0, H / 2, 0] }]} fov={(2 * Math.atan(H / 2 / 30) * 180) / Math.PI} span={9} wall="#efe6d6" floor="#efe6d6" fog={[90, 100]}>
         {rows.flatMap((row, j) => row.map((a, i) => {
           const y = H - (j + 1) * 1.5 + 0.12;
           return (
             <React.Fragment key={`${j}-${i}`}>
               <mesh position={[(i - (views.length - 1) / 2) * W, y - 0.012, 0]}><boxGeometry args={[W * 0.97, 0.02, 0.9]} /><meshBasicMaterial color="#cdb691" /></mesh>
-              <Window from={a.rootAt(f)} to={[(i - (views.length - 1) / 2) * W, y, 0]} scale={1.55 / span(a)}><Beast animal={a} frame={f} style={style} shadow={false} /></Window>
+              <Window from={a.rootAt(f)} to={[(i - (views.length - 1) / 2) * W, y, 0]} scale={(1.55 * zoom) / span(a)}><Beast animal={a} frame={f} style={style} shadow={false} /></Window>
             </React.Fragment>
           );
         }))}

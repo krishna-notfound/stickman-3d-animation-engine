@@ -27,7 +27,7 @@ export const DUCK = mergeAnimal(HEN, {
     head: { length: 0.082 }, tail: { length: 0.06, angle: -0.75, fan: 0.03 }, wings: { span: 0.25, chord: 0.11, point: 0.6 }, reach: 0.048,
   },
   coat: { color: '#fbf7ee', belly: '#ffffff', points: '#f08a2c', wing: '#f3ede0', feather: '#ddd3c0', tail: '#f3ede0' },
-  face: { eye: [0.42, 0.34], eyeSize: 0.0125, beak: { long: 0.056, high: 0.0135, hook: -0.12, wide: 1.55, color: '#f5a02e' } },
+  face: { eye: [0.42, 0.34], eyeSize: 0.0125, beak: { long: 0.056, high: 0.0125, hook: -0.1, wide: 2.1, color: '#f5a02e' } },
   parts: { webL: web('#f08a2c'), webR: { ...web('#f08a2c'), on: 'footRH' } },
 });
 /** Mallard drake: green head, white ring, brown chest. */
@@ -44,11 +44,11 @@ export const DUCKLING = DUCK.extend({
 export const OWL = PIGEON.extend({
   kind: 'owl', size: 1.35,
   build: {
-    hip: 0.09, withers: 0.185, length: 0.075,
+    hip: 0.12, withers: 0.178, length: 0.078, hind: { thigh: 0.04, shin: 0.045, cannon: 0.034 },
     trunk: [[-1.0, 0.02, 0.014, 0.014, 0.014], [-0.7, 0.01, 0.05, 0.04, 0.04], [-0.1, 0, 0.078, 0.066, 0.066], [0.6, 0, 0.088, 0.07, 0.078], [1.2, 0, 0.082, 0.064, 0.074], [1.7, 0, 0.062, 0.05, 0.056], [1.95, 0, 0.03, 0.028, 0.03]],
     neck: { at: [0.012, 0.03], length: 0.05, angle: 1.35, arch: 0, rings: [[0, 0, 0.07, 0.06, 0.064], [0.5, 0, 0.068, 0.06, 0.064], [1, 0, 0.066, 0.06, 0.062]] },
     head: { length: 0.085, angle: 0, rings: [[-0.75, 0, 0.022, 0.022, 0.022], [-0.6, 0.002, 0.052, 0.046, 0.046], [-0.15, 0.006, 0.08, 0.068, 0.062], [0.35, 0.006, 0.084, 0.07, 0.064], [0.72, 0.003, 0.074, 0.06, 0.056], [0.92, 0, 0.055, 0.044, 0.042], [0.98, 0, 0.026, 0.022, 0.022]] },
-    tail: { length: 0.1, angle: 0.9, fan: 0.035 }, wings: { span: 0.34, chord: 0.15, point: 0.1 }, foot: { size: 0.026, color: '#e0b05a' },
+    tail: { length: 0.09, angle: 0.25, fan: 0.035 }, wings: { span: 0.34, chord: 0.15, point: 0.1 }, foot: { size: 0.026, color: '#e0b05a' },
   },
   coat: {
     color: '#9a6b42', belly: '#ecd6b0', points: '#d8b98a', wing: '#80552f', feather: '#5d3b22', tail: '#6d4728', ears: '#80552f',

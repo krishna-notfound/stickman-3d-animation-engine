@@ -13,29 +13,29 @@ const NO_LEGS = {
   track: [0.02, 0.02] as const, fore: { blade: 0.01, arm: 0.01, cannon: 0.01 }, hind: { thigh: 0.01, shin: 0.01, cannon: 0.01 },
   foreThick: [0.001, 0.001, 0.001, 0.001] as const, hindThick: [0.001, 0.001, 0.001, 0.001] as const, foot: { kind: 'hoof' as const, size: 0.02, high: 0.01 },
 };
-/** A forked tongue that comes out now and then. While it is in, it lies backwards inside the neck. */
+/** A forked tongue that comes out now and then. */
 const tongue: AnimalPart = {
   on: 'head', color: '#d5342e',
-  sculpt: (s, i) => { for (const k of [1, -1]) s.tube([[0, -0.006, 0.06], [0, -0.006, 0.096], [k * 0.007, -0.004, 0.112]], 0.0022, { color: i.color, ink: 0.35 }, { sides: 5 }); },
-  move: ({ frame }) => { const c = frame % 74; const out = c < 16 && c % 8 < 5; return [out ? 0 : Math.PI, 0, 0]; },
+  sculpt: (s, i) => { for (const k of [1, -1]) s.tube([[0, -0.009, 0.095], [0, -0.009, 0.15], [k * 0.011, -0.006, 0.175]], 0.0034, { color: i.color, ink: 0.35 }, { sides: 5 }); },
+  move: ({ frame }) => { const c = frame % 74; return [0, 0, 0, c < 16 && c % 8 < 5 ? 1 : 0.001]; },
 };
 export const SNAKE = mergeAnimal({
   kind: 'snake', size: 1,
   build: {
-    ...NO_LEGS, hip: 0.026, withers: 0.026, length: 1.35, reach: 0.1,
-    trunk: [[0, 0, 0.003, 0.003, 0.003], [0.08, 0, 0.009, 0.009, 0.009], [0.3, 0, 0.021, 0.02, 0.02], [0.6, 0, 0.028, 0.026, 0.026], [0.85, 0, 0.025, 0.024, 0.024], [1, 0, 0.019, 0.018, 0.018]],
-    neck: { at: [0, 0], length: 0.22, angle: 0, arch: 0, rings: [[0, 0, 0.019, 0.018, 0.018], [0.5, 0, 0.0175, 0.017, 0.017], [1, 0, 0.018, 0.017, 0.017]] },
-    head: { length: 0.075, angle: 0, rings: [[-0.3, 0, 0.012, 0.012, 0.012], [-0.05, 0, 0.022, 0.019, 0.017], [0.3, 0.001, 0.03, 0.022, 0.018], [0.65, 0, 0.025, 0.018, 0.015], [0.93, -0.001, 0.017, 0.011, 0.011], [1.02, -0.002, 0.008, 0.006, 0.006]], jaw: [0.2, 0.95, 0.009] },
+    ...NO_LEGS, hip: 0.04, withers: 0.04, length: 1.35, reach: 0.16,
+    trunk: [[0, 0, 0.00465, 0.00465, 0.00465], [0.08, 0, 0.01395, 0.01395, 0.01395], [0.3, 0, 0.03255, 0.031, 0.031], [0.6, 0, 0.0434, 0.0403, 0.0403], [0.85, 0, 0.03875, 0.0372, 0.0372], [1, 0, 0.02945, 0.0279, 0.0279]],
+    neck: { at: [0, 0], length: 0.22, angle: 0, arch: 0, rings: [[0, 0, 0.02945, 0.0279, 0.0279], [0.5, 0, 0.02713, 0.02635, 0.02635], [1, 0, 0.0279, 0.02635, 0.02635]] },
+    head: { length: 0.115, angle: 0, rings: [[-0.3, 0, 0.0186, 0.0186, 0.0186], [-0.05, 0, 0.0341, 0.02945, 0.02635], [0.3, 0.001, 0.0465, 0.0341, 0.0279], [0.65, 0, 0.03875, 0.0279, 0.02325], [0.93, -0.001, 0.02635, 0.01705, 0.01705], [1.02, -0.002, 0.0124, 0.0093, 0.0093]], jaw: [0.2, 0.95, 0.014] },
     ears: { at: [0, 0.5], length: 0.01, wide: 0.005, up: 1, out: 0, shape: 'none' },
     tail: { length: 0, angle: 0, curl: 0, thick: [0.003, 0.003, 0.003] },
   },
   coat: { color: '#6fae45', belly: '#e9e2a0', paint: (place, u, v) => { const d = Math.abs(v - 0.5); return place === 'trunk' && d < 0.2 ? (Math.abs(((u * 15) % 1) - 0.5) + d * 1.5 < 0.36 ? '#3f7a2c' : null) : null; } },
-  face: { eye: [0.5, 0.45], eyeSize: 0.0095, white: true, front: 0.7, brows: false, nose: [0.93, 0.0022] },
+  face: { eye: [0.5, 0.45], eyeSize: 0.0155, white: true, front: 0.7, brows: false, nose: [0.93, 0.0032] },
   parts: { tongue },
 });
 export const COBRA = SNAKE.extend({
   kind: 'cobra', size: 1.15,
-  build: { neck: { length: 0.36, rings: [[0, 0, 0.02, 0.018, 0.018], [0.3, 0, 0.024, 0.016, 0.016], [0.52, 0, 0.062, 0.012, 0.012], [0.7, 0, 0.076, 0.011, 0.011], [0.86, 0, 0.052, 0.013, 0.013], [1, 0, 0.022, 0.016, 0.016]] } },
+  build: { neck: { length: 0.36, rings: [[0, 0, 0.031, 0.0279, 0.0279], [0.3, 0, 0.0372, 0.0248, 0.0248], [0.52, 0, 0.0961, 0.0186, 0.0186], [0.7, 0, 0.1178, 0.01705, 0.01705], [0.86, 0, 0.0806, 0.02015, 0.02015], [1, 0, 0.0341, 0.0248, 0.0248]] } },
   coat: { color: '#8a6238', belly: '#efd9a6', paint: (place, u, v) => { const d = Math.abs(v - 0.5); if (place === 'neck' && d < 0.25 && Math.abs(Math.hypot((u - 0.7) * 3.2, (d - 0.085) * 7) - 0.36) < 0.11) return '#f6e9c4'; return place === 'trunk' && d < 0.3 && Math.abs(((u * 11) % 1) - 0.5) < 0.12 ? '#6b4826' : null; } },
 });
 
@@ -86,7 +86,7 @@ export class Snake extends Walker {
     const spot = (s: number): Vec3 => {
       const q = this.placeAt(t, L / 2 - s + shift * Math.exp(-s / (0.25 * L)));
       const f = forwardOf(q.yaw);
-      const wide = 0.068 * L * Math.min(1, 0.25 + s / (0.3 * L)) * (1 - 0.35 * (s / L));
+      const wide = 0.085 * L * Math.min(1, 0.25 + s / (0.3 * L)) * (1 - 0.35 * (s / L));
       const x = wide * Math.sin(2 * Math.PI * (phase - s / wave));
       return [q.x + f[2] * x, this.ground(q.x + f[2] * x, q.z - f[0] * x), q.z - f[0] * x];
     };

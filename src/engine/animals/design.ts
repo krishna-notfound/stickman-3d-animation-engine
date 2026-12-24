@@ -66,8 +66,8 @@ export interface AnimalPart {
   on: BoneName;
   sculpt: (s: Sculpt, info: AnimalPartInfo) => void;
   color?: string; accent?: string;
-  /** Turns the part about its bone, in radians, for this frame. */
-  move?: (o: { frame: number; lag: Vec3 }) => Vec3;
+  /** Turns the part about its bone, in radians, for this frame. A fourth number is its size: 0.001 hides it. */
+  move?: (o: { frame: number; lag: Vec3 }) => Vec3 | [number, number, number, number];
 }
 export interface AnimalGear { style: string; color?: string; accent?: string; [option: string]: unknown }
 
