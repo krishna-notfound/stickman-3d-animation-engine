@@ -104,7 +104,7 @@ export function chips(d: Flat, h: Hit, f: number, c: EffectColors, amount = 1, f
 }
 /** The white swoosh behind a blade: widest at the tip, gone at its end. */
 export function trail(d: Flat, tool: Tool, f: number, c: EffectColors, amount = 1): void {
-  const p = tool.trail(f, { frames: 3.6, steps: 6 });
+  const p = tool.trail(f, { frames: 3.6, steps: 8 });
   if (p.length < 3) return;
   const quick = (i: number) => ramp(p[i].speed, 0.1, 0.42) * (1 - p[i].age) * amount;
   const thin = tool.weapon.as === 'arrow' || tool.weapon.as === 'spear';

@@ -82,7 +82,7 @@ export function blade(s: Sculpt, o: { from: number; to: number; wide: (t: number
       const y = lerp(o.from, o.to, t);
       const mid = x + ridge * w;
       const k = th * Math.min(1, w / 0.008);
-      rings.push([[x + side * w, y, 0], [mid + side * (w - side * ridge * w) * 0.5, y, k * 0.55], [mid - side * 0.0006, y, k], [mid - side * 0.0006, y, -k], [mid + side * (w - side * ridge * w) * 0.5, y, -k * 0.55]]);
+      rings.push([[x + side * w, y, 0], [mid + side * (w - side * ridge * w) * 0.5, y, k * 0.55], [mid - side * 0.002, y, k], [mid - side * 0.002, y, -k], [mid + side * (w - side * ridge * w) * 0.5, y, -k * 0.55]]);
     }
     s.rings(rings, ink(side > 0 ? o.color ?? STEEL : o.dark ?? STEEL_DARK, 1, 0.9));
   }

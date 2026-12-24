@@ -61,6 +61,8 @@ export class Tool implements Along {
   pull: (t: number) => number = () => 0;
   lash?: (t: number) => Vec3[];
   latches: Latch[] = [];
+  /** While it slides in or out of the sheath, which way it points is decided there. */
+  guided: { t0: number; t1: number }[] = [];
   /** The last cut, for whoever parries it. */
   cutting?: { hit: number; at: Vec3; y: Vec3; v: Vec3 };
   private cache = new Map<number, Spot>();
@@ -193,7 +195,10 @@ export class Tool implements Along {
     let y = spun(r, [0, 1, 0]);
     let x = spun(r, [1, 0, 0]);
     const to = (d: Vec3) => { const n = norm(d); x = carried(x, y, n); y = n; };
-    if (this.weapon.as !== 'shield') {
+    // Halfway in its sheath it can only point one way.
+    const led = this.guided.reduce((w, g) => Math.max(w, ramp(t, g.t0 - 3, g.t0) * (1 - ramp(t, g.t1, g.t1 + 2))), 0);
+    const [x0, y0] = [x, y];
+    if (this.weapon.as !== 'shield' && led < 1) {
       const arm = norm(sub(at, (this.hand === 'L' ? p.armL : p.armR).mid));
       const bent = Math.acos(clamp(dot(arm, y), -1, 1));
       if (bent > WRIST) to(turnAbout(y, norm(bent > 3.1 ? edgeFor(y, x) : cross(y, arm)), bent - WRIST));
@@ -201,6 +206,7 @@ export class Tool implements Along {
       const l = this.latches.find((m) => t >= m.t0 && t <= m.t1);
       if (l && l.foe.inHand(t)) for (let i = 0; i < 2; i++) { const b = this.beside(at, y, t, l); if (i && dot(b, y) > 0.99999) break; to(b); to(this.clear(at, y, t, p)); }
     }
+    if (led > 0 && led < 1) { const r2 = slerp(quatOf(y, norm(square(x, y))), quatOf(y0, x0), led); y = spun(r2, [0, 1, 0]); x = spun(r2, [1, 0, 0]); if (this.weapon.as !== 'shield') { const n = norm(this.clear(at, y, t, p)); x = carried(x, y, n); y = n; } }
     return { at, y, x: norm(square(x, y)) };
   }
   /** Turned just as far that it passes outside of every body, and over the ground. */

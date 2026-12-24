@@ -63,7 +63,7 @@ export function lashed(tool: Tool): void {
         const v = (u - 1 + wound) / wound;
         const y = spot?.y ?? [0, 1, 0];
         const e = norm(square(mul(norm(way), -1), y));
-        g = add(add(goal, mul(y, (v - 0.4) * 0.12)), mul(turnAbout(e, y, v * turns * Math.PI * 2 * ramp(t, r.hit - 1, r.hit + 3)), 0.03));
+        g = add(add(goal, mul(y, (v - 0.4) * 0.12)), mul(turnAbout(e, y, v * turns * Math.PI * 2 * ramp(t, r.hit - 1, r.hit + 3)), 0.044));
       }
       return lerp3(q, g, w);
     });

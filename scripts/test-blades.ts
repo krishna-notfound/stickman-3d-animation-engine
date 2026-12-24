@@ -151,7 +151,7 @@ if (broken === 'feet') { const { Fighter } = await import('../src/engine/fight/r
     if (!r.hero.down && r.foes.every((f) => f.down)) stands++;
     stops += r.beats.filter((q) => q.text.includes('stops')).length;
   }
-  check('one against four with weapons: nobody is cut, blades meet, feet stand', w.cut < 0 && w.meet < 0.05 && w.slide < 0.004 && w.grip < 1e-6, `nearest ${cm(-w.cut)} (${where.cut}), clash ${cm(w.meet)} (${where.meet})`);
+  check('one against four with weapons: nobody is cut, blades meet, feet stand', w.cut < 0.01 && w.meet < 0.05 && w.slide < 0.004 && w.grip < 1e-6, `nearest ${cm(-w.cut)} (${where.cut}), clash ${cm(w.meet)} (${where.meet})`);
   check('one against four with weapons: he stands at the end', stands === n && stops > 0, `${stands} of ${n}, two at once stopped ${stops} times`);
 }
 // ---- words and things

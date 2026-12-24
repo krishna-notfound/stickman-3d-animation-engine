@@ -32,7 +32,8 @@ export function draw(f: Fighter, t: number, tool = armsOf(f)?.main): number {
   tool.take(grab, main);
   // Along the sheath until most of the blade is free.
   tool.turn(grab - 0.02, grab - 0.01, (q) => tool.sheathAt(q), 'linear');
-  const pull = 0.48;
+  const pull = back ? 0.36 : 0.48;
+  tool.guided.push({ t0: grab, t1: out });
   f.hand(main, grab, grab + 0.01, (q) => { const s = tool.sheathAt(q); const u = clamp((q - grab) / (out - grab), 0, 1); return sub(s.at, mul(s.y, pull * u * u)); }, { ease: 'linear', elbow: back ? [1, 0.8, 0] : [0.9, 0.2, 0.2] });
   f.set(grab, out, back ? { lean: -0.02, twist: -0.1 } : { lean: 0, twist: -0.35 * k, hip: -0.2 * k }, 'in');
   // A wide arc, so that everybody has seen it.
@@ -54,7 +55,8 @@ export function putAway(f: Fighter, t: number, tool = armsOf(f)?.main): number {
   tool.both(t, t + 4, 0);
   const at = t + 14;
   const inn = at + 9;
-  const pull = 0.5;
+  const pull = back ? 0.36 : 0.5;
+  tool.guided.push({ t0: at, t1: inn });
   f.set(t, at, { lean: 0.05, twist: 0, hip: -0.1, h: f.build.hip - 0.02, sway: 0, alive: 0 });
   plant(f, t, 12, { wide: 0.8 });
   if (!shieldOf(f, t)) f.hand(other(main), t, at, (q) => { const s = tool.sheathAt(q); return add(s.at, mul(s.y, back ? 0.2 : 0.13)); }, { elbow: [1, -0.3, -0.4] });

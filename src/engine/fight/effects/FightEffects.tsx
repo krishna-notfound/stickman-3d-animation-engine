@@ -22,10 +22,10 @@ export interface FightEffectsProps {
   /** Height of the ground, when it is not flat. */
   ground?: (x: number, z: number) => number;
 }
-/** Light round energy, fire and sparks: added to the picture, brightest in the middle. */
+/** Light round energy, fire and sparks, brightest in the middle. */
 function glow(d: Flat, hits: Hit[], bolts: Bolt[], f: number, c: EffectColors, amount: number): void {
-  for (const b of bolts) if (f >= b.charge[0] && f <= b.arrive) d.disc(b.at(f), (0.2 + 0.3 * b.power) * (f <= b.release ? 0.3 + 0.7 * b.size(f) : 1), b.kind === 'fire' ? '#a8480f' : '#1b6f96', 0.85, 0, 24);
-  for (const h of hits) { const t = f - h.frame; if (t < 0 || t > 5 || h.missed || !['clash', 'blast', 'burn'].includes(h.kind)) continue; d.disc(h.at, (0.2 + 0.32 * h.power) * amount, h.kind === 'blast' ? '#2a86b0' : '#a8641a', 0.8 * (1 - t / 6), 0, 24); }
+  for (const b of bolts) if (f >= b.charge[0] && f <= b.arrive) d.disc(b.at(f), (0.2 + 0.3 * b.power) * (f <= b.release ? 0.3 + 0.7 * b.size(f) : 1), b.kind === 'fire' ? '#ff9a3c' : '#9be8ff', 0.6, 0, 24);
+  for (const h of hits) { const t = f - h.frame; if (t < 0 || t > 5 || h.missed || !['clash', 'blast', 'burn'].includes(h.kind)) continue; d.disc(h.at, (0.2 + 0.32 * h.power) * amount, h.kind === 'blast' ? '#b4efff' : '#fff0b0', 0.8 * (1 - t / 6), 0, 24); }
   void c;
 }
 export const FightEffects: React.FC<FightEffectsProps> = ({ frame, of, hits = of?.hits ?? [], bolts = of?.bolts ?? [], arms = of?.arms ?? [], amount = 1, colors, ground }) => {
@@ -34,7 +34,7 @@ export const FightEffects: React.FC<FightEffectsProps> = ({ frame, of, hits = of
   const own = useMemo(() => ({
     flat: new Flat(), light: new Flat(), g: new THREE.BufferGeometry(), l: new THREE.BufferGeometry(),
     paint: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
-    shine: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, depthTest: false, blending: THREE.AdditiveBlending }),
+    shine: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, depthTest: false }),
   }), []);
   useEffect(() => () => { own.g.dispose(); own.l.dispose(); own.paint.dispose(); own.shine.dispose(); }, [own]);
   const c = { ...EFFECT_COLORS, ...colors };

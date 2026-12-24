@@ -164,9 +164,12 @@ const One: React.FC<{ tool: Tool; frame: number; style: FigureStyle; camera: Vec
   if (tool.lash) {
     own.lash.g?.dispose();
     const s = new Sculpt(1);
-    s.tube(tool.lash(frame), (t) => 0.0125 - 0.0085 * t, { color: w.accent ?? '#8a5a36', ink: 0.9 }, { sides: 7 });
+    s.tube(tool.lash(frame), (t) => 0.0128 - 0.006 * t, { color: w.accent ?? '#8a5a36', ink: 0.9 }, { sides: 7 });
     own.lash.g = s.build();
-    lash = body(own.lash.g);
+    // Before everything it winds itself round.
+    place(second.d, add(spot.at, mul(spot.y, w.long)), held);
+    second.d.pull.value = 0.14;
+    lash = body(own.lash.g, second);
   }
   const hand = art.hands ?? (art.arms || art.inkColor || INK);
   const big = clamp((art.handSize ?? 1) * Math.max(1, (art.limb ?? 1) * 0.85), 0.7, 1.4);
