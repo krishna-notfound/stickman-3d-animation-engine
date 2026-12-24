@@ -49,7 +49,9 @@ export function shoot(book: Book, r: Rider, t: number, mark: Vec3 | ((t: number)
   const arm = r.build.arm * 2;
   const grip = (f: number): Vec3 => add(r.shoulder(f, 'front'), mul(aim(f), arm * 0.97));
   const up = (d: Vec3): Vec3 => { const u: Vec3 = [0, 1, 0]; return norm(sub(u, mul(d, dot(u, d)))); };
-  bow.turn(t0 + 2, release - 10, (f) => { const d = aim(f); const u = up(d); const lay = norm(add(u, mul(cross(d, u), 0.16))); return { y: lay, x: d }; });
+  // Forward over the neck and back over the croup the bow is held aslant, its lower end outside, as horse archers do.
+  const tilt = (f: number) => 0.12 + 0.95 * (1 - ramp(Math.abs(round(f)), 0.45, 1.2) + ramp(Math.abs(round(f)), 1.9, 2.6));
+  bow.turn(t0 + 2, release - 10, (f) => { const d = aim(f); const u = up(d); const c = tilt(f); const q = r.bones(f).body.r; const a = mul(q, r.m); const s = norm(sub(a, mul(d, dot(a, d)))); return { y: norm(add(mul(u, Math.cos(c)), mul(s, Math.sin(c)))), x: d }; });
   r.hand('front', t0 + 2, release - 10, grip, { elbow: [0.7, -0.5, -0.3] });
   const before = bow.pull;
   const pull = (f: number) => (f < release ? ramp(f, release - 12, release - 4, 'inOut') : Math.max(0, 1 - (f - release) / 0.8) + 0.05 * Math.sin((f - release) * 2.4) * Math.exp(-(f - release) * 0.4) * (f > release + 0.8 ? 1 : 0));

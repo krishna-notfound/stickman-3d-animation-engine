@@ -207,10 +207,10 @@ export class Rider extends Fighter {
     const put = (hand: { right: number; up: number; forward: number }, y: Beside, x?: Beside, elbow?: Vec3) => { this.hand('back', t0, t1, hand, { elbow }); this.aimAt(w, t0, t1, y, x); };
     if (how === 'raised') put({ right: 0.27, up: 1.02, forward: 0.1 }, [0.05, 1, 0.06], undefined, [0.9, 0.1, -0.2]);
     else if (as === 'bow') {
-      // On a platform the lower end of the bow has to stay over the floor.
+      // The lower end hangs beside the animal; on a platform it stays over the floor.
       const floor = this.horse.platform;
       this.hand('front', t0, t1, { right: -0.22, up: floor ? 0.36 : 0.12, forward: 0.3 });
-      this.aimAt(w, t0, t1, floor ? [-0.45, 0.4, 0.8] : [-0.25, 0.75, 0.55]);
+      this.aimAt(w, t0, t1, floor ? [-0.45, 0.4, 0.8] : [0.42, 0.75, 0.45]);
       this.hand('back', t0, t1, { right: 0.22, up: 0.1, forward: 0.18 });
     } else if (as === 'spear') {
       if (how === 'couched') put({ right: 0.25, up: 0.24, forward: 0.13 }, [0.04, 0.03, 1], undefined, [0.9, -0.2, -0.6]);
