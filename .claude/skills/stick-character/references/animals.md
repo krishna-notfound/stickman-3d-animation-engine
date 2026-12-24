@@ -70,13 +70,13 @@ Also: `dog.sit(t, { until })`, `bark`, `wag`, `scratch`, `stalkTo`, `follow(who,
 
 | Want | Command |
 |---|---|
-| Go | `walkTo trotTo canterTo gallopTo([x, z], t)`; several points: `[[2, 0], [4, 3]]` |
+| Go | `walkTo trotTo canterTo gallopTo([x, z], t)`; several points: `[[2, 0], [4, 3]]`, or somebody: `dog.trotTo(boy, t)` |
 | Turn | `turnTo(yaw, t)`, `turnToward(who, t)` |
 | Eat and drink | `graze(t, until)`, `eat(point, t, until)`, `drink(t, until)`, `sniff(t)` |
 | Rest | `lieDown(t, { until })`, `fall(t)` |
 | Strong moves | `rear kick buck paw startle flee(from, t) charge(at, t)`, `leapTo([x, z], t)` |
 | Feeling | `mood('happy', t)`: calm happy proud curious angry scared sad sleepy playful hurt shocked hungry sly |
-| Look, call | `lookAt(who, t)`, `call(t)`; horse: `neigh`; tiger, lion: `roar` |
+| Look, call | `lookAt(who, t)` (people do the same: `boy.lookAt(dog, t)`), `call(t)`; horse: `neigh`; tiger, lion: `roar` |
 | Birds | `flyTo([x, z] or [x, y, z], t)`, `soar([0, 5, -6], 0, 300)`, `peck(t)`, `flutter(t)`, `crow(t)` |
 
 ## For sound, dust and things that are pulled

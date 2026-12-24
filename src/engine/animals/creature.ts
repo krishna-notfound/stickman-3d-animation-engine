@@ -2,9 +2,9 @@
  * Creature: the base of every animal. Like an actor, it takes commands with frame numbers and gives a full pose for any frame.
  * Footsteps are planned first: a foot on the ground never moves, the body travels over it.
  */
-import { EXPRESSIONS, type Actor, type Expression } from '../actor.ts';
+import { EXPRESSIONS, isSomebody, type Actor, type Expression, type Somebody } from '../actor.ts';
 import { nearest } from '../custom.ts';
-import { add, clamp, dist, EASE, forwardOf, lerp, lerp3, mul, ramp, rightOf, sub, wrapPi, type EaseName, type Vec3 } from '../math.ts';
+import { add, clamp, dist, EASE, forwardOf, lerp, lerp3, mul, norm, ramp, rightOf, sub, wrapPi, type EaseName, type Vec3 } from '../math.ts';
 import { mergeAnimal, young, type AnimalChanges, type AnimalDesign, type AnimalFaceState, type FinishedAnimal } from './design.ts';
 import { ANIMAL_GAITS, LEGS, mixGaits, type AnimalGait, type AnimalGaitName, type LegName } from './gaits.ts';
 import { gearNames, gearOf, trunkAt } from './gear.ts';
@@ -52,7 +52,7 @@ export function defineAnimalMood(name: string, m: Partial<(typeof ANIMAL_MOODS)[
   return name;
 }
 
-export type Point = Vec3 | ((f: number) => Vec3) | Actor | Creature;
+export type Point = Vec3 | ((f: number) => Vec3) | Somebody;
 interface Key { t: number; v: number; ease: EaseName }
 interface Pulse { ch: AnimalChannel; t: number; v: number; in: number; hold: number; out: number; ease: EaseName }
 export interface Footfall { leg: LegName; lift: number; land: number; at: Vec3; yaw: number; /** Extra height, for jumps. */ high: number }
@@ -263,7 +263,9 @@ export abstract class Creature {
    * Go to a place, or through several places. Returns the frame of arrival. A move that starts on the frame the last one ended goes on
    * without a stop: `h.gallopTo([8, 2], h.trotTo([3, 0], 10))` changes from trot to gallop on the way.
    */
-  go(to: P2 | P2[], t: number, o: { gait?: AnimalGaitName; /** Metres per second. */ speed?: number; frames?: number; /** Direction on arrival. */ facing?: number; jumps?: { at: P2; high: number }[] } = {}): number {
+  go(goalOf: P2 | P2[] | Somebody, t: number, o: { gait?: AnimalGaitName; /** Metres per second. */ speed?: number; frames?: number; /** Direction on arrival. */ facing?: number; jumps?: { at: P2; high: number }[]; /** Before somebody it goes to: metres left between them. */ gap?: number } = {}): number {
+    const to = isSomebody(goalOf) ? this.upTo(goalOf, t, o) : goalOf;
+    if (!to) return t;
     const name = o.gait ?? this.gaits.walk;
     let g = this.gaitNamed(name);
     const points = (Array.isArray(to[0]) ? to : [to]) as P2[];
@@ -308,6 +310,35 @@ export abstract class Creature {
     this.touch();
     return m.t1;
   }
+  /** The spot before somebody, so that the nose is `gap` metres away, or null when it is there already. */
+  private upTo(who: Somebody, t: number, o: { gait?: AnimalGaitName; speed?: number; gap?: number }): P2 | null {
+    const b = this.look.build;
+    const nose = (b.length * 0.5 + b.neck.at[0] + b.neck.length * 0.7 + b.head.length * 0.8) * this.size;
+    const now = this.placeAt(t);
+    const v = o.speed ? o.speed / 30 : this.tempo(this.gaitNamed(o.gait ?? this.gaits.walk)).speed;
+    let there = t;
+    let to: P2 = [now.x, now.z];
+    for (let i = 0; i < 6; i++) {
+      const p = who.rootAt(there);
+      const d = Math.hypot(now.x - p[0], now.z - p[2]);
+      const stop = nose + (who.roomFor?.([now.x, 0, now.z], there) ?? 0.2) + (o.gap ?? 0.3);
+      if (d - stop < 0.03) return null;
+      to = [p[0] + ((now.x - p[0]) / d) * stop, p[2] + ((now.z - p[2]) / d) * stop];
+      there = t + (d - stop) / v + 8;
+    }
+    return to;
+  }
+  /** How far from its middle somebody stands who comes from `from`: its outline, long ways and across. */
+  roomFor(from: Vec3, t: number): number {
+    const b = this.look.build;
+    const p = this.placeAt(t);
+    const d: Vec3 = norm([from[0] - p.x, 0, from[2] - p.z]);
+    const f = forwardOf(p.yaw);
+    const c = d[0] * f[0] + d[2] * f[2];
+    const long = (b.length * 0.5 + (c > 0 ? b.neck.at[0] + b.neck.length * 0.7 + b.head.length * 0.8 : 0.12)) * this.size;
+    const wide = Math.max(b.trunk[4][2], b.track[0]) * this.size;
+    return (long * wide) / Math.max(1e-6, Math.hypot(wide * c, long * Math.sqrt(Math.max(0, 1 - c * c))));
+  }
   private contiguous(t: number): Go | undefined {
     const l = this.last();
     return l?.kind === 'go' && Math.abs(t - l.t1) <= 1.01 ? l : undefined;
@@ -321,20 +352,20 @@ export abstract class Creature {
     }
     return Math.max(t, Math.abs(t - l.t1) <= 1.01 ? l.t1 : t);
   }
-  walkTo(to: P2 | P2[], t: number, o: Parameters<Creature['go']>[2] = {}): number {
+  walkTo(to: P2 | P2[] | Somebody, t: number, o: Parameters<Creature['go']>[2] = {}): number {
     return this.go(to, t, { gait: this.gaits.walk, ...o });
   }
-  trotTo(to: P2 | P2[], t: number, o: Parameters<Creature['go']>[2] = {}): number {
+  trotTo(to: P2 | P2[] | Somebody, t: number, o: Parameters<Creature['go']>[2] = {}): number {
     return this.go(to, t, { gait: this.gaits.trot, ...o });
   }
-  canterTo(to: P2 | P2[], t: number, o: Parameters<Creature['go']>[2] = {}): number {
+  canterTo(to: P2 | P2[] | Somebody, t: number, o: Parameters<Creature['go']>[2] = {}): number {
     return this.go(to, t, { gait: this.gaits.canter, ...o });
   }
   /** As fast as it can. */
-  gallopTo(to: P2 | P2[], t: number, o: Parameters<Creature['go']>[2] = {}): number {
+  gallopTo(to: P2 | P2[] | Somebody, t: number, o: Parameters<Creature['go']>[2] = {}): number {
     return this.go(to, t, { gait: this.gaits.run, ...o });
   }
-  runTo(to: P2 | P2[], t: number, o: Parameters<Creature['go']>[2] = {}): number {
+  runTo(to: P2 | P2[] | Somebody, t: number, o: Parameters<Creature['go']>[2] = {}): number {
     return this.gallopTo(to, t, o);
   }
   /** Turn on the spot with real steps. Returns the end frame. */

@@ -10,7 +10,8 @@ Give commands to each actor **in time order**.
 |---|---|
 | `walkTo([x, z], t, { style })`: `walk sneak run tired strut machine` | arrival frame |
 | `turnTo(FACE.camera, t)` | end frame |
-| `turnToward(actor or point, t)`: **turn to the one you talk to**, still a little open to us. `{ open: 0 }` faces them fully | end frame |
+| `walkTo(actor or animal, t, { gap: 0.5 })`: walk up to somebody, also one who is moving | arrival frame |
+| `turnToward(actor, animal or point, t)`: **turn to the one you talk to**, still a little open to us. `{ open: 0 }` faces them fully | end frame |
 | `standNear(point, t)`: where to stand to reach something | `[x, z]` |
 | `climb(stairs, t, { down })` | end frame |
 | `push((f) => [x, y, z], t, until)`: lean on something and push. Combine with `walkTo` | the actor |
@@ -60,7 +61,7 @@ Stairs: `const s = stairs({ at: [0, 0], facing: FACE.right, count: 5 })`, then `
 | Command | Notes |
 |---|---|
 | `face(name, t)` | `neutral happy smile smug shock worried angry bored sad curious laugh asleep cry love dizzy effort` |
-| `lookAt(actor or [x,y,z] or null, t)` | Eyes lead and the head follows. `null` looks ahead |
+| `lookAt(actor, animal, [x,y,z] or null, t)` | Eyes lead and the head follows. `null` looks ahead |
 | `say('Hello there!', t0, t1)` | **Best choice for speech.** Right mouth shapes for the words, no sound file needed. English, Hindi, or Hindi in Roman letters |
 | `talk(t0, t1)` | Mouth movement. About 6 frames per syllable. The mood of the face stays |
 | `talk(t0, t1, (f) => loudness)` | Follow real sound, 0 to 1 |
@@ -75,7 +76,7 @@ These are the only names. Voice moods such as `excited` or `calm` belong to the 
 | `shrug(t)` `startle(t)` | 26 |
 | `wave(t, waves)` | 18 + 8 per wave |
 | `clap(t, times)` | 10 + 7 per clap |
-| `point(target or actor, t, hold)` | 16 + hold |
+| `point(point, actor or animal, t, hold)` | 16 + hold |
 | `laugh(t, frames)` `cry(t, until)` `sleep(t, until?)` | as given |
 | `handsOnHips(t, until?)` `think(t, until?)` `type(t, until, { at })` | hold until released |
 | `idle(t, until)` | Small habits, so nobody stands frozen |
