@@ -267,5 +267,38 @@ for (const kind of ['donkey', 'goat', 'cow'] as const) for (const way of ['walks
   check(`stubborn ${kind}, somebody ${way}: the rope is tight and they lean away`, sag < 0.02 && slack < 0.01 && leans > 0.1 && jump < 0.12 && off < 1e-6, `sags ${cm(sag)}, ${(slack * 100).toFixed(1)} % longer than the way, body ${cm(leans)} away from the animal, hand at most ${cm(jump)} a frame`);
 }
 
+// ---------------------------------------------------------------- f. people and animals
+for (const gait of ['stand', 'trot', 'gallop']) for (const size of ['child', 'man'] as const) {
+  const h = horse({ wear: ['saddle', 'bridle'] });
+  if (gait !== 'stand') h.go([[0, 9], [0, 60]], 0, { gait });
+  const [a, b] = [person([]), person([], size === 'child' ? { build: { hip: 0.42, leg: 0.22, torso: 0.36, shoulder: 0.3, arm: 0.19, waist: 0.13, chest: 0.09, depth: 0.09, head: 0.24 } } : {})];
+  a.ride(h, 0);
+  b.ride(h, 0, Infinity, { seat: 1 });
+  let [head, arm] = [9, 0];
+  for (let f = 40; f < 90; f++) {
+    const [p, q] = [a.pose(f), b.pose(f)];
+    // The head behind and the middle line of the back before it.
+    for (let u = 0; u <= 1; u += 0.1) head = Math.min(head, dist(q.headCenter, [0, 1, 2].map((i) => p.hips[i] + (p.torsoTop[i] - p.hips[i]) * u) as Vec3) - q.build.head);
+    for (const l of [q.armL, q.armR]) arm = Math.max(arm, dist(l.a, l.end) / (2 * q.build.arm));
+  }
+  check(`two riders, ${gait}, a ${size} behind: the head keeps off the back, the arms are not pulled long`, head > 0.1 && arm < 1.01, `head ${cm(head)} from the middle of the back, arms ${(arm * 100).toFixed(0)} % of their length`);
+}
+{
+  // Raising something in a gallop: steady over the body, and the other hand keeps its rein.
+  const h = horse({ wear: ['saddle', 'bridle'] });
+  h.go([[0, 9], [0, 60]], 0, { gait: 'gallop' });
+  const who = person([]);
+  who.ride(h, 0);
+  who.hand('R', 30, { right: 0.35, up: 0.95, forward: 0.1 }, { frames: 10 });
+  let [shake, rein, high] = [0, 0, 9];
+  for (let f = 45; f < 90; f++) {
+    const at = (t: number) => sub(who.handPoint(t, 'R'), who.pose(t).hips);
+    shake = Math.max(shake, dist(at(f), at(f - 1)));
+    rein = Math.max(rein, dist(who.handPoint(f, 'L'), h.reins(f).L));
+    high = Math.min(high, who.handPoint(f, 'R')[1] - who.pose(f).torsoTop[1]);
+  }
+  check('a sword or flag held up in a gallop stays steady and up, the other hand on the rein', shake < 0.03 && rein < 0.01 && high > 0.1, `moves ${cm(shake)} a frame, ${cm(high)} above the shoulders, rein ${cm(rein)}`);
+}
+
 console.log(failed ? `${failed} checks failed` : 'All polish checks passed');
 process.exit(failed ? 1 : 0);

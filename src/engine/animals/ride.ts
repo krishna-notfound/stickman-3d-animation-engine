@@ -105,7 +105,9 @@ export class Riding implements Carrier {
     const slope = Math.asin(clamp(s.dir[1], -1, 1));
     // The back stays upright while the animal goes up and down below it; when it rears, the rider leans to the neck.
     // Never so far that the face is in the mane.
-    const lean = Math.min(r.lean + r.rock + w.channel('lean', t) + slope * 0.1 + 0.02, Math.max(0.98, r.lean + 0.1) - Math.max(0, slope) * 1.25);
+    // Who sits behind somebody stays upright, or the face would be in the back before it.
+    const behind = this.o.seat > 0 && this.animal.riders.some((q) => q.seat === this.o.seat - 1 && t >= q.from && t <= q.until);
+    const lean = Math.min((behind ? r.lean * 0.42 + r.rock * 0.5 - 0.12 : r.lean + r.rock) + w.channel('lean', t) + slope * 0.1 + 0.02, Math.max(0.98, r.lean + 0.1) - Math.max(0, slope) * 1.25);
     const sway = w.channel('sway', t) + clamp(dot(s.up, side), -0.5, 0.5) * 0.4;
     hips = add(hips, mul(side, w.channel('shiftR', t)));
     const cl = Math.cos(lean);
@@ -311,8 +313,17 @@ export class Riding implements Carrier {
         const [r, f] = [rightOf(q.torsoYaw), forwardOf(q.torsoYaw)];
         const b = front.build;
         const deep = b.depth * (b.waist / 0.165) * 1.12 + 0.03;
-        // Round the waist, hands in front.
-        return add(add(q.hips, mul(y, 0.17)), add(mul(r, -k * 0.055), mul(f, deep)));
+        // Round the waist: hands in front, or as far round as the arms reach.
+        const S = this.seated(t);
+        const me = this.who.build;
+        const from = add(add(S.hips, mul(S.axis, me.shoulder)), mul(rightOf(S.torsoYaw), -k * me.chest * 0.9));
+        const wide = b.waist + 0.03;
+        let at: Vec3 = q.hips;
+        for (let a = Math.asin(0.055 / wide); a < 2.2; a += 0.06) {
+          at = add(add(q.hips, mul(y, 0.17)), add(mul(r, -k * Math.sin(a) * wide), mul(f, Math.cos(a) * deep)));
+          if (dist(from, at) < me.arm * 1.94) break;
+        }
+        return at;
       }
     }
     if (how === 'mane' && !this.animal.platform) return this.animal.grip(t, s, this.o.seat);
