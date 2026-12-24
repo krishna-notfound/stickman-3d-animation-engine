@@ -67,6 +67,7 @@ export function exchange(a: Fighter, b: Fighter, m: Move, t: number, o: { answer
   const name = o.answer ?? answerFor(m, power);
   const answer = answerOf(name);
   a.foe = b;
+  if (name === 'catch') for (const f of [a, b]) f.key('solid', hit - 3, hit, 0).key('solid', hit + 22, hit + 30, 1);
   a.cut(t);
   const dir = dirTo(a, b, hit);
   const [r, u, f] = m.direction;
@@ -77,9 +78,13 @@ export function exchange(a: Fighter, b: Fighter, m: Move, t: number, o: { answer
   const done = m.perform(a, b, t, { hit, at, dir, gap: m.distance, power, answer: name, missed }) || {};
   const h: Hit = { frame: hit, at: done.at ?? at, dir: force, power, kind: answer.kind ?? m.kind, by: a.name, on: b.name, ...(missed ? { missed: true } : {}) };
   a.free = done.end ?? hit + m.frames.recover;
-  if (m.holds && !missed) { b.free = done.free ?? a.free; return { hit: h, hits: [h, ...(done.hits ?? [])], end: a.free, free: b.free, start: t }; }
+  if (m.holds && !missed) {
+    // They hold each other: nobody is pushed away until it is over.
+    const last = Math.max(a.free, done.free ?? 0);
+    for (const f of [a, b]) f.key('solid', hit - 4, hit, 0).key('solid', last - 8, last, 1); b.free = done.free ?? a.free; return { hit: h, hits: [h, ...(done.hits ?? [])], end: a.free, free: b.free, start: t }; }
   const r2 = answer.perform(b, a, h, m);
   b.free = r2.free ?? hit + 12;
+  b.open = r2.open ?? b.free;
   if (r2.end) a.free = r2.end;
   return { hit: h, hits: [h, ...(done.hits ?? []), ...(r2.hits ?? [])], end: a.free, free: b.free, start: t };
 }
@@ -91,6 +96,8 @@ export class Ring {
   hits: Hit[] = []; beats: Beat[] = []; best: Best[] = [];
   t: number;
   tempo: number;
+  /** The last blow, for combinations. */
+  private last: { who: Fighter; next: number } | null = null;
   names: [string, string];
   /** Frames before the next attack may start after the last one landed. */
   constructor(A: Actor, B: Actor, o: FightOptions) {
@@ -110,6 +117,8 @@ export class Ring {
     this.a.place = this.b.place = o.place ?? {};
     this.a.foe = this.b;
     this.b.foe = this.a;
+    this.a.others = [this.b];
+    this.b.others = [this.a];
     A.lookAt(B, o.from - 4);
     B.lookAt(A, o.from - 4);
   }
@@ -154,11 +163,13 @@ export class Ring {
   /** One attack with its answer. */
   strike(who: Fighter, m: Move, o: { answer?: AnswerName; power?: number; text?: string } = {}): Blow {
     const on = this.other(who);
-    let t = Math.max(this.t, who.free);
+    // The same one again: the next blow grows out of the last one, before the guard is back.
+    const flows = this.last && this.last.who === who && !on.down;
+    let t = flows ? this.last!.next : Math.max(this.t, who.free);
     if (who.down) t = getUp(who, t, 'quick');
     if (on.down) { on.free = getUp(on, Math.max(on.free, this.t), 'normal'); t = Math.max(t, on.free); }
     // Nobody is hit twice in the same instant: the last blow has to be seen first.
-    t = Math.max(t, on.free - m.frames.wind - 4);
+    t = Math.max(t, (flows ? on.open : on.free - 4) - m.frames.wind);
     const D = flatDist(who.rootAt(t), on.rootAt(t + m.frames.wind));
     if (m.start) { if (Math.abs(D - m.start) > 0.35) t = this.settle(who, t, m.start); }
     else if (D > m.distance + 0.6 || Math.abs(near(facing(who, t) - who.value('yaw', t))) > 0.6 || D < 0.4) t = Math.max(t, this.settle(who, t, clamp(D, m.distance, m.distance + 0.3)));
@@ -174,6 +185,7 @@ export class Ring {
     const why = m.kind === 'throw' ? 'throw' : answer === 'catch' ? 'catch' : r.hit.kind === 'clash' && P > 0.6 ? 'clash' : r.hit.missed ? (P > 0.55 ? 'dodge' : null) : on.down ? 'finish' : P >= 0.7 && r.hit.kind !== 'block' ? 'heavy' : null;
     if (why) this.best.push({ frame: r.hit.frame, from: r.hit.frame - 5, to: r.hit.frame + (why === 'finish' ? 16 : 9), at: r.hit.at, why, by: who.name, on: on.name });
     // After a blow that is stopped or misses, the other one may answer at once.
+    this.last = m.holds || on.down || answer === 'catch' ? null : { who, next: m.kind === 'punch' ? r.hit.frame + 3 : r.end - 2 };
     this.t = answerOf(answer).avoids ? Math.min(r.end, r.hit.frame + 6) : r.end;
     return r;
   }
@@ -184,6 +196,7 @@ export class Ring {
   /** Something one of them does alone. */
   act(who: Fighter, name: string, amount?: number, together = false): number {
     const d = findAct(name)!;
+    this.last = null;
     const t = Math.round(Math.max(together ? 0 : this.t, who.free));
     const r = d.perform(who, this.other(who), t, amount);
     const end = typeof r === 'number' ? r : r.end;
@@ -305,7 +318,11 @@ function compose(ring: Ring, o: FightOptions): void {
   const used: string[] = [];
   /** A move that was not seen just before, by weight. */
   const pick = (ok: (m: Move) => boolean): Move => {
-    let list = pool.filter((m) => ok(m) && !used.slice(-3).includes(m.name));
+    // Somebody who is bent over is hit from below or on the head, not in the belly again.
+    const bent = ring.beats[ring.beats.length - 1]?.answer === 'fold';
+    const fits = (m: Move) => ok(m) && !(bent && m.zone === 'body' && !m.holds);
+    let list = pool.filter((m) => fits(m) && !used.slice(-3).includes(m.name));
+    if (!list.length) list = pool.filter(fits);
     if (!list.length) list = pool.filter(ok);
     if (!list.length) list = pool;
     let x = r() * list.reduce((s, m) => s + (m.often ?? 1), 0);
@@ -315,70 +332,68 @@ function compose(ring: Ring, o: FightOptions): void {
   };
   const from = <T>(l: readonly T[]): T => l[Math.floor(r() * l.length) % l.length];
   const avoid = (m: Move) => from(m.answers.avoid.length ? m.answers.avoid : ['back']);
-  const soft = (m: Move) => m.answers.hit.filter((n) => !answerOf(n).down);
-  const light = (m: Move) => m.power <= 0.55 && !m.holds;
+  const soft = (m: Move): AnswerName[] => { const l = m.answers.hit.filter((n) => !answerOf(n).down); return l.length ? l : ['stagger']; };
+  const stands = (m: Move) => m.answers.hit.some((n) => !answerOf(n).down);
+  const light = (m: Move) => stands(m) && m.power <= 0.55 && !m.holds && !m.start;
+  const middle = (m: Move) => stands(m) && m.power > 0.4 && m.power < 0.85 && !m.holds && !m.start;
   const left = () => goal - ring.t;
-  const rest = (n: number) => { ring.t += Math.round(n); };
-  /** How long the end takes: the last blow, the fall, and the look at it. */
-  const END = 95;
+  const rest = (n: number) => { ring.t = Math.max(ring.t, ring.a.free, ring.b.free) + Math.round(n); };
+  /** Frames for the last blow, the fall and the look at it. */
+  const END = 86;
+  /** Some quick blows of one of them in one breath. `lands` says which of them arrive. */
+  const flurry = (w: Fighter, lands: boolean[], heavy = false) => lands.forEach((yes, i) => {
+    const m = pick(heavy && i === lands.length - 1 ? middle : light);
+    // While somebody still reels nobody can jump out of the way with grace: a guard is all there is time for.
+    ring.strike(w, m, { answer: yes ? from(soft(m)) : i && m.answers.avoid.includes('block') ? 'block' : avoid(m) });
+  });
 
   // 1. They measure each other.
-  if (left() > 260) {
+  if (left() > END + 230) {
     const w = r() < 0.5 ? win : lose;
     ring.act(w, 'circles', undefined, true);
-    if (left() > 300 && r() < 0.6) ring.act(ring.other(w), comic ? 'taunts' : 'waits');
-    else rest(8);
+    if (left() > END + 300 && r() < 0.6) ring.act(ring.other(w), comic ? 'taunts' : 'waits');
   }
-  // 2. Testing: quick, light, mostly stopped.
-  const first = r() < 0.6 ? lose : win;
-  if (left() > END + 130) {
-    const m = pick((q) => light(q) && q.part !== 'end');
-    ring.strike(first, m, { answer: avoid(m), power: m.power });
-    if (left() > END + 170) {
-      const m2 = pick(light);
-      ring.strike(ring.other(first), m2, { answer: r() < 0.5 ? from(soft(m2)) : avoid(m2) });
-    }
+  // 2. Testing, then exchanges. Quick groups of blows stand between moments of stillness.
+  let w = r() < 0.6 ? lose : win;
+  const first = pick((q) => light(q) && q.part !== 'end');
+  if (left() > END + 150) { ring.strike(w, first, { answer: avoid(first) }); w = ring.other(w); }
+  for (let n = 0; left() > END + 150; n++) {
+    flurry(w, n % 2 ? [false, true, true] : [true, false, r() < 0.7], true);
+    w = ring.other(w);
+    if (left() < END + 150) break;
+    const x = r();
+    if (x < 0.35) ring.act(w, 'backs off', undefined, true);
+    else if (x < 0.6) ring.act(w, 'circles', undefined, true);
+    else if (x < 0.75) ring.act(w, 'feints');
+    else rest(10 + r() * 8);
   }
-  // 3. Exchanges, each with a pause that tells who is ahead.
-  while (left() > END + 250) {
-    const w = r() < 0.5 ? win : lose;
-    const n = 2 + Math.floor(r() * 2);
-    for (let i = 0; i < n; i++) {
-      const m = pick((q) => (i === n - 1 ? q.power > 0.4 : light(q)));
-      const lands = i === n - 1 ? r() < 0.7 : r() < 0.35;
-      ring.strike(w, m, { answer: lands ? from(soft(m).length ? soft(m) : ['stagger']) : avoid(m) });
-      if (left() < END + 200) break;
-    }
-    if (left() > END + 260) { if (r() < 0.55) ring.act(r() < 0.5 ? w : ring.other(w), r() < 0.5 ? 'backs off' : 'circles', undefined, true); else rest(8 + r() * 8); }
-  }
-  // 4. Trouble: the later winner takes the worst of it.
-  if (left() > END + 120) {
-    const m = pick(light);
-    ring.strike(lose, m, { answer: from(soft(m).length ? soft(m) : ['snap']) });
-    const m2 = pick((q) => q.power >= 0.5 && !q.holds);
-    const falls = left() > END + 190;
-    ring.strike(lose, m2, { answer: falls ? from(['down', 'stagger', 'fly'] as const) : from(['stagger', 'snap'] as const), power: 0.7 });
+  // 3. Trouble: the later winner takes the worst of it.
+  if (left() > END + 95) {
+    flurry(lose, [true]);
+    const m = pick((q) => middle(q) || (left() > END + 190 && q.power >= 0.6 && !q.holds));
+    const falls = left() > END + 165;
+    const down = m.answers.hit.filter((n) => answerOf(n).down);
+    ring.strike(lose, m, { answer: falls ? from(down.length ? down : ['down']) : from(soft(m)), power: Math.max(0.6, Math.min(0.8, m.power)) });
     if (win.down) {
       // Everything is quiet for a moment, and the other one enjoys it.
-      win.free = Math.max(win.free, ring.t) + 10;
-      ring.act(lose, 'taunts', undefined, true);
-      ring.act(win, left() > END + 110 ? 'gets up' : 'springs up');
-    } else rest(6);
+      win.free = Math.max(win.free, ring.t) + 6;
+      if (left() > END + 120) ring.act(lose, 'taunts', undefined, true);
+      ring.act(win, r() < 0.5 ? 'springs up' : 'gets up');
+    }
   }
-  // 5. The turn: the same blow again, and now it does not land.
-  if (left() > END + 45) {
-    const m = pick((q) => q.power >= 0.5 && !q.holds && q.answers.avoid.length > 0);
-    ring.strike(lose, m, { answer: m.answers.avoid.includes('catch') && r() < 0.5 ? 'catch' : avoid(m) });
-    const m2 = pick((q) => light(q));
-    ring.strike(win, m2, { answer: from(soft(m2)) });
-    if (left() > END + 40) { const m3 = pick((q) => q.power > 0.4 && q.power < 0.8 && !q.holds); ring.strike(win, m3, { answer: from(soft(m3).length ? soft(m3) : ['stagger']) }); }
+  // 4. The turn: a big blow comes, and now it does not land.
+  if (left() > END + 28) {
+    const m = pick((q) => middle(q) && q.answers.avoid.length > 0);
+    ring.strike(lose, m, { answer: m.answers.avoid.includes('catch') && left() > END + 70 && r() < 0.5 ? 'catch' : avoid(m) });
   }
-  // 6. One clear end.
-  if (o.winner === 'none') { ring.act(win, 'backs off', undefined, true); ring.act(lose, 'backs off'); return; }
+  if (left() > END + 12) flurry(win, left() > END + 36 ? [true, true] : [true]);
+  // 5. One clear end.
+  if (o.winner === 'none') { rest(4); ring.act(win, 'backs off', undefined, true); ring.act(lose, 'backs off'); return; }
   const last = pick((q) => q.part === 'end' || (q.power >= 0.7 && q.answers.hit.some((n) => answerOf(n).down)));
   const ends = last.answers.hit.filter((n) => answerOf(n).down);
-  ring.strike(win, last, { answer: comic && r() < 0.4 ? 'faint' : from(ends.length ? ends : ['down']), power: 1 });
-  win.free = Math.max(win.free, lose.free - 10);
+  const blow = ring.strike(win, last, { answer: comic && !last.holds && r() < 0.35 ? 'faint' : from(ends.length ? ends : ['down']), power: 1 });
+  // He looks at it before he moves.
+  win.free = Math.max(win.free, blow.hit.frame + 26);
   ring.t = win.free;
   ring.act(win, comic ? 'cheers' : from(['breathes', 'dusts hands'] as const));
 }

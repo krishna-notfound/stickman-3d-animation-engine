@@ -119,11 +119,11 @@ defineMove('spin throw', {
     const yaw = a.value('yaw', H);
     const start = H + 10;
     const turns = 2;
-    const N = 34;
+    const N = 38;
     const out = start + N;
     const p = a.rootAt(H);
     // By the feet, round and round, faster and faster.
-    const angle = (f: number) => { const u = clamp((f - H - 4) / (out - H - 4), 0, 1.4); return turns * Math.PI * 2 * (0.25 * u + 0.75 * u * u) * a.m; };
+    const angle = (f: number) => { const u = clamp((f - H - 4) / (out - H - 4), 0, 1.4); return turns * Math.PI * 2 * (0.45 * u + 0.55 * u * u) * a.m; };
     a.key('yaw', H + 4, H + 4.01, (f) => (yaw + angle(f)) * 1, 'linear');
     a.set(H, H + 9, { lean: -0.05, h: a.build.hip - 0.14, hip: 0, twist: 0, look: 0 }).set(start, out, { lean: -0.38 });
     const way = (f: number): Vec3 => { const y = yaw + angle(f); return [Math.sin(y), 0, Math.cos(y)]; };
@@ -161,7 +161,7 @@ defineMove('spin throw', {
     plant(a, out + 2, 12, { yaw: w + near(0, yawOf(d) - w) });
     for (let i = 0; i < 3; i++) a.pulse('sway', out + 8 + i * 8, i % 2 ? -0.1 : 0.1, 4, 0, 5, 'inOut');
     guard(a, out + 12, out + 26);
-    return { at: c.at, end: out + 24, free: r.still, hits: [{ frame: out, at: b.rootAt(out), dir: norm(add(d, [0, 0.2, 0])), power: 0.9, kind: 'throw', by: a.name, on: b.name }, ...r.hits] };
+    return { at: c.at, end: out + 24, free: r.still, hits: [{ frame: out, at: b.bodyAt(out, 0.4), dir: norm(add(d, [0, 0.2, 0])), power: 0.9, kind: 'throw', by: a.name, on: b.name }, ...r.hits] };
   },
 });
 defineMove('lift', {
@@ -200,7 +200,7 @@ defineMove('lift', {
     for (const h of HALVES) a.hand(h, go, go + 4, { right: h === 'front' ? -0.16 : 0.16, up: 0.62, forward: 0.46 }, { ease: 'out' });
     a.key('look', go, go + 5, 1);
     guard(a, go + 10, go + 24);
-    return { at: c.at, end: go + 22, free: r.still, hits: [{ frame: go, at: b.rootAt(go), dir: c.dir, power: 0.85, kind: 'throw', by: a.name, on: b.name }, ...r.hits] };
+    return { at: c.at, end: go + 22, free: r.still, hits: [{ frame: go, at: b.bodyAt(go, 0.4), dir: c.dir, power: 0.85, kind: 'throw', by: a.name, on: b.name }, ...r.hits] };
   },
 });
 defineMove('suplex', {

@@ -34,13 +34,16 @@ defineMove('sweep', {
     const to: [number, number] = [r[0] - c.dir[0] * c.gap, r[2] - c.dir[2] * c.gap];
     const yaw = near(a.value('yaw', t), yawOf(c.dir));
     const drop = t + 7;
-    a.go(t, drop, to).key('yaw', t, drop, yaw).key('alive', t, t + 3, 0);
+    a.go(t, drop, to).key('alive', t, t + 3, 0);
     const base = ahead([to[0], 0, to[1]], c.dir, 0.04);
     a.step('front', t, t + 5, base, yaw - 0.4 * a.m, { height: 0.03 });
+    a.pivot('front', t + 5, c.hit - 7, yaw - (0.37 * Math.PI * 2 + 0.4) * a.m, 0.7);
     // Down on one leg, a hand on the ground, and the other leg goes round like a hand of a clock.
     a.set(t + 1, drop, { h: 0.27, lean: 0.62, hip: 0, twist: -0.3, sway: 0 }, 'inOut');
     const turn = (f: number) => { const u = clamp((f - (c.hit - 7)) / 17, 0, 1); return u * u * (3 - 2 * u); };
     const at = turn(c.hit);
+    // Turned away first, like a spring.
+    a.key('yaw', t + 1, c.hit - 7, yaw - at * Math.PI * 2 * a.m, 'inOut');
     a.key('yaw', c.hit - 7, c.hit - 6.99, (f) => yaw + (turn(f) - at) * Math.PI * 2 * a.m, 'linear');
     const ring = (f: number): FootAt => {
       const aim = sub(c.at, [base[0], 0, base[1]]);
@@ -127,7 +130,7 @@ function reaching(limb: 'foot' | 'fist') {
 }
 defineMove('flying kick', {
   styles: ['martial', 'hero', 'mass'], words: ['jump kick', 'leaps and kicks', 'flying side kick'], kind: 'kick', distance: 0.95, start: 2.1, frames: { wind: 22, recover: 18 }, zone: 'body', direction: [0, 0.18, 1], power: 0.95, part: 'end', often: 0.7,
-  answers: { hit: ['fly'], avoid: ['duck', 'sidestep'] },
+  answers: { hit: ['fly'], avoid: ['roll', 'sidestep'] },
   contact: (a, b, h) => bodySpot(b, h, dirTo(a, b, h), 0.82, 0.025),
   perform: reaching('foot'),
 });
@@ -139,7 +142,7 @@ defineMove('flying punch', {
 });
 defineMove('tackle', {
   styles: ['street', 'mass'], words: ['spear', 'charges', 'rams'], kind: 'slam', distance: 0.5, start: 1.9, frames: { wind: 17, recover: 34 }, zone: 'body', direction: [0, 0.12, 1], power: 0.7, often: 0.5,
-  answers: { hit: ['fly'], avoid: ['sidestep', 'hop'] },
+  answers: { hit: ['taken down'], avoid: ['sidestep', 'hop'] },
   contact: (a, b, h) => bodySpot(b, h, dirTo(a, b, h), 0.3, 0),
   perform: (a, b, t, c) => {
     const r = b.rootAt(c.hit);

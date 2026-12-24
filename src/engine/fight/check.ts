@@ -56,7 +56,7 @@ export function measure(a: Fighter, b: Fighter, hits: Hit[], from: number, to: n
   for (const h of hits) {
     const who = h.by === a.name ? a : b;
     const on = who === a ? b : a;
-    if (h.kind === 'fall' || h.kind === 'step' || h.kind === 'crash') continue;
+    if (!['punch', 'kick', 'blade', 'clash', 'block'].includes(h.kind)) continue;
     const p = who.actor.pose(h.frame);
     if (h.missed) {
       const q = on.actor.pose(h.frame);

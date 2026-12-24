@@ -76,7 +76,7 @@ export interface MoveDef {
   contact?: (a: Fighter, b: Fighter, hit: number) => Vec3;
 }
 /** Optional corrections by the move or the answer: the real point, when it is over, and further hits (a fall, a second blow). */
-export interface Performed { at?: Vec3; /** Frame when the one who acted is free again. */ end?: number; /** Frame when the other one is free again. */ free?: number; hits?: Hit[] }
+export interface Performed { at?: Vec3; /** Frame when the one who acted is free again. */ end?: number; /** Frame when the other one is free again. */ free?: number; /** Frame when the other one can be hit again: combinations go on before `free`. */ open?: number; hits?: Hit[] }
 
 /** What the other one does. `perform` writes only the movement of `b`, who is hit or gets out of the way. */
 export interface AnswerDef {

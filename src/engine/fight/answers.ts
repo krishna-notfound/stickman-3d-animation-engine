@@ -31,6 +31,9 @@ export const drift = (b: Fighter, a: Fighter, hit: Hit): Vec3 => { const f = fla
 const glide = (u: number) => u * (2 - u);
 const spotBack = (b: Fighter, t: number, d: Vec3, k: number) => ahead(b.rootAt(t), flat(d), k);
 
+/** Where they would have been on a frame, moved by `k`: read before anything is cut. */
+const planned = (b: Fighter, h: number, d: Vec3, k: number) => { const p = ahead(b.rootAt(h), d, k); return p; };
+
 // ---------------------------------------------------------------- hit
 defineAnswer('flinch', { perform: (b, _a, hit) => {
   const [t, k] = [hit.frame, 0.55 + hit.power];
@@ -41,7 +44,7 @@ defineAnswer('flinch', { perform: (b, _a, hit) => {
   sore(b, t, 0.1);
   guard(b, t + 4, t + 12);
   shuffle(b, t + 1, spotBack(b, t, hit.dir, 0.1 * k), 8, { yaw: b.value('yaw', t) });
-  return { free: t + 9 };
+  return { free: t + 9, open: t + 5 };
 } });
 defineAnswer('snap', { perform: (b, a, hit) => {
   const [t, k] = [hit.frame, 0.7 + hit.power * 0.7];
@@ -55,22 +58,22 @@ defineAnswer('snap', { perform: (b, a, hit) => {
   // Caught by the back foot one moment later.
   shuffle(b, t + 1, spotBack(b, t, drift(b, a, hit), 0.24 * k), 9, { yaw: b.value('yaw', t), ease: 'out' });
   guard(b, t + 9, t + 20);
-  return { free: t + 17 };
+  return { free: t + 15, open: t + 8 };
 } });
 defineAnswer('fold', { perform: (b, _a, hit) => {
   const [t, k] = [hit.frame, 0.7 + hit.power * 0.6];
   b.cut(t);
   // Hips are driven back, the chest falls over them, both feet are dragged.
-  b.set(t, t + 3, { lean: 0.62 * k, h: b.build.hip - 0.14, hip: -0.15, twist: 0, shiftF: -0.08 * k, neckF: 0.3, headPitch: 0.25, look: 0.3, alive: 0 }, 'out');
+  b.set(t, t + 3, { h: b.build.hip - 0.14, hip: -0.15, twist: 0, shiftF: -0.12 * k, look: 0.3, alive: 0 }, 'out').set(t + 0.5, t + 6, { lean: 0.62 * k, neckF: 0.3, headPitch: 0.25 }, 'out');
   b.go(t, t + 5, spotBack(b, t, hit.dir, 0.48 * k), 'out');
   const yaw = b.value('yaw', t);
-  plant(b, t + 0.5, 7, { at: spotBack(b, t, hit.dir, 0.48 * k), yaw, first: 'back', height: 0.03 });
+  plant(b, t + 0.2, 5.5, { at: spotBack(b, t, hit.dir, 0.48 * k), yaw, first: 'back', height: 0.03 });
   for (const h of HALVES) b.hand(h, t, t + 5, { right: h === 'front' ? -0.05 : 0.07, up: 0.16, forward: 0.17 }, { ease: 'out', elbow: [1, -0.2, 0] });
   b.actor.face('shock', t, 1.4).face('worried', t + 16, 0);
   const up = t + 12 + Math.round(8 * hit.power);
   b.pulse('squash', t + 7, 0.03, 4, 0, 5);
   guard(b, up, up + 13);
-  return { free: up + 9 };
+  return { free: up + 9, open: t + 10 };
 } });
 defineAnswer('stagger', { perform: (b, a, hit) => {
   const [t, k] = [hit.frame, 0.6 + hit.power * 0.8];
@@ -101,7 +104,7 @@ defineAnswer('stagger', { perform: (b, a, hit) => {
   guard(b, end, end + 13);
   plant(b, end + 2, 11, { at: ahead(from, d, D), yaw: facing(b, end) });
   b.key('yaw', end, end + 10, facing(b, end));
-  return { free: end + 11 };
+  return { free: end + 11, open: t + 11 };
 } });
 defineAnswer('spin', { perform: (b, a, hit) => {
   const [t, k] = [hit.frame, 0.7 + hit.power * 0.6];
@@ -131,7 +134,7 @@ defineAnswer('spin', { perform: (b, a, hit) => {
   b.key('look', t + F, t + F + 6, 1);
   guard(b, t + F + 2, t + F + 14);
   plant(b, t + F + 1, 11, { at: ahead(from, d, D), yaw: yaw + way * Math.PI * 2 });
-  return { free: t + F + 12 };
+  return { free: t + F + 12, open: t + F - 3 };
 } });
 defineAnswer('knees', { down: true, words: ['knees give way', 'crumples'], perform: (b, _a, hit) => {
   const t = hit.frame;
@@ -176,11 +179,20 @@ defineAnswer('down', { down: true, words: ['falls', 'goes down', 'knocked down']
   b.actor.face('dizzy', r.land + 3, 0);
   return { free: r.still, hits: r.hits };
 } });
-defineAnswer('trip', { down: true, words: ['is swept', 'trips'], perform: (b, _a, hit) => {
+defineAnswer('taken down', { down: true, words: ['is tackled', 'goes down with him'], perform: (b, a, hit) => {
   const t = hit.frame;
   b.cut(t);
   b.actor.face('shock', t, 1.6);
-  const r = tripped(b, t, hit.dir, { by: hit.by });
+  const r = launch(b, t, dirTo(a, b, t), { dist: 1.15, air: 12, shape: 'fold', power: 0.6, by: hit.by, slide: 0.3 });
+  b.actor.face(OUCH, r.land, 1).face('dizzy', r.land + 10, 0);
+  return { free: r.still, hits: r.hits };
+} });
+defineAnswer('trip', { down: true, words: ['is swept', 'trips'], perform: (b, a, hit) => {
+  const t = hit.frame;
+  b.cut(t);
+  b.actor.face('shock', t, 1.6);
+  // The legs come toward the one who took them, so the body falls across the view.
+  const r = tripped(b, t, mul(dirTo(a, b, t), -1), { by: hit.by });
   b.actor.face(OUCH, r.land, 1).face('dizzy', r.land + 12, 0);
   return { free: r.still, hits: r.hits };
 } });
@@ -194,7 +206,7 @@ defineAnswer('dizzy', { words: ['sees stars', 'wobbles'], perform: (b, _a, hit) 
   for (const h of HALVES) b.hand(h, t, t + 10, { right: h === 'front' ? -0.22 : 0.24, up: 0.06, forward: 0.12 });
   shuffle(b, t + 8, spotBack(b, t, hit.dir, 0.16), 14, { yaw: b.value('yaw', t) });
   guard(b, t + 52, t + 64);
-  return { free: t + 60 };
+  return { free: t + 60, open: t + 14 };
 } });
 defineAnswer('faint', { down: true, words: ['faints', 'passes out'], perform: (b, _a, hit) => {
   const t = hit.frame;
@@ -224,10 +236,12 @@ defineAnswer('giveup', { down: true, words: ['gives up', 'surrenders', 'begs'], 
 /** Give way a little under a blow that is stopped. */
 const give = (b: Fighter, t: number, hit: Hit, k: number) => { const q = felt(b, t, hit.dir); b.pulse('lean', t, q.f * 0.2 * k, 2, 1, 8).pulse('h', t, -0.03, 2, 1, 7); b.go(t, t + 6, spotBack(b, t, hit.dir, 0.12 * k), 'out'); plant(b, t + 1, 8, { at: spotBack(b, t, hit.dir, 0.12 * k), yaw: b.value('yaw', t), first: 'back', height: 0.02 }); };
 
-defineAnswer('block', { avoids: true, kind: 'block', words: ['guards', 'covers'], meet: (_b, _a, at, d) => add(at, mul(flat(d), -0.11)), perform: (b, _a, hit) => {
+defineAnswer('block', { avoids: true, kind: 'block', words: ['guards', 'covers'], meet: (_b, _a, at, d) => add(at, mul(flat(d), -0.11)), perform: (b, a, hit) => {
   const h = hit.frame;
   const t = Math.max(h - 6, b.start);
+  const stay = planned(b, h, dirTo(a, b, h), 0);
   b.cut(t);
+  if (Math.hypot(stay[0] - b.rootAt(h)[0], stay[1] - b.rootAt(h)[2]) > 0.03) shuffle(b, t, stay, h - t, { yaw: b.value('yaw', h) });
   const d = flat(hit.dir);
   const high = hit.at[1] > b.shoulder(h, 'front')[1] - 0.12;
   const R = rightOfDir(d);
@@ -264,6 +278,7 @@ export const handOf = (a: Fighter, t: number, at: Vec3): Half => { const far = (
 defineAnswer('duck', { avoids: true, words: ['ducks', 'goes under'], perform: (b, a, hit) => {
   const h = hit.frame;
   const t = Math.max(h - 7, b.start);
+  const to = planned(b, h, dirTo(a, b, h), 0.26);
   b.cut(t);
   const q = felt(b, h, hit.dir);
   const away = Math.abs(q.r) > 0.3 ? -Math.sign(q.r) : 1;
@@ -271,21 +286,22 @@ defineAnswer('duck', { avoids: true, words: ['ducks', 'goes under'], perform: (b
   b.set(t, h - 1.5, { h: b.build.hip * 0.42, lean: 0.8, sway: 0.1 * away, hip: -0.2, neckF: 0.12, headPitch: -0.35, alive: 0 }, 'out');
   b.set(h + 1, h + 6, { sway: -0.2 * away });
   for (const k of HALVES) b.hand(k, t, h - 1, { right: k === 'front' ? -0.13 : 0.13, up: 0.42, forward: 0.3 }, { ease: 'out' });
-  b.go(t, h - 1, spotBack(b, t, dirTo(a, b, h), 0.26));
-  plant(b, t, h + 1 - t, { at: spotBack(b, t, dirTo(a, b, h), 0.26), yaw: b.value('yaw', t), wide: 1.35, height: 0.02 });
+  b.go(t, h - 1, to);
+  plant(b, t, h + 1 - t, { at: to, yaw: b.value('yaw', t), wide: 1.35, height: 0.02 });
   b.actor.face('shock', t, 0.5).face('smug', h + 5, 0);
   guard(b, h + 7, h + 15);
-  plant(b, h + 9, 7, { at: spotBack(b, t, dirTo(a, b, h), 0.26), yaw: b.value('yaw', t) });
+  plant(b, h + 9, 7, { at: to, yaw: b.value('yaw', t) });
   return { free: h + 9 };
 } });
 defineAnswer('lean', { avoids: true, words: ['leans back', 'sways back', 'dodges'], perform: (b, a, hit) => {
   const h = hit.frame;
   const t = Math.max(h - 6, b.start);
+  const to = planned(b, h, dirTo(a, b, h), 0.05);
   b.cut(t);
   b.set(t, h - 0.5, { lean: -0.34, neckF: -0.2, headPitch: 0.25, hip: -0.7, h: b.build.hip - 0.12, shiftF: -0.05, alive: 0 }, 'out');
   b.hand('front', t, h, { right: -0.2, up: 0.14, forward: 0.32 }).hand('back', t, h, { right: 0.3, up: 0.2, forward: 0.12 });
-  b.go(t, h, spotBack(b, t, dirTo(a, b, h), 0.05));
-  plant(b, t, 7, { at: spotBack(b, t, dirTo(a, b, h), 0.05), yaw: b.value('yaw', t), first: 'back', wide: 1.2, height: 0.02 });
+  b.go(t, h, to);
+  plant(b, t, 7, { at: to, yaw: b.value('yaw', t), first: 'back', wide: 1.2, height: 0.02 });
   b.actor.face('shock', t + 1, 0.8).face('smug', h + 6, 0);
   guard(b, h + 4, h + 14);
   return { free: h + 9 };
@@ -293,8 +309,9 @@ defineAnswer('lean', { avoids: true, words: ['leans back', 'sways back', 'dodges
 defineAnswer('back', { avoids: true, words: ['steps back', 'jumps back', 'backs off'], perform: (b, a, hit) => {
   const h = hit.frame;
   const t = Math.max(h - 8, b.start);
+  const to = planned(b, h, dirTo(a, b, h), 0.28);
   b.cut(t);
-  shuffle(b, t, spotBack(b, t, dirTo(a, b, h), 0.2), h - t, { ease: 'out', yaw: b.value('yaw', t), height: 0.05 });
+  shuffle(b, t, to, h - t, { ease: 'out', yaw: b.value('yaw', t), height: 0.05 });
   b.set(t, h, { lean: -0.1, alive: 0 });
   for (const k of HALVES) b.hand(k, t, h, { right: k === 'front' ? -0.2 : 0.22, up: 0.44, forward: 0.28 });
   guard(b, h + 2, h + 9);
@@ -303,11 +320,11 @@ defineAnswer('back', { avoids: true, words: ['steps back', 'jumps back', 'backs 
 defineAnswer('sidestep', { avoids: true, words: ['steps aside', 'sidesteps'], perform: (b, a, hit) => {
   const h = hit.frame;
   const t = Math.max(h - 8, b.start);
+  const p = b.rootAt(h);
   b.cut(t);
   // Toward the open side of the viewer, a quarter round the one who attacks.
   const d = flat(hit.dir);
   const s = Math.sign(rightOfDir(d)[2]) || 1;
-  const p = b.rootAt(t);
   const to: [number, number] = [p[0] + rightOfDir(d)[0] * 0.5 * s + d[0] * 0.05, p[2] + rightOfDir(d)[2] * 0.5 * s + d[2] * 0.05];
   const c = a.rootAt(h);
   shuffle(b, t, to, h - t, { yaw: Math.atan2(c[0] - to[0], c[2] - to[1]), ease: 'out' });

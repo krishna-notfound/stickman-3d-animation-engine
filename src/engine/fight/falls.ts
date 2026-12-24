@@ -57,8 +57,11 @@ export function launch(b: Fighter, t: number, dir: Vec3, o: FlyOptions): { land:
   const hip = o.onto ?? 0;
   const y1 = lies(b) + hip;
   b.go(t, land, ahead(P, d, o.dist), 'linear');
+  // Whatever was turning them has let go.
+  const yaw0 = b.value('yaw', t);
+  b.key('yaw', t, t + 0.01, yaw0, 'linear');
   b.key('h', t, t + 0.01, (f) => { const u = clamp(f - t, 0, air); return lerp(y0, y1, u / air) + (G / 2) * u * (air - u); }, 'linear');
-  b.key('yaw', t, t + air * 0.6, near(b.value('yaw', t), front ? yawOf(mul(d, -1)) : yawOf(d)));
+  b.key('yaw', t + 0.01, t + air * 0.6, near(yaw0, front ? yawOf(mul(d, -1)) : yawOf(d)));
   const flat90 = (front ? -1 : 1) * (Math.PI / 2);
   const now = b.value('flip', t);
   const goal = flat90 + (front ? -1 : 1) * Math.PI * 2 * (o.turns ?? 0);

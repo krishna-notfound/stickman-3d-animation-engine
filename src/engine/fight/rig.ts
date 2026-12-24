@@ -29,6 +29,8 @@ export const BODY = {
   look: 1,
   /** Living guard, 0 to 1: bouncing, breathing, small circles of the hands. */
   alive: 1,
+  /** 1 keeps arms and free legs outside the body of the others. 0 while they hold each other. */
+  solid: 1,
   squash: 1,
 } as const;
 /** Solid things of the place, for falls against a wall or through a table. `facing` points out of the wall, `size` is half of the top. */
@@ -97,9 +99,13 @@ export class Fighter {
   lead: Side;
   /** The other one: looked at, and faced by `face()`. */
   foe: Fighter | null = null;
+  /** Everybody else in the fight, whose bodies are solid for this one. */
+  others: Fighter[] = [];
   stance: StanceName;
   /** Frame until which this one is busy. */
   free: number;
+  /** Frame from which this one can be hit again. */
+  open = -Infinity;
   /** Lies on the ground since the last fall. */
   down = false;
   place: Place = {};
@@ -332,6 +338,28 @@ export class Fighter {
   /** How far this hand can go from its shoulder. */
   get reach(): number { return this.build.arm * 2 * 1.06; }
 
+  /** How far a point (with a radius) has to move to be outside of everybody else. */
+  private outside(p: Vec3, r: number, t: number): Vec3 {
+    let q = p;
+    for (const o of this.others) {
+      const c = o.bones(t);
+      if (Math.abs(c.root[0] - p[0]) + Math.abs(c.root[2] - p[2]) > 2.4) continue;
+      const k = Math.min(this.value('solid', t), o.value('solid', t));
+      if (k <= 0) continue;
+      const b = o.build;
+      const head = b.head * Math.min(b.headWide ?? 1, b.headTall ?? 1) + r;
+      const away = (n: Vec3, most: number, d: number) => { if (d < most) q = add(q, mul(d < 1e-4 ? c.chest.f : mul(n, 1 / d), (most - d) * k)); };
+      const u = clamp(dot(sub(q, c.hips), c.trunk.u) / (b.torso * c.squash), 0, 1);
+      const n = sub(q, add(c.hips, mul(c.trunk.u, u * b.torso * c.squash)));
+      const l = Math.max(1e-6, len(n));
+      const w = b.waist * (1 - u) + b.chest * u;
+      const h = b.depth * (b.waist / 0.165) * (1.12 - 0.26 * u);
+      away(n, Math.hypot((dot(n, c.chest.r) / l) * w, (dot(n, c.chest.f) / l) * h, (dot(n, c.trunk.u) / l) * 0.05) + r, l);
+      const m = sub(q, c.headBase);
+      away(m, head, len(m));
+    }
+    return q;
+  }
   /** The finished body, written into the pose of the actor. */
   pose(p: Pose, t: number, w: number): void {
     const c = this.bones(t);
@@ -342,7 +370,18 @@ export class Fighter {
       const e = this.elbows[s].at(t);
       const k = s === 'R' ? 1 : -1;
       const pole = add(mul(c.trunk.r, e[0] * k), add(mul(c.trunk.u, e[1]), mul(c.trunk.f, e[2])));
-      const ik = twoBone(a, low(this.handAt(t, s), 0.036), b.arm, b.arm, pole, 1.15);
+      let hand = this.handAt(t, s);
+      let ik = twoBone(a, low(hand, 0.036), b.arm, b.arm, pole, 1.15);
+      if (this.others.length) for (let i = 0; i < 6; i++) {
+        // The fist, and then the middle of the forearm, stay out of everybody.
+        const e2 = this.outside(ik.end, 0.012, t);
+        const m = lerp3(ik.mid, ik.end, 0.5);
+        const m2 = this.outside(m, 0.008, t);
+        const by = add(sub(e2, ik.end), mul(sub(m2, m), 1.2));
+        if (len(by) < 0.004) break;
+        hand = add(ik.end, by);
+        ik = twoBone(a, low(hand, 0.036), b.arm, b.arm, pole, 1.15);
+      }
       return { a, mid: low(ik.mid, 0.025), end: ik.end };
     };
     const leg = (s: Side): { limb: LimbPose; foot: FootPose } => {
@@ -352,10 +391,19 @@ export class Fighter {
       let ankle = low(sub(f.p, mul(f.d, b.foot)), 0.022);
       const e = this.knees[s].at(t);
       const pole = add(mul(c.pelvis.r, e[0] * k), add(mul(c.pelvis.u, e[1]), mul(c.pelvis.f, e[2])));
-      const ik = twoBone(a, ankle, b.leg, b.leg, pole, 1.1);
+      let ik = twoBone(a, ankle, b.leg, b.leg, pole, 1.1);
+      if (this.others.length && f.g < 0.5) for (let i = 0; i < 5; i++) {
+        const m = lerp3(ik.mid, ik.end, 0.55);
+        const mid = add(ik.end, mul(f.d, b.foot * 0.5));
+        const by = add(sub(this.outside(mid, 0.004, t), mid), sub(this.outside(m, 0.004, t), m));
+        if (len(by) < 0.004) break;
+        ik = twoBone(a, low(add(ik.end, by), 0.022), b.leg, b.leg, pole, 1.1);
+      }
+      // Pulled off its place by a blow: it is dragged, it does not stand.
+      const drags = f.g >= 1 && dist(ik.end, ankle) > 0.0005;
       ankle = ik.end;
       const toe = low(add(ankle, mul(f.d, b.foot)), 0.022);
-      return { limb: { a, mid: low(ik.mid, 0.03), end: ankle }, foot: { ankle, toe, planted: this.planted(s, t), floor: this.actor.groundAt(ankle[0], ankle[2]) } };
+      return { limb: { a, mid: low(ik.mid, 0.03), end: ankle }, foot: { ankle, toe, planted: !drags && this.planted(s, t), floor: this.actor.groundAt(ankle[0], ankle[2]) } };
     };
     const [L, R] = [leg('L'), leg('R')];
     const mixLimb = (q: LimbPose, n: LimbPose): LimbPose => (w >= 1 ? n : { a: lerp3(q.a, n.a, w), mid: lerp3(q.mid, n.mid, w), end: lerp3(q.end, n.end, w) });
