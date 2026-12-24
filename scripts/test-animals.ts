@@ -98,6 +98,33 @@ for (const [kind, make] of Object.entries(KINDS)) for (const gait of Object.keys
   const got = beat.map((b) => b.sort().join('+')).join(' ');
   check(`${kind} ${gait}: feet come down in the right order`, got === want, `${got}`);
 }
+/** Shortest distance between two pieces of line. */
+function between(a: Vec3, b: Vec3, c: Vec3, d: Vec3): number {
+  let best = 9;
+  for (let i = 0; i <= 8; i++) for (let k = 0; k <= 8; k++) best = Math.min(best, dist([0, 1, 2].map((j) => a[j] + ((b[j] - a[j]) * i) / 8) as Vec3, [0, 1, 2].map((j) => c[j] + ((d[j] - c[j]) * k) / 8) as Vec3));
+  return best;
+}
+for (const [kind, make] of Object.entries(KINDS)) {
+  // Short legs of birds end in the feathers of the belly. Below the knee the bones of two legs may touch, not cut through each other, and none may be in the trunk.
+  let [cut, deep, where] = [0, -9, ''];
+  for (const gait of new Set(Object.values(make().gaits))) {
+    const a = make({});
+    const d = Math.min(1, Math.max(0.15, a.size * a.look.build.withers));
+    a.go([[0, 6 * d], [4 * d, 12 * d]], 0, { gait });
+    for (let f = 10; f < 70; f++) {
+      const p = a.pose(f);
+      const low = p.legs.map((l) => [l.joints[2], l.joints[3]] as const);
+      const thick = p.legs.map((l) => (l.name[1] === 'F' ? p.build.foreThick : p.build.hindThick)[2] * p.size);
+      for (let i = 0; i < low.length; i++) {
+        for (let k = 0; k < i; k++) { const c = thick[i] + thick[k] - between(...low[i], ...low[k]); if (c > cut) [cut, where] = [c, `${gait} ${f} ${p.legs[i].name} ${p.legs[k].name}`]; }
+        deep = Math.max(deep, inside(p, p.legs[i].joints[3]) / p.size);
+      }
+    }
+  }
+  const a = make();
+  const bone = Math.max(...a.look.build.foreThick.slice(2, 3), a.look.build.hindThick[2]) * a.size;
+  check(`${kind}: legs do not cut through each other or the body`, cut < bone * 0.9 && deep < (a.pose(0).legs.length === 2 ? 0.035 : 0.02), `bones overlap by ${mm(cut)} at most ${where}, feet ${deep > 0 ? `${mm(deep)} inside` : 'outside'}`);
+}
 {
   const a = horse({});
   const t = a.trotTo([0, 6], 0);

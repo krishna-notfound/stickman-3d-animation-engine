@@ -582,6 +582,7 @@ export abstract class Creature {
     run(from, n, 1);
     this.clocks.push({ t0: T0, t1: T0 + n * dt, phase });
 
+    const b = this.look.build;
     for (const leg of this.legs) {
       const list = out[leg];
       const i = LEGS.indexOf(leg);
@@ -600,7 +601,11 @@ export abstract class Creature {
       const land = (t: number, g: AnimalGait) => {
         // The body stands right over the foot a little before the middle of its time on the ground: it reaches further back than forward.
         const mid = Math.min(t + g.down * this.tempo(g).frames * 0.44, T1);
-        list.push({ leg, lift, land: t, ...this.homeOf(leg, mid), high: 0 });
+        const home = this.homeOf(leg, mid);
+        const fore = leg[1] === 'F';
+        const out = (g.spread ?? 0) * (fore ? -0.35 : 1) * b.track[fore ? 1 : 0] * this.size * (leg[0] === 'L' ? 1 : -1) * (this.legs.length > 2 ? 1 : 0);
+        const [x, z] = [home.at[0] + Math.cos(home.yaw) * out, home.at[2] - Math.sin(home.yaw) * out];
+        list.push({ leg, lift, land: t, at: [x, out ? this.ground(x, z) : home.at[1], z], yaw: home.yaw, high: 0 });
         down = true;
         first = false;
       };
