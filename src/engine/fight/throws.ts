@@ -210,20 +210,23 @@ defineMove('suplex', {
     grab(a, b, t, c);
     if (c.missed) return empty(c);
     const H = c.hit;
+    // The head goes beside the other one, not into it.
+    a.set(H - 5, H - 1, { sway: -0.47, neckR: -0.23 });
     b.cut(H);
     b.face('shock', H, 1.4);
     const p = a.rootAt(H);
-    a.set(H, H + 8, { h: a.build.hip * 0.62, lean: 0.3, hip: 0, twist: 0, look: 0 }).set(H + 8, H + 20, { h: a.build.hip * 0.86, lean: -0.62, neckF: -0.3 }, 'inOut').go(H + 6, H + 18, ahead(p, c.dir, 0.16));
+    // Bends back and to the side, and the other one comes down behind the free shoulder.
+    a.set(H, H + 8, { h: a.build.hip * 0.62, lean: 0.3, sway: -0.47, neckR: -0.23, hip: 0, twist: 0, look: 0 }).set(H + 8, H + 20, { h: a.build.hip * 0.95, lean: -0.39, neckF: 0.3, sway: -0.6, neckR: -0.52 }, 'inOut').go(H + 6, H + 18, ahead(p, c.dir, 0.16));
     const d = mul(c.dir, -1);
     const [t0, t1] = [H + 7, H + 25];
-    b.set(H, t0, { lean: 0.3, hip: 0, twist: 0, look: 0, alive: 0 });
-    over(a, b, t0, t1, ahead(p, d, 1.95), 1.34);
+    b.set(H, t0, { lean: 0.28, hip: 0, twist: 0, look: 0, alive: 0 });
+    over(a, b, t0, t1, ahead(p, d, 1.71), 1.2);
     for (const h of HALVES) { const s = a.side(h) === 'R' ? 1 : -1; a.hand(h, H + 1, H + 6, (f) => add(b.bodyAt(f, 0.12), mul(b.bones(f).body.r, -0.16 * s)), { elbow: [1, -0.2, 0] }).hand(h, H + 19, H + 24, { right: h === 'front' ? -0.4 : 0.4, up: 0.8, forward: 0.1 }, { ease: 'out' }); }
     const free = landing(b, t1, d, 0.2);
     // Catches himself with a step back, and looks round at the work.
     const e = ahead(p, d, 0.12);
     const yaw = a.value('yaw', H);
-    a.step('back', H + 17, H + 23, ahead(p, d, 0.42), yaw - 0.6 * a.m, { height: 0.06 }).go(H + 18, H + 28, e).set(t1, t1 + 9, { lean: 0.12, neckF: 0 });
+    a.step('back', H + 17, H + 23, ahead(p, d, 0.42), yaw - 0.6 * a.m, { height: 0.06 }).go(H + 18, H + 28, e).set(t1, t1 + 9, { lean: 0.12, neckF: 0, sway: 0, neckR: 0 });
     const goal = yaw + near(0, yawOf(d) - yaw);
     a.key('yaw', t1 + 7, t1 + 18, goal).key('look', t1 + 6, t1 + 12, 1);
     guard(a, t1 + 8, t1 + 20);

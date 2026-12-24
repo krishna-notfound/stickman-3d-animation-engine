@@ -205,6 +205,17 @@ const joints = (p: Pose): Vec3[] => [p.hips, p.torsoTop, p.headCenter, p.armL.mi
   const bolt = r.bolts[0];
   check('energy leaves the hands and arrives on the hit', r.bolts.length === 1 && dist(bolt.at(bolt.arrive), r.hits[0].at) < 0.02 && bolt.arrive === r.hits[0].frame && dist(bolt.at(bolt.release), r.a.handAt(bolt.release, 'front')) < 0.12, `released at ${bolt?.release}, there at ${bolt?.arrive}`);
 }
+// ---- the throw over the head: the two heads pass each other
+{
+  let [worst, where, n] = [-1, '', 0];
+  for (const seed of [1, 2, 3]) for (const gap of [1.1, 1.4, 2]) for (const beats of [['a suplex > b down'], ['b suplex > a down'], ['a jab > b block', 'a cross > b block', 'a suplex > b down'], ['a front kick > b block', 'b suplex > a down']]) {
+    const r = fight(...pair(gap, { seed }), { from: 0, beats });
+    const H = r.beats[beats.length - 1].hit!;
+    n++;
+    for (let f = H - 4; f <= H + 45; f++) { const [p, q] = [r.a.actor.pose(f), r.b.actor.pose(f)]; const d = p.build.head + q.build.head - dist(p.headCenter, q.headCenter); if (d > worst) [worst, where] = [d, `${beats.at(-1)}, seed ${seed}, gap ${gap}, frame ${f - H} from the hit`]; }
+  }
+  check('suplex: the heads do not overlap', worst < 0.02, `${n} throws, worst ${cm(worst)} (${where})`);
+}
 // ---- a move from somewhere else plugs in
 {
   defineMove('poke', { styles: ['test'], distance: 0.9, frames: { wind: 6, recover: 6 }, zone: 'head', direction: [0, 0, 1], power: 0.3, kind: 'blade', answers: { hit: ['flinch'], avoid: ['back'] }, perform: (a, _b, t, c) => { a.hand('front', t, c.hit, c.at).go(t, c.hit, [c.at[0] - c.dir[0] * 0.5, c.at[2] - c.dir[2] * 0.5]); } });

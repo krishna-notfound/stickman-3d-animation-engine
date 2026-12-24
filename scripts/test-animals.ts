@@ -14,7 +14,7 @@ import { animal, ANIMALS } from '../src/engine/animals/kinds/index.ts';
 import type { Bird } from '../src/engine/animals/bird.ts';
 import type { Pawed } from '../src/engine/animals/families.ts';
 import { herd } from '../src/engine/animals/herd.ts';
-import type { Walker } from '../src/engine/animals/quadruped.ts';
+import type { Quadruped, Walker } from '../src/engine/animals/quadruped.ts';
 import { feed, fetch, hold, jumpUp, landOn, lead, milk, PALM, pet } from '../src/engine/animals/together.ts';
 
 let failed = 0;
@@ -219,7 +219,7 @@ for (const [mount, dismount] of [['step', 'step'], ['jump', 'jump'], ['step', 'f
 // ---------------------------------------------------------------- people and animals
 const make = (k: string, o: AnimalOptions = {}) => new ANIMALS[k](o);
 for (const [kind, spot] of [['dog', 'forehead'], ['dog', 'back'], ['horse', 'neck'], ['cow', 'flank'], ['cat', 'back'], ['elephant', 'flank']] as const) {
-  const a = make(kind, { facing: Math.PI / 2 }) as Walker;
+  const a = make(kind, { facing: Math.PI / 2 }) as Quadruped;
   const h = role('student', { at: [1.8, 2], facing: 3 });
   const r = pet(h, a, 0, 170, spot);
   let miss = 0;
@@ -233,7 +233,7 @@ for (const [kind, spot] of [['dog', 'forehead'], ['dog', 'back'], ['horse', 'nec
   check(`pet ${kind} on the ${spot}`, miss < 0.022 && !h.problems.length, `hand ${mm(miss)} off the coat at most, from frame ${r.start.toFixed(0)}`);
 }
 {
-  const cow = make('cow', { facing: Math.PI / 2 }) as Walker;
+  const cow = make('cow', { facing: Math.PI / 2 }) as Quadruped;
   const h = role('farmer', { at: [2.4, 0.4], facing: -1.5 });
   const r = feed(h, cow, 0, 120);
   let off = 0;
@@ -362,7 +362,7 @@ for (const [kind, make] of Object.entries(KINDS)) {
 // A charge at somebody who stands still ends before the body: no part of the head or the trunk is in the person, even without a gap.
 for (const kind of ['bull', 'buffalo', 'ox', 'cow', 'goat', 'horse', 'elephant', 'pig', 'dog', 'lion']) {
   const room = (gap?: number): number => {
-    const a = animal(kind, { at: [-7, 0], facing: Math.PI / 2 }) as Walker;
+    const a = animal(kind, { at: [-7, 0], facing: Math.PI / 2 }) as Quadruped;
     const who = actor({ at: [0, 0], facing: -Math.PI / 2 });
     const end = a.charge(who, 10, gap);
     let least = Infinity;
