@@ -99,6 +99,7 @@ The first drawing downloads a small browser, once.
 | [`StaffAgainstFour`](src/examples/StaffAgainstFour.tsx) | A monk with a staff against four armed men |
 | [`MassFight`](src/examples/MassFight.tsx) | One against five, written by the engine |
 | [`Ride`](src/examples/Ride.tsx) | A rider mounts, trots and gallops past a herd |
+| [`Runaway`](src/examples/Runaway.tsx) | A stubborn ox, a rope, and a farmer who does not let go |
 | [`Cavalry`](src/examples/Cavalry.tsx) | Joust, duel, charge and archers on horseback |
 | [`Invented`](src/examples/Invented.tsx) | A one-eyed creature and a robot, made only from custom parts |
 
