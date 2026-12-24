@@ -19,6 +19,7 @@ import { buildOutfit, buildTorso } from '../src/engine/solid/torso.ts';
 import { dressLimb, limbPath } from '../src/engine/bands.ts';
 import { SLOTS } from '../src/engine/custom.ts';
 import { held } from '../src/engine/held/held.ts';
+import { gripShape, kindOf } from '../src/engine/held/grips.ts';
 import { HELD_ACTS } from '../src/sheets/held-acts.ts';
 import { WEAR_POSES } from '../src/sheets/wear-poses.ts';
 import { COVERS, headAngles, headFrame, headSeen, type Berth } from '../src/engine/rest.ts';
@@ -798,5 +799,27 @@ const insideOf = (P: ArrayLike<number>, tris: number[], p: Vec3): boolean => {
   let said = '';
   try { held(actor({}), 'boots'); } catch (e) { said = (e as Error).message; }
   check('what cannot be held is refused in plain words', /hand or foot/.test(said), said);
+}
+{
+  // Fingers go round what they hold: on both sides of it, and not through it.
+  const bad: string[] = [];
+  let deepest = 0;
+  for (const [name, x, z] of [['stick', 0.012, 0.012], ['bat', 0.024, 0.024], ['cup', 0.05, 0.05], ['bottle', 0.042, 0.042], ['phone', 0.045, 0.007]] as const) {
+    const w = { x, z, cx: 0, cz: 0, top: 0.1 };
+    for (const a of [0, 0.8, 2.4]) {
+      const P = gripShape('auto', w, [Math.sin(a), 0, Math.cos(a)], 1, '#e8b84a')!.getAttribute('position');
+      const side = [0, 0, 0, 0];
+      for (let i = 0; i < P.count; i++) {
+        const [px, pz] = [P.getX(i), P.getZ(i)];
+        const flat = name === 'phone';
+        const d = flat ? Math.max(Math.abs(px) - x, Math.abs(pz) - z) : Math.hypot(px, pz) - x;
+        deepest = Math.max(deepest, -d);
+        side[Math.floor((((Math.atan2(px, pz) - a) / (Math.PI * 2) + 1.125) % 1) * 4)]++;
+      }
+      const need = kindOf('auto', w) === 'handle' ? 4 : 3;
+      if (side.filter((n) => n > 20).length < need) bad.push(`${name} ${side.join('/')}`);
+    }
+  }
+  check('fingers and thumb close round what a hand holds', !bad.length && deepest < 0.02, bad.join(', ') || `from both sides, at most ${mm(deepest)} into it`);
 }
 process.exit(failed ? 1 : 0);

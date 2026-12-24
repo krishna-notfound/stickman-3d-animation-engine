@@ -4,7 +4,7 @@ import { Composition, Folder } from 'remotion';
 import { Actions, CastSheet, GALLERY_FRAMES, Turnaround } from './sheets/Sheets';
 import { Heads, Options, Poses, Talking, Wardrobe } from './sheets/Studio';
 import { Loose, Pairs, Solo } from './sheets/Acting';
-import { HeldSheet, WearSheet } from './sheets/Wear';
+import { GripSheet, HeldSheet, WearSheet } from './sheets/Wear';
 import { Crowd } from './examples/Crowd';
 import { Invented } from './examples/Invented';
 
@@ -25,6 +25,7 @@ export const RemotionRoot: React.FC = () => (
       )))}
     </Folder>
     <Folder name="Sheets">
+      <Composition id="GripSheet" component={GripSheet as never} width={2100} height={400} fps={30} durationInFrames={30} defaultProps={{ style: '2d' as const }} />
       <Composition id="HeldSheet" component={HeldSheet as never} width={1950} height={900} fps={30} durationInFrames={300} defaultProps={{ style: '2d' as const, act: 'jacket on', frames: [0, 12, 24, 40, 60, 80, 100] }} />
       <Composition id="WearSheet" component={WearSheet as never} width={1950} height={900} fps={30} durationInFrames={300} defaultProps={{ style: '2d' as const, rows: [[{ style: 'tshirt' }, { style: 'trousers' }, { style: 'boots' }]] }} />
       <Composition id="Cast" component={CastSheet} width={1920} height={1320} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: false }} />

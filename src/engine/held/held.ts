@@ -222,7 +222,7 @@ export class Held {
   }
   /** Between the two hands that hold it up. */
   private get reachWide(): number {
-    return this.kind === 'cloth' ? this.size[0] * 0.92 : this.kind === 'scarf' ? 0.34 : this.shoulders;
+    return this.kind === 'cloth' ? this.size[0] * 0.86 : this.kind === 'scarf' ? 0.34 : this.shoulders;
   }
   /** From one shoulder of a garment to the other, along its back. */
   private get shoulders(): number {

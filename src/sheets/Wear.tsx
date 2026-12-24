@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
 import { ThreeCanvas } from '@remotion/three';
 import { useThree } from '@react-three/fiber';
-import { character, Figure, FigureSettings, StageContext, type FigureStyle, type Vec3, type Wear } from '../engine';
+import { actor, character, Figure, FigureSettings, InHand, StageContext, type FigureStyle, type Vec3, type Wear } from '../engine';
+import { Box, Cyl } from '../demo/kit';
 import { Lights } from '../demo/Stage';
 import { HELD_ACTS } from './held-acts';
 import { WEAR_POSES } from './wear-poses';
@@ -99,6 +100,42 @@ export const HeldSheet: React.FC<HeldSheetProps> = ({ style, act, frames, yaw = 
             </StageContext.Provider>
           </ThreeCanvas>
           <div style={{ position: 'absolute', left: 5, top: 4, font: '600 15px Arial', color: '#33404a' }}>{f}</div>
+        </div>
+      ))}
+    </AbsoluteFill>
+  );
+};
+
+const THINGS: Record<string, React.ReactNode> = {
+  stick: <Cyl r={0.014} h={0.6} at={[0, 0.12, 0]} color="#c98b3c" />,
+  bat: <Cyl r={0.026} r2={0.045} h={0.6} at={[0, 0.18, 0]} color="#d9b27a" />,
+  cup: <Cyl r={0.045} r2={0.06} h={0.13} at={[0, 0.03, 0]} color="#d9693f" />,
+  bottle: <><Cyl r={0.042} h={0.2} at={[0, 0.02, 0]} color="#4f9a6a" /><Cyl r={0.016} h={0.08} at={[0, 0.16, 0]} color="#4f9a6a" /></>,
+  phone: <Box size={[0.09, 0.17, 0.014]} at={[0, 0.03, 0]} color="#2f3850" />,
+  plate: <Cyl r={0.15} h={0.018} at={[0.1, 0, 0]} color="#f4f1ea" />,
+  rope: <Cyl r={0.009} h={1.2} at={[0, 0, 0]} color="#c9a46a" />,
+};
+export interface GripSheetProps { style: FigureStyle; yaw?: number; gloves?: string; span?: number; high?: number; strike?: boolean }
+/** Things of every thickness in a hand. */
+export const GripSheet: React.FC<GripSheetProps> = ({ style, yaw = 0.5, gloves, span = 0.7, high = 0.1 }) => {
+  const { width, height } = useVideoConfig();
+  const names = Object.keys(THINGS);
+  const [w, h] = [Math.floor(width / names.length), height];
+  const who = useMemo(() => actor({ look: character({ wear: [{ style: 'tshirt' }, { style: 'trousers' }, ...(gloves ? [{ style: 'gloves', color: gloves }] : [])] }), facing: yaw }).hand('R', -20, { right: 0.24, up: 0.3, forward: 0.3 }), []);
+  const p = who.pose(10).armR.end;
+  const from: Vec3 = [p[0], p[1] + Math.sin(high) * 7, p[2] + Math.cos(high) * 7];
+  return (
+    <AbsoluteFill style={{ backgroundColor: '#dfe6ea' }}>
+      {names.map((n, i) => (
+        <div key={n} style={{ position: 'absolute', left: i * w, top: 0, width: w, height: h, overflow: 'hidden', boxSizing: 'border-box', border: '1px solid #9aa7b0' }}>
+          <ThreeCanvas width={w} height={h} shadows="soft" dpr={1} gl={{ antialias: true, toneMapping: THREE.NoToneMapping }}>
+            <Cam from={from} to={p} fov={(2 * Math.atan(span / 2 / 7) * 180) / Math.PI} />
+            <StageContext.Provider value={{ camera: from, light: [-0.6, 1, 0.8], tint: '#ffffff' }}>
+              <Lights focus={p} span={3} />
+              <FigureSettings style={style}><Figure actor={who} frame={10} /><InHand actor={who} frame={10} side="R">{THINGS[n]}</InHand></FigureSettings>
+            </StageContext.Provider>
+          </ThreeCanvas>
+          <div style={{ position: 'absolute', left: 5, top: 4, font: '600 15px Arial', color: '#33404a' }}>{n}</div>
         </div>
       ))}
     </AbsoluteFill>

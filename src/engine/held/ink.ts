@@ -55,7 +55,7 @@ function side(x: number[], y: number[], v: number[], limit: number, below: boole
   return out;
 }
 
-export interface Piece { /** Nearness to the eye. */ z: number; arm?: Side; draw: () => void }
+export interface Piece { /** Nearness to the eye. */ z: number; arm?: Side; /** A collar, belt or button on the cloth. */ raised?: boolean; draw: () => void }
 /**
  * Every visible bit of the cloth as a small drawing with its depth. The caller sorts them between body, head and hands.
  * `soft` 1 is loose cloth in folds, 0 lies on a body and is as flat as the clothes there.
@@ -104,7 +104,7 @@ export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { proj
       const textured = seen && own === null && pic && !o.shadow;
       // Cloth that lies on a body is lit like the body.
       const k = o.shade * (seen ? o.soft : 1);
-      out.push({ z, arm: s.arm?.side, draw: () => {
+      out.push({ z, arm: s.arm?.side, raised: s.raised, draw: () => {
         const fill = (p: number[], color: string) => {
           if (p.length < 6) return;
           ctx.beginPath();
@@ -156,7 +156,7 @@ export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { proj
       const z = Math.max(z1, z2, Math.min(top[i / 3], top[j / 3], Math.max(z1, z2) + (s.kind === 'tube' ? 0.05 : 0.02)));
       const skin = s.skins[s.skin[z1 >= z2 ? t1 : t2]];
       if (skin.ink <= 0) continue;
-      out.push({ z: z + 0.004, arm: s.arm?.side, draw: () => {
+      out.push({ z: z + 0.004, arm: s.arm?.side, raised: s.raised, draw: () => {
         ctx.beginPath();
         ctx.moveTo(q[i], q[i + 1]);
         ctx.lineTo(q[j], q[j + 1]);

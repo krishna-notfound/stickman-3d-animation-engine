@@ -664,6 +664,8 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       const end = cut !== undefined && cut < to ? cut + (ink ? 0 : 0.01) : ink ? Math.min(1, to + 0.02) : to;
       for (let i = 0; i <= 14; i++) {
         const t = (end * i) / 14;
+        // The last bit is straight: at a sharp elbow the end of a short sleeve would be cut askew.
+        if (i < 14 && end < 0.85 && t > end - 0.13) continue;
         ctx.lineTo((1 - t) ** 2 * A.x + 2 * t * (1 - t) * cx + t * t * C.x, (1 - t) ** 2 * A.y + 2 * t * (1 - t) * cy + t * t * C.y);
       }
       ctx.strokeStyle = ink ? INK : far ? shade(c.color, -0.2) : c.color;
@@ -1003,7 +1005,16 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     ctx.arc(h.x, h.y, 0.036 * M * h.k * (art.handSize ?? 1) * Math.max(1, thick * 0.85), 0, Math.PI * 2);
     ctx.fillStyle = hand ?? INK;
     ctx.fill();
-    if (hand) ctx.strokeStyle = INK, ctx.lineWidth = line * 0.8, ctx.stroke();
+    if (!hand) return;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = line * 0.8;
+    ctx.stroke();
+    // Closed fingers.
+    const r = 0.036 * M * h.k * (art.handSize ?? 1) * Math.max(1, thick * 0.85);
+    ctx.lineWidth = line * 0.4;
+    ctx.beginPath();
+    for (const k of [-0.42, 0, 0.42]) ctx.moveTo(h.x + k * r, h.y - r * 0.05), ctx.lineTo(h.x + k * r * 0.92, h.y + r * 0.62);
+    ctx.stroke();
   };
   const drawArm = (s: 'L' | 'R') => {
     const a = s === 'L' ? pose.armL : pose.armR;
@@ -1943,7 +1954,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
   const holds = new Set([...loose.filter((h) => h.kind !== 'hat').flatMap((h) => h.at(pose.frame, '2d').fists), ...hats.flatMap((h) => h.fists)].filter((s) => dot(sub((s === 'L' ? pose.armL : pose.armR).end, pose.hips), eye0) > -0.02));
   const faceAt = dot(sub(pose.headCenter, pose.hips), eye0) + b.head * 0.5;
   cloth.sort((p, q) => p.z - q.z);
-  const drape0 = (from: number, to: number) => { for (const c of cloth) if (!c.arm && c.z >= from && c.z < to) c.draw(); };
+  const drape0 = (from: number, to: number, raised?: boolean) => { for (const c of cloth) if (!c.arm && c.z >= from && c.z < to && (raised === undefined || raised === !!c.raised)) c.draw(); };
   drape0(-Infinity, 0);
   bodyParts('behind');
   for (const s of arms) if (!handFront(s)) drawArm(s);
@@ -1952,9 +1963,13 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
   bodyParts('front');
   const over = pose.blanket;
   if (!over) {
-    drape0(0, faceAt);
     const veil = Math.max(0, ...loose.filter((h) => h.kind === 'clothes').map((h) => h.at(pose.frame, '2d').worn));
-    if (veil > 0 && !o.shadow) drawTorso(veil);
+    // On a body the light and shade lie on the cloth, and collars and belts on top, as on worn clothes.
+    if (veil > 0 && !o.shadow) {
+      drape0(0, faceAt, false);
+      drawTorso(veil);
+      drape0(0, faceAt, true);
+    } else drape0(0, faceAt);
     for (const h of hats) if (h.on > 0.01) drawHead({ ...h, half: 'behind' });
     drawHead();
     if (!cloth.length && !hats.length) {
