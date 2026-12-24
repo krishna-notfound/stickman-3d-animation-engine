@@ -7,9 +7,7 @@ import { clamp, seeded } from '../../math.ts';
 import { allMoves, answerOf, movesOf, type AnswerName, type Move } from '../moves.ts';
 import type { Fighter } from '../rig.ts';
 import type { FightOptions, Ring } from '../script.ts';
-import { armsOf, inHand } from './arm.ts';
-import { lyingAt } from './acts.ts';
-import { Tool } from './tool.ts';
+import { inHand } from './arm.ts';
 
 /** The moves that can be done with what somebody holds. */
 export const movesWith = (f: Fighter, t: number): Move[] => { const w = inHand(f, t); return w ? allMoves().filter((m) => m.with?.includes(w.weapon.as)) : movesOf('street').filter((m) => !m.holds && m.kind === 'kick'); };
@@ -102,16 +100,10 @@ export function composeBlades(ring: Ring, o: FightOptions, variant: number): voi
   if (trouble && armed(lose) && armed(win)) {
     const own = inHand(win, ring.t)!;
     disarm(lose, 0.8);
-    const P = win.rootAt(win.free);
-    const Q = lose.rootAt(win.free);
-    const L = Math.hypot(P[0] - Q[0], P[2] - Q[2]) || 1;
-    const back = [(P[0] - Q[0]) / L, (P[2] - Q[2]) / L];
-    const stick = (win.gear.find as Tool | undefined) ?? new Tool(win, own.weapon.name === 'stick' ? 'umbrella' : 'stick', { hand: own.hand, drawn: true });
-    if (!win.gear.find) { win.gear.find = stick; armsOf(win)!.all.push(stick); }
-    stick.lay(-1e5, lyingAt(win, [P[0] + back[0] * 1.5 + win.view[0] * -0.25, P[2] + back[1] * 1.5 + win.view[2] * -0.25], stick, Math.atan2(back[0], back[1]) + 0.9));
+    const thing = own.weapon.name === 'stick' ? 'umbrella' : 'stick';
     ring.strike(lose, pick(lose, (m) => m.answers.avoid.includes('duck')), { answer: 'duck' });
     if (left() > END + 170) ring.strike(lose, pick(lose, (m) => m.answers.avoid.includes('back')), { answer: 'back' });
-    ring.act(win, 'picks it up');
+    ring.act(win, `finds a ${thing}`);
     f = win;
     if (left() > END + 60) phrase(lose, 1, 'parry');
   }

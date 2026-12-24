@@ -10,7 +10,8 @@ import { armsOf, inHand, shieldOf, stanceWith, type Arms } from './arm.ts';
 import { composeBlades } from './compose.ts';
 import { meet, swing } from './cuts.ts';
 import { square, type Spot } from './space.ts';
-import type { Tool } from './tool.ts';
+import { Tool } from './tool.ts';
+import { weaponOf } from './weapons.ts';
 
 const other = (s: 'L' | 'R') => (s === 'L' ? 'R' : 'L');
 /** Take the stance that belongs to what is in the hand now. */
@@ -245,7 +246,20 @@ const lost = (f: Fighter): Tool | undefined => {
   const own = (armsOf(f)?.all ?? []).filter((t) => t.whereAt(1e5).kind === 'lies');
   return own[own.length - 1] ?? all.find((t) => t.whereAt(1e5).kind === 'lies');
 };
-defineAct('picks it up', { words: ['picks up', 'picks up the sword', 'takes it back', 'gets the sword', 'grabs it', 'picks up a stick', 'grabs a stick', 'finds a stick', 'takes the stick'], perform: (f, _o, t) => { const w = lost(f); return w ? pickUp(f, t, w) : t; } });
+defineAct('picks it up', { words: ['picks up', 'picks up the sword', 'takes it back', 'gets the sword', 'grabs it'], perform: (f, _o, t) => { const w = lost(f); return w ? pickUp(f, t, w) : t; } });
+
+/** Something lies behind them, on the side away from the other one, and has been there since the beginning. */
+export function putBehind(f: Fighter, t: number, what: string, far = 1.5): Tool {
+  const arms: Arms = armsOf(f) ?? { all: [], kind: weaponOf(what).as };
+  f.gear.arms = arms;
+  const tool = new Tool(f, what, { hand: arms.main?.hand ?? f.side('back'), drawn: true });
+  const P = f.rootAt(t);
+  const d = f.foe ? mul(dirTo(f, f.foe, t), -1) : f.bones(t).body.f;
+  findable(tool, lyingAt(f, [P[0] + d[0] * far - f.view[0] * 0.25, P[2] + d[2] * far - f.view[2] * 0.25], tool, Math.atan2(d[0], d[2]) + 0.9));
+  arms.all.push(tool);
+  return tool;
+}
+for (const what of ['stick', 'umbrella', 'frying pan', 'broom', 'bottle', 'staff', 'sword']) defineAct(`finds a ${what}`, { words: [`picks up a ${what}`, `grabs a ${what}`, `takes a ${what}`, `finds the ${what}`], perform: (f, _o, t) => pickUp(f, t, putBehind(f, t, what)) });
 
 /** The blade leaves the hand, turns through the air and sticks in the ground. */
 export function loseIt(b: Fighter, h: number, way: Vec3, tool = inHand(b, h)): number {

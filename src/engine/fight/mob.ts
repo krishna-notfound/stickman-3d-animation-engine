@@ -166,8 +166,19 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
   const standing = () => foes.filter((f) => !f.down);
   /** Runs in from the ring, to arrive at a distance on a frame. */
   const comeIn = (f: Fighter, begin: number, gap: number): number => {
-    const d = dirTo(f, hero, begin);
     const h = hero.rootAt(begin + 12);
+    // Whoever comes from behind runs round to his side: the viewer wants to see his face, not his back.
+    const p = f.rootAt(begin);
+    const from = near(Math.atan2(p[0] - h[0], p[2] - h[2]) - eye);
+    // As far round as the others leave room.
+    const free = (q: number): boolean => foes.every((g) => {
+      if (g === f) return true;
+      for (let k = 0; k <= 8; k++) { const u = k / 8; const x = [p[0] + (h[0] + Math.sin(q) * gap - p[0]) * u, p[2] + (h[2] + Math.cos(q) * gap - p[2]) * u]; for (const e of [0, 12, 24, 36]) { const r = g.bones(begin + e).hips; if (Math.hypot(x[0] - r[0], x[1] - r[2]) < 0.72) return false; } }
+      return true;
+    });
+    const most = [1.5, 1.75, 2.0, 2.3].find((m) => Math.abs(from) <= m || free(eye + clamp(from, -m, m))) ?? 9;
+    const q = eye + clamp(from, -most, most);
+    const d: Vec3 = [-Math.sin(q), 0, -Math.cos(q)];
     f.face('angry', begin, 0.8);
     return travel(f, begin, [h[0] - d[0] * gap, h[2] - d[2] * gap], { style: 'run' });
   };
@@ -178,6 +189,16 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
     const [p, h] = [f.rootAt(f.free), hero.rootAt(hero.free)];
     const L = Math.hypot(h[0] - p[0], h[2] - p[2]);
     return foes.some((q) => { if (q === f || !q.down) return false; const m = q.bodyAt(q.free, 0.2); const u = clamp(((m[0] - p[0]) * (h[0] - p[0]) + (m[2] - p[2]) * (h[2] - p[2])) / Math.max(1e-6, L * L), 0, 1); return Math.hypot(p[0] + (h[0] - p[0]) * u - m[0], p[2] + (h[2] - p[2]) * u - m[2]) < 0.55; });
+  };
+  /** He shows his face again, half to the side, when he stands with the back to the viewer. */
+  const open1 = (s: number, frames = 10): void => {
+    const away = near(hero.value('yaw', s) - eye);
+    if (Math.abs(away) < 1.75) return;
+    const goal = hero.value('yaw', s) + near(eye + Math.sign(away) * 1.0 - hero.value('yaw', s));
+    const p = hero.rootAt(s);
+    shuffle(hero, s, [p[0], p[2]], frames, { yaw: goal });
+    guard(hero, s, s + frames);
+    hero.free = Math.max(hero.free, s + frames - 3);
   };
   const next = (): Fighter | undefined => {
     const l = standing().filter((f) => f !== last || standing().length === 1).sort((x, y) => x.free - y.free || (x.gear.falls as number) - (y.gear.falls as number));
@@ -210,6 +231,7 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
         hero.free = e.end;
         for (const x of [f, g]) x.gear.falls = (x.gear.falls as number) + 1;
         out.hits.push(...e.hits);
+        for (const x of [f, g]) bowl(x, e.hit + 14);
         say(`${name} stops ${f.name} and ${g.name}`, b2, e.end, name, { hit: e.hit, power: 0.8 });
         out.best.push({ frame: e.hit, from: e.hit - 6, to: e.hit + 18, at: e.hits[0].at, why: 'clash', by: name, on: f.name });
         t = hero.free;
@@ -232,7 +254,9 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
         const hit = s + m.frames.wind;
         const to: [number, number] = [h[0] + Math.sin(eye) * 0.85, h[2] + Math.cos(eye) * 0.85];
         hero.cut(hit - 11);
-        travel(hero, hit - 11, to, { style: 'walk', frames: 11, yaw: hero.value('yaw', hit - 11) });
+        const y1 = hero.value('yaw', hit - 11);
+        travel(hero, hit - 11, to, { style: 'walk', frames: 11, yaw: y1 + near(eye + 0.7 * hero.m - y1) });
+        hero.key('look', hit - 11, hit - 5, 0).key('look', hit + 14, hit + 22, 1);
         hero.set(hit - 10, hit - 5, { h: hero.build.hip * 0.62, lean: 0.4 }).set(hit, hit + 10, { h: hero.build.hip, lean: 0 });
         guard(hero, hit + 2, hit + 14, { only: 'hands' });
         hero.face('smug', hit + 4, 0.4);
@@ -274,6 +298,7 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
       const e = comeIn(f, begin, (m.start ?? m.distance) + (m.start ? 0 : 0.25));
       strikeOut(f, m.name, Math.round(Math.max(e - Math.min(6, m.frames.wind - 7), hero.free)));
     }
+    open1(hero.free);
     t = hero.free;
     if (round % 3 === 0 && goal - t > END + 70 && t + 6 < Math.min(...standing().map((q) => q.free + 60))) {
       const a = armed ? 'spins it' : r() < 0.6 ? 'adjusts cuff' : 'cracks knuckles';
