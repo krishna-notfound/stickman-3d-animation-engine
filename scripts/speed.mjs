@@ -8,9 +8,10 @@ const gl = { chromiumOptions: { gl: 'angle' }, logLevel: 'error', port: 20000 + 
 const serveUrl = await bundle({ entryPoint: path.resolve('src/index.ts'), onProgress: () => {} });
 const browser = await openBrowser('chrome', gl);
 const only = process.argv[2];
-for (const count of [1, 10, 30, 'held']) for (const style of ['2d', '3d']) {
-  // `held`: ten people who all handle clothes.
-  const id = `Speed-${count}-${style}`;
+const list = [1, 10, 30].flatMap((count) => ['2d', '3d'].map((style) => ({ id: `Speed-${count}-${style}`, name: `${String(count).padStart(2)} characters, ${style}` })));
+// Twelve animals may not cost more than twelve people.
+for (const [what, name] of [['people-12', '12 people walking'], ['herd-1', ' 1 cow'], ['herd-12', '12 cows trotting'], ['held', '10 people handling clothes']]) for (const style of ['2d', '3d']) list.push({ id: `Speed-${what}-${style}`, name: `${name}, ${style}` });
+for (const { id, name } of list) {
   if (only && !id.includes(only)) continue;
   const composition = await selectComposition({ serveUrl, id, puppeteerInstance: browser, ...gl });
   const outputDir = path.resolve('out/speed');
@@ -23,7 +24,7 @@ for (const count of [1, 10, 30, 'held']) for (const style of ['2d', '3d']) {
   });
   times.splice(0, 4);
   times.sort((a, b) => a - b);
-  console.log(`${String(count).padStart(2)} characters, ${style}: ${(times[times.length >> 1] / 1000).toFixed(3)} s per frame`);
+  console.log(`${name}: ${(times[times.length >> 1] / 1000).toFixed(3)} s per frame`);
   fs.rmSync(outputDir, { recursive: true, force: true });
 }
 process.exit(0);

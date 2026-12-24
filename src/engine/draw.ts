@@ -590,7 +590,7 @@ export function brushFor(ctx: CanvasRenderingContext2D, w: { info: PartInfo }, o
   };
 }
 
-export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: Look, view: View, area: Area, o: { lightFrom?: number; art?: Art; /** Only the outline matters: for shadows. */ shadow?: boolean } = {}): void {
+export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: Look, view: View, area: Area, o: { lightFrom?: number; art?: Art; /** Only the outline matters: for shadows. */ shadow?: boolean; /** One leg alone, or everything but the legs: for riders, whose legs hang on both sides of the animal. */ only?: 'L' | 'R' | 'body' } = {}): void {
   const art = dressedArt(look, o.art);
   const INK = art.inkColor ?? INK_COLOR;
   const FAR = art.inkColor ? shade(art.inkColor, 0.25) : FAR_INK;
@@ -1943,6 +1943,26 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       drawWorn(w, half, brushFor(ctx, w, { R: M * scale, line, ink: INK, pose, look, turn: wrap(pose.torsoYaw - view.yaw), at: (az, h, off) => project(w.info.on(az, h, off)) }), project, hang);
     }
   };
+  if (o.only === 'L' || o.only === 'R') {
+    // The leg comes out from under the clothes: nothing of it is drawn above their hem.
+    const cloth = worn.some((w) => w.on === 'body' && partSculpt(w, b, true)?.hangs) ? 0.07 : 0.03;
+    const down = px(add(pose.hips, mul(F.y, -cloth)));
+    const [t0, t1] = [px(pose.hips), px(pose.torsoTop)];
+    const long = Math.max(1, Math.hypot(t1.x - t0.x, t1.y - t0.y));
+    const [ux, uy] = [(t1.x - t0.x) / long, (t1.y - t0.y) / long];
+    const far = ctx.canvas.width + H0;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(down.x - uy * far, down.y + ux * far);
+    ctx.lineTo(down.x + uy * far, down.y - ux * far);
+    ctx.lineTo(down.x + uy * far - ux * far, down.y - ux * far - uy * far);
+    ctx.lineTo(down.x - uy * far - ux * far, down.y + ux * far - uy * far);
+    ctx.closePath();
+    ctx.clip();
+    drawLeg(o.only);
+    ctx.restore();
+    return;
+  }
   // Cloth in the hands, or half put on, goes between the parts of the body by its distance from us.
   const loose = (pose.held ?? []).filter((h) => h.shows(pose.frame));
   const eye0 = eyeFrom(pose.hips);
@@ -1963,7 +1983,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
   drape0(-Infinity, 0);
   bodyParts('behind');
   for (const s of arms) if (!handFront(s)) drawArm(s);
-  for (const s of legs) drawLeg(s);
+  if (!o.only) for (const s of legs) drawLeg(s);
   drawTorso();
   bodyParts('front');
   const over = pose.blanket;

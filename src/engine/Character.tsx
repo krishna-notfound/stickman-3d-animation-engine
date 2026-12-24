@@ -107,6 +107,7 @@ export const Character: React.FC<CharacterProps> = (props) => {
     return {
       art,
       cast,
+      legs: null as null | { card: Card; material: THREE.MeshBasicMaterial }[],
       material: new THREE.MeshBasicMaterial({ map: art.texture, transparent: true, alphaTest: 0.02, toneMapped: false, side: THREE.DoubleSide }),
       // Three.js copies map and alphaTest from this material to the shadow pass.
       invisible: new THREE.MeshBasicMaterial({ map: cast.texture, alphaTest: 0.5, colorWrite: false, depthWrite: false, side: THREE.DoubleSide }),
@@ -117,6 +118,10 @@ export const Character: React.FC<CharacterProps> = (props) => {
     parts.art.texture.dispose();
     parts.cast.texture.dispose();
     parts.material.dispose();
+    for (const l of parts.legs ?? []) {
+      l.card.texture.dispose();
+      l.material.dispose();
+    }
     parts.invisible.dispose();
     parts.depth.dispose();
   }, [parts]);
@@ -125,7 +130,15 @@ export const Character: React.FC<CharacterProps> = (props) => {
   const look = dressedFor(pose, wears);
   // The card stays on the ground while the body jumps, so shadows and contact stay right.
   // With a blanket it stands before the cloth, whose covered part is left out of the drawing.
-  const view = cameraView(pose.root, camera, pose.blanket ? 0.6 : pose.nearer ? 0.32 + pose.nearer : undefined);
+  // A rider is drawn on three cards: the body in the middle, and each leg on its own side of the animal.
+  const view = cameraView(pose.root, camera, pose.blanket ? 0.6 : pose.carried ? 0.1 : pose.nearer ? 0.32 + pose.nearer : undefined);
+  const legs = pose.carried && (['L', 'R'] as const).map((s) => {
+    const [l, foot] = s === 'L' ? [pose.legL, pose.footL] : [pose.legR, pose.footR];
+    const deep = (p: Vec3) => (p[0] - pose.root[0]) * view.n[0] + (p[2] - pose.root[2]) * view.n[2];
+    const [a, b] = [deep(l.mid), deep(foot.ankle)];
+    const own = cameraView(pose.root, camera, a + b > 0 ? Math.max(a, b) + 0.05 : Math.min(a, b) + 0.02);
+    return { side: s, view: own, area: poseArea(pose, own, look) };
+  });
   const side = light[0] * view.u[0] + light[2] * view.u[2];
   const area = poseArea(pose, view, look);
   const key = `${frame}|${camera.join()}|${light.join()}|${sharpness}|${visible}`;
@@ -133,10 +146,23 @@ export const Character: React.FC<CharacterProps> = (props) => {
   drawn.current = key;
   if (visible && fresh) {
     fitCard(parts.art, area, sharpness);
-    drawCharacter(parts.art.ctx, pose, look, view, area, { lightFrom: side, art: stage.art });
+    drawCharacter(parts.art.ctx, pose, look, view, area, { lightFrom: side, art: stage.art, only: legs ? 'body' : undefined });
     parts.art.texture.needsUpdate = true;
+    if (legs) {
+      parts.legs ??= legs.map(() => {
+        const card = makeCard(8);
+        return { card, material: new THREE.MeshBasicMaterial({ map: card.texture, transparent: true, alphaTest: 0.02, toneMapped: false, side: THREE.DoubleSide }) };
+      });
+      legs.forEach((l, i) => {
+        const { card } = parts.legs![i];
+        fitCard(card, l.area, sharpness);
+        drawCharacter(card.ctx, pose, look, l.view, l.area, { lightFrom: side, art: stage.art, only: l.side });
+        card.texture.needsUpdate = true;
+      });
+    }
   }
   parts.material.color.set(tint);
+  for (const l of parts.legs ?? []) l.material.color.set(tint);
 
   // A character just out of view can still throw a visible shadow.
   const sun = lightView(pose.root, light);
@@ -152,6 +178,11 @@ export const Character: React.FC<CharacterProps> = (props) => {
       <mesh visible={visible} position={cardPosition(view, area)} rotation={[0, view.yaw, 0]} material={parts.material} renderOrder={10}>
         <planeGeometry args={[area.w, area.h]} />
       </mesh>
+      {visible && legs?.map((l, i) => parts.legs && (
+        <mesh key={l.side} position={cardPosition(l.view, l.area)} rotation={[0, l.view.yaw, 0]} material={parts.legs[i].material} renderOrder={10}>
+          <planeGeometry args={[l.area.w, l.area.h]} />
+        </mesh>
+      ))}
       {shadow && (
         <mesh position={cardPosition(sun, sunArea)} rotation={[0, sun.yaw, 0]} material={parts.invisible} customDepthMaterial={parts.depth} castShadow>
           <planeGeometry args={[sunArea.w, sunArea.h]} />

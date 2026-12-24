@@ -24,3 +24,4 @@ export { Bedding } from './Bedding';
 export { Sculpt, curve, spread, tone } from './solid/sculpt';
 export { skull } from './shape';
 export * from './fight';
+export * from './animals';

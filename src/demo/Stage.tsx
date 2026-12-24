@@ -39,16 +39,17 @@ export interface StageProps {
   fog?: [number, number];
   /** Height in pixels, when it is not the whole picture. */
   height?: number;
+  width?: number;
   children: React.ReactNode;
   /** HTML drawn over the picture. */
   over?: React.ReactNode;
 }
 
 /** Wraps a demo: `<Stage shots={[...]}>` with `<Figure>`s and props inside. */
-export const Stage: React.FC<StageProps> = ({ shots, fov = 30, wall = '#f3d9b8', floor = '#e9bf93', light = LIGHT, span, focus, fog = [9, 22], height: own, children, over }) => {
+export const Stage: React.FC<StageProps> = ({ shots, fov = 30, wall = '#f3d9b8', floor = '#e9bf93', light = LIGHT, span, focus, fog = [9, 22], height: own, width: ownWide, children, over }) => {
   const f = useCurrentFrame();
   const video = useVideoConfig();
-  const width = video.width;
+  const width = ownWide ?? video.width;
   const height = own ?? video.height;
   const cam = cameraAt(shots, f);
   const value = useMemo(() => ({ camera: cam.pos, light, tint: '#ffffff' }), [cam.pos[0], cam.pos[1], cam.pos[2], light]);

@@ -349,6 +349,23 @@ Ideas, characters and fixes are welcome.
 
 New behaviour needs a check in `scripts/test-engine.ts`. Existing looks and names must keep working. `CLAUDE.md` has a map of the code.
 
+## Animals
+
+![All kinds of animals](docs/animals-3d.jpg)
+
+Horses, cattle, dogs, cats, elephants, birds and more, as classes like the people. Real gaits with planned footsteps, and real contact: riding, leading, petting, feeding, fetching.
+
+```tsx
+const h = horse({ coat: 'bay', facing: FACE.right, wear: ['saddle', 'bridle'] });
+h.gallopTo([14, 1], h.trotTo([4, 0], 20));   // the horse first
+hero.ride(h, 0);                             // then the rider
+// <Figure actor={h} frame={f} /> <Figure actor={hero} frame={f} />
+```
+
+![Getting on, trot, canter and gallop](docs/riding.jpg)
+
+`src/examples/Ride.tsx` is a complete scene. All commands: `.claude/skills/stick-character/references/animals.md`.
+
 ## Licence
 
 [MIT](LICENSE) © krishna-notfound. You can use the engine and its characters in personal and commercial work.

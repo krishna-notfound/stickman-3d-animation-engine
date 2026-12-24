@@ -4,6 +4,8 @@ import type { Actor } from './actor';
 import { Character, StageContext, useStage, type CharacterProps } from './Character';
 import { Character3D } from './Character3D';
 import type { Art } from './draw';
+import { Beast } from './animals/Beast';
+import { Creature } from './animals/creature';
 
 export type FigureStyle = '2d' | '3d';
 const StyleContext = createContext<FigureStyle | null>(null);
@@ -18,12 +20,15 @@ export const FigureSettings: React.FC<{ style?: FigureStyle; art?: Art; children
 };
 
 /** The style for an actor: its own prop first, then the actor, then the nearest setting, then the stage. */
-export function useFigureStyle(actor?: Actor, style?: FigureStyle): FigureStyle {
+export function useFigureStyle(actor?: { style?: FigureStyle }, style?: FigureStyle): FigureStyle {
   const near = useContext(StyleContext);
   const stage = useStage();
   return style ?? actor?.style ?? near ?? stage.style ?? '2d';
 }
 
-/** A character in either style: `<Figure actor={hero} frame={f} style="3d" />`. */
-export const Figure: React.FC<CharacterProps & { style?: FigureStyle }> = ({ style, ...props }) =>
-  useFigureStyle(props.actor, style) === '3d' ? <Character3D {...props} /> : <Character {...props} />;
+/** A character or an animal in either style: `<Figure actor={hero} frame={f} style="3d" />`. */
+export const Figure: React.FC<Omit<CharacterProps, 'actor'> & { actor: Actor | Creature; style?: FigureStyle }> = ({ style, actor, ...props }) => {
+  const kind = useFigureStyle(actor, style);
+  if (actor instanceof Creature) return <Beast animal={actor} frame={props.frame} style={kind} tint={props.tint} shadow={props.shadow} light={props.light} />;
+  return kind === '3d' ? <Character3D {...props} actor={actor} /> : <Character {...props} actor={actor} />;
+};
