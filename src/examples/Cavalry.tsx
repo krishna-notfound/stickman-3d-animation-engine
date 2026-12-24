@@ -20,7 +20,8 @@ const SCENES: Record<string, () => MountedFight> = {
     const foes = (['thief', 'pirate', 'builder', 'farmer', 'prisoner'] as const).map((n, i) => role(n, { at: [(i % 3) * 1.7, (i - 2) * 1.2], facing: FACE.left, seed: i + 6 }));
     return charge(riders, foes, { from: 4, seed: 1 });
   },
-  archers: () => archers([{ who: role('archer'), on: steed('bay', [-9, 0]) }], (['pirate', 'viking'] as const).map((n, i) => role(n, { at: [i * 1.5, 0.3 - i * 0.6], facing: FACE.left, seed: i + 3 })), { from: 2, arrows: 3 }),
+  // The bow is in the left hand: who rides to the left of the picture shows the face.
+  archers: () => archers([{ who: role('archer'), on: steed('bay', [9, 0], FACE.left) }], (['pirate', 'viking'] as const).map((n, i) => role(n, { at: [-i * 1.5, 0.3 - i * 0.6], facing: FACE.right, seed: i + 3 })), { from: 2, arrows: 3 }),
 };
 /** Where the camera looks: the middle of those who matter, followed softly. */
 const watch = (m: MountedFight, f: number): Vec3 => {

@@ -13,7 +13,7 @@ const m = joust({ who: role('knight'), on: white }, { who: role('king'), on: bla
 <Mounted of={m} frame={f} />
 ```
 
-Create it **once** (`usePlay`). Animals stand still at `from`, facing the others. Do not call `ride()`: people are put into the saddle.
+Create it **once** (`usePlay`). Animals stand still at `from`, facing the others. Do not call `ride()`.
 
 | Line | What happens |
 |---|---|
@@ -43,3 +43,4 @@ blow(r, 60, [4, 1.4, 1], { way: 'down' });              // meets the point on fr
 | You see | Fix |
 |---|---|
 | "stand ... m apart" | Use the distance of the table |
+| Archer's face hidden | Let them ride to the left |
