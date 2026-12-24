@@ -11,7 +11,7 @@ const one = (file) => new Promise((done) => {
   const p = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', `scripts/${file}`]);
   p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d));
   p.on('close', (code) => {
-    const passed = (out.match(/^PASS\b/gm) ?? []).length;
+    const passed = (out.match(/^(PASS|ok)\b/gm) ?? []).length;
     const bad = out.split('\n').filter((l) => /^FAIL\b/.test(l));
     // A file that ends well without a single check has not tested anything.
     const wrong = code || bad.length || !passed;
