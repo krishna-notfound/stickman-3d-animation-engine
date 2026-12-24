@@ -171,6 +171,32 @@ export function frameOf(x: ArrayLike<number>, s: Sheet, i: number, j: number, u:
   const Z = norm(cross(X, Y0));
   return { at, x: X, y: cross(Z, X), z: Z };
 }
+/** How sharply the cloth is folded at each cell: 0 smooth, 1 bunched up, as in a fist. */
+export function bunched(s: Sheet, x: ArrayLike<number>): Float32Array {
+  const { nu, nv } = s;
+  const cols = s.loop ? nu : nu - 1;
+  const N = new Float32Array(nu * nv * 3);
+  for (let j = 0; j < nv - 1; j++) for (let i = 0; i < cols; i++) {
+    const [a, b, c] = [(s.first + j * nu + i) * 3, (s.first + j * nu + ((i + 1) % nu)) * 3, (s.first + (j + 1) * nu + i) * 3];
+    const [ux, uy, uz, vx, vy, vz] = [x[b] - x[a], x[b + 1] - x[a + 1], x[b + 2] - x[a + 2], x[c] - x[a], x[c + 1] - x[a + 1], x[c + 2] - x[a + 2]];
+    const [p, q, r] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    const l = Math.hypot(p, q, r) || 1;
+    N.set([p / l, q / l, r / l], (j * nu + i) * 3);
+  }
+  const out = new Float32Array(nu * nv);
+  for (let j = 0; j < nv - 1; j++) for (let i = 0; i < cols; i++) {
+    const a = (j * nu + i) * 3;
+    let least = 1;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const [p, q] = [s.loop ? (i + di + nu) % nu : i + di, j + dj];
+      if (p < 0 || p >= cols || q < 0 || q >= nv - 1) continue;
+      const b = (q * nu + p) * 3;
+      least = Math.min(least, N[a] * N[b] + N[a + 1] * N[b + 1] + N[a + 2] * N[b + 2]);
+    }
+    out[j * nu + i] = clamp((0.45 - least) / 0.6, 0, 1);
+  }
+  return out;
+}
 /** The points of a detail for a state of the cloth. */
 export function carried(t: Bound, s: Sheet, x: ArrayLike<number>): { pos: Float32Array; away: Float32Array } {
   const n = t.u.length;

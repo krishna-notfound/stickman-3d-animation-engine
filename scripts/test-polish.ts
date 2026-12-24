@@ -6,6 +6,12 @@ import type { AnimalPose } from '../src/engine/animals/pose.ts';
 import { horse } from '../src/engine/animals/kinds/horse.ts';
 import { drape, partSculpt, torsoFrame, trailOf, wornParts } from '../src/engine/shape.ts';
 import '../src/engine/wardrobe.ts';
+import { cameraView } from '../src/engine/draw.ts';
+import { held } from '../src/engine/held/held.ts';
+import { drawPieces, pieces } from '../src/engine/held/ink.ts';
+import { surfaces } from '../src/engine/held/mesh.ts';
+import { sketch } from '../src/engine/shape.ts';
+import { HELD_ACTS } from '../src/sheets/held-acts.ts';
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail: string) => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  polish: ${name}: ${detail}`); };
@@ -104,6 +110,108 @@ check('cape: lies on the croup standing, flies free in a gallop', hem['cape stan
     if (!near.length || Math.max(...near) < 0.02) bare++;
   }
   check('gown on a rider covers both thighs', bare === 0, `${bare} of 6 places bare`);
+}
+
+// ---------------------------------------------------------------- b. thrown over the shoulder
+for (const what of ['leather jacket', 'trench coat']) for (const side of ['L', 'R'] as const) {
+  const who = person([]);
+  const thing = held(who, what);
+  const up = thing.holdUp(2);
+  const end = thing.throwOver(up.end + 8, { side }).end;
+  who.walkTo([0, 2.5], end + 30);
+  let [ahead, up0, narrow, gap] = [-9, 9, 9, 0];
+  for (let f = end + 4; f < end + 70; f += 3) {
+    const { pattern, x } = thing.at(f, '3d');
+    const p = who.pose(f);
+    const F = torsoFrame(p);
+    const at = (i: number): Vec3 => [x[i * 3], x[i * 3 + 1], x[i * 3 + 2]];
+    for (const t of pattern.tubes) {
+      // Sleeves hang down behind him.
+      for (let i = 1; i < t.n; i++) ahead = Math.max(ahead, dot(sub(at(t.first + i), p.hips), F.z));
+      up0 = Math.min(up0, (at(t.first)[1] - at(t.first + t.n - 1)[1]) / ((t.n - 1) * dist(at(t.first), at(t.first + 1))));
+    }
+    const s = pattern.sheet!;
+    const row = s.h.findIndex((v) => v > 0.35);
+    const xs = Array.from({ length: s.nu }, (_, i) => dot(sub(at(row * s.nu + i), p.hips), F.x));
+    narrow = Math.min(narrow, (Math.max(...xs) - Math.min(...xs)) / (2 * p.build.waist));
+    gap = Math.max(gap, thing.misses(f, '3d'));
+  }
+  check(`${what} over the ${side} shoulder hangs in shape`, ahead < 0.02 && up0 > 0.7 && narrow > 0.7 && gap < 0.03, `sleeves reach ${cm(ahead)} before the middle of the body and hang down by ${(up0 * 100).toFixed(0)} % of their length, back ${(narrow * 100).toFixed(0)} % as wide as worn, hand ${cm(gap)} from the collar`);
+}
+
+// ---------------------------------------------------------------- c. ink of cloth in the hands
+/** A picture without a browser: fills and lines, enough for the cloth of the ink style. */
+class Canvas {
+  img: Float32Array; n: number; paths: number[][] = []; fillStyle = '#000000'; strokeStyle = '#000000'; lineWidth = 1; lineJoin = ''; lineCap = '';
+  constructor(n: number) { this.n = n; this.img = new Float32Array(n * n * 3).fill(-1); }
+  beginPath() { this.paths = []; }
+  moveTo(x: number, y: number) { this.paths.push([x, y]); }
+  lineTo(x: number, y: number) { this.paths[this.paths.length - 1].push(x, y); }
+  closePath() { /* every path is filled as closed */ }
+  private poly(p: number[], color: string) {
+    const v = parseInt(color.slice(1), 16);
+    const c = [v >> 16, (v >> 8) & 255, v & 255];
+    let [y0, y1] = [Infinity, -Infinity];
+    for (let i = 1; i < p.length; i += 2) { y0 = Math.min(y0, p[i]); y1 = Math.max(y1, p[i]); }
+    for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(this.n - 1, y1); y++) {
+      const xs: number[] = [];
+      for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; if (p[i + 1] <= y + 0.5 !== p[j + 1] <= y + 0.5) xs.push(p[i] + ((y + 0.5 - p[i + 1]) / (p[j + 1] - p[i + 1])) * (p[j] - p[i])); }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.ceil(xs[k] - 0.5)); x + 0.5 <= xs[k + 1] && x < this.n; x++) this.img.set(c, (y * this.n + x) * 3);
+    }
+  }
+  fill() { for (const p of this.paths) this.poly(p, this.fillStyle); }
+  stroke() {
+    for (const p of this.paths) for (let i = 0; i + 3 < p.length; i += 2) {
+      const l = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]) || 1e-6;
+      const [a, b] = [((p[i + 1] - p[i + 3]) / l) * this.lineWidth * 0.5, ((p[i + 2] - p[i]) / l) * this.lineWidth * 0.5];
+      this.poly([p[i] + a, p[i + 1] + b, p[i + 2] + a, p[i + 3] + b, p[i + 2] - a, p[i + 3] - b, p[i] - a, p[i + 1] - b], this.strokeStyle);
+    }
+  }
+}
+const INK = '#20161a';
+/** The cloth of an act on a frame, 300 pixels high and wide round a place, `m` pixels for a metre. */
+function inked(act: ReturnType<(typeof HELD_ACTS)[string]>, f: number, m: number, high: number, worn = false): Canvas {
+  const c = new Canvas(300);
+  const p = act.who.pose(f);
+  const F = torsoFrame(p);
+  const v = cameraView(p.root, [p.hips[0], 1.3, p.hips[2] + 6]);
+  const eye = v.toEye!(p.hips);
+  const project = (q: Vec3) => { const s = v.project(q); return { x: 150 + s.x * m, y: 150 - (s.y - high) * m, z: dot(sub(q, p.hips), eye) * m }; };
+  const ctx = c as unknown as CanvasRenderingContext2D;
+  if (worn) {
+    const w = wornParts(act.thing.dressOf(act.who.look, f, true), p.build).find((q) => q.name === act.thing.name)!;
+    sketch(ctx, partSculpt(w, p.build, true)!, { half: 'front', eps: 0.02 * m, near: true, around: 0.12 * m, line: 0.0135 * m, ink: INK, lit: -1, project: (q) => project([0, 1, 2].map((k) => F.at[k] + F.x[k] * q[0] * F.fat + F.y[k] * q[1] * F.tall + F.z[k] * q[2] * F.fat) as Vec3) });
+  } else drawPieces(ctx, pieces(ctx, surfaces(act.thing, f, '2d', F.z), { project, nearer: (d) => dot(d, eye) > 0, m, line: 0.0135 * m, ink: INK, lit: -1, shade: 1, soft: 1 - 0.75 * act.thing.at(f, '2d').worn }));
+  return c;
+}
+{
+  // Black inside the cloth, not at its edge: ink with cloth or ink all round it.
+  const act = HELD_ACTS['jacket on']({ facing: 0.5, style: '2d' });
+  let [dark, all] = [0, 0];
+  for (let f = 46; f <= 58; f += 2) {
+    const { img, n } = inked(act, f, 420, 1.05);
+    for (let y = 8; y < n - 8; y++) for (let x = 8; x < n - 8; x++) {
+      const at = (dx: number, dy: number) => img[((y + dy) * n + x + dx) * 3];
+      if (at(0, 0) < 0 || [[8, 0], [-8, 0], [0, 8], [0, -8]].some(([a, b]) => at(a, b) < 0)) continue;
+      all++;
+      if (at(0, 0) === 32) dark++;
+    }
+  }
+  check('jacket on: the collar stays readable where a fist bunches it', dark / all < 0.215, `${((100 * dark) / all).toFixed(1)} % ink inside the cloth, frames 46 to 58`);
+}
+{
+  const act = HELD_ACTS['scarf on']({ facing: 0.5, style: '2d' });
+  const last = act.marks.on - 1;
+  const [a, b] = [inked(act, last, 700, 1.0), inked(act, last, 700, 1.0, true)];
+  // The colours of the hanging end, held and worn.
+  let [sum, n] = [0, 0];
+  for (let i = 0; i < a.img.length; i += 3) {
+    if (a.img[i] < 0 || b.img[i] < 0 || a.img[i] === 32 || b.img[i] === 32) continue;
+    sum += Math.abs(a.img[i] - b.img[i]) + Math.abs(a.img[i + 1] - b.img[i + 1]) + Math.abs(a.img[i + 2] - b.img[i + 2]);
+    n++;
+  }
+  check('scarf on: shaded alike before and after it changes to the worn one', sum / n / 3 < 10, `colours differ by ${(sum / n / 3).toFixed(1)} of 255 on ${n} pixels`);
 }
 
 console.log(failed ? `${failed} checks failed` : 'All polish checks passed');

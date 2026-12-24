@@ -488,6 +488,7 @@ export class Held {
     return { start: t, end };
   }
 
+  private slung = { from: 0, to: 0, k: 1 };
   /** Over the shoulder. Jackets hang there from one hand, a towel or scarf lies half in front and half behind. */
   throwOver(t: number, o: { side?: Side; frames?: number } = {}): Act {
     const a = this.actor;
@@ -504,7 +505,7 @@ export class Held {
     this.letGo(T(3), 4, (g) => g.side !== s);
     a.hand(s, T(0), this.pointOf(k * 0.34, b.torso * 0.75, 0.34), { frames: 5 * q });
     a.hand(s, T(5), this.pointOf(k * (b.chest + 0.12), b.torso + 0.2, 0.08), { frames: 6 * q });
-    a.hand(s, T(11), this.pointOf(k * (b.chest * 0.95), b.shoulder + 0.015, b.depth * 0.75 + 0.05), { frames: 6 * q, ease: 'in', until: flat ? T(22) : undefined, out: 12 });
+    a.hand(s, T(11), flat ? this.pointOf(k * (b.chest * 0.95), b.shoulder + 0.015, b.depth * 0.75 + 0.05) : this.pointOf(k * b.chest * 0.85, b.shoulder + 0.045, b.depth * 0.45), { frames: 6 * q, ease: 'in', until: flat ? T(22) : undefined, out: 12 });
     if (s === 'R') a.releaseHand('L', T(3), 10);
     else a.releaseHand('R', T(3), 10);
     const shoulder: Where = (f, p) => { const F = torsoFrame(p); return [0, 1, 2].map((i) => F.at[i] + F.x[i] * -k * b.chest * 0.82 + F.y[i] * (b.shoulder + 0.035) * F.tall) as Vec3; };
@@ -512,20 +513,19 @@ export class Held {
       this.grip('across', shoulder, T(12), { in: 6 * q });
       this.letGo(T(17), 4, (g) => !!g.side);
     } else {
-      // It swings over the shoulder and hangs down the back; the hand keeps its collar in front.
-      this.grip('yoke', (f, p) => {
+      // It swings past the head and hangs down the back, as wide as on a hanger; the hand keeps its collar on the shoulder.
+      const [from, to] = [T(3), T(14)];
+      const blades: Where = (f, p) => {
         const F = torsoFrame(p);
-        const u = ramp(f, T(4), T(15), 'inOut');
-        const [x, y, z] = [b.chest * lerp(1.5, 0.8, u), lerp(b.torso * 0.75, b.shoulder + 0.045, u) + 0.2 * Math.sin(Math.PI * u), lerp(0.24, -b.depth * 0.45, u)];
-        return [0, 1, 2].map((i) => F.at[i] - F.x[i] * k * x + F.y[i] * y + F.z[i] * z) as Vec3;
-      }, T(4), { in: 5 * q, firm: 1, fist: false });
-      this.grip('waist', (f, p) => {
-        const F = torsoFrame(p);
-        const u = ramp(f, T(6), T(19));
-        const a0 = lerp(0.3, -2.6, u);
-        const [x, y, z] = [0.3 * Math.cos(a0 * 0.5) * 0.8, lerp(0.3, 0.12, u) + 0.35 * Math.sin(Math.PI * u), lerp(0.4, -b.depth - 0.16, u)];
-        return [0, 1, 2].map((i) => F.at[i] - F.x[i] * k * x + F.y[i] * y + F.z[i] * z) as Vec3;
-      }, T(6), { in: 5 * q, until: T(19), out: 6, firm: 0.7, fist: false });
+        const u = ramp(f, from, to);
+        const [x, y, z] = [b.chest * 0.62 + 0.24 * Math.sin(Math.PI * u), lerp(b.torso * 0.6, b.shoulder - 0.045, u) + 0.24 * Math.sin(Math.PI * Math.min(1, u * 1.1)), lerp(b.depth + 0.22, -b.depth - 0.05, u)];
+        return [0, 1, 2].map((i) => F.at[i] - F.x[i] * k * x * F.fat + F.y[i] * y * F.tall + F.z[i] * z * F.fat) as Vec3;
+      };
+      this.slung = { from, to, k };
+      this.grip('blades', blades, from, { in: 4 * q, firm: 0.8, fist: false });
+      // On the way the whole garment, sleeves too, stays in shape. Then it is only led softly and can sway.
+      this.grip('all', blades, from, { in: 5 * q, until: T(20), out: 16, firm: 0.62, fist: false });
+      this.grip('all', blades, T(14), { in: 6 * q, firm: 0.14, fist: false });
     }
     a.pulse('twist', T(3), -0.2 * k, 6, 3, 9);
     const end = Math.round(T(18));
@@ -745,6 +745,8 @@ export class Held {
     if (at === 'right') return [near(-1.45, 0.87)];
     if (at === 'across') return [near(Math.PI, 0.45), near(2.3, 0.45), near(-2.3, 0.45)];
     if (at === 'yoke') return [near(Math.PI, 0.7), near(2.5, 0.7), near(-2.5, 0.7)];
+    if (at === 'all') return Array.from({ length: p.cloth.n }, (_, i) => i);
+    if (at === 'blades') return [near(Math.PI, 0.62), near(2.4, 0.62), near(-2.4, 0.62), near(1.9, 0.72), near(-1.9, 0.72)];
     if (at === 'waist') return [near(Math.PI, 0.45)];
     return [near(Math.PI, 0.94)];
   }
@@ -854,6 +856,22 @@ export class Held {
       const dir = this.lies(pose);
       return list.map((_, i) => { const u = (i - mid) / Math.max(1, mid); return add(mul(dir, u * Math.min(wide / 2, 0.075)), mul(F.z, 0.014 * Math.sin(i * 2.4))); });
     }
+    // The upper back of a jacket keeps its width.
+    if (at === 'blades') return list.map((i) => mul(F.x, r[i * 3] * 0.95));
+    if (at === 'all') {
+      // Flat as on a hanger. Its hem comes after its collar.
+      const u = ramp(pose.frame, this.slung.from, this.slung.to + 3);
+      const lag = 1.1 * Math.sin(Math.PI * u) * (1 - u * 0.4);
+      const top = beanOf(pose.build).spot(0, 0.62)[1];
+      const sheet = p.sheet!.nu * p.sheet!.nv;
+      return list.map((i) => {
+        const down = top - r[i * 3 + 1];
+        // The sleeve beside the head is drawn in, or it would catch on the body.
+        const x = r[i * 3] * (i < sheet ? 0.95 : r[i * 3] * this.slung.k > 0 ? 1.12 - 0.9 * Math.sin(Math.PI * u) : 1.12);
+        const z = i < sheet ? r[i * 3 + 2] * 0.3 + 0.02 : -0.012;
+        return add(add(mul(F.x, x), mul(F.y, -down * Math.cos(lag))), mul(F.z, z + Math.max(0, down) * Math.sin(lag)));
+      });
+    }
     return list.map(() => [0, 0, 0]);
   }
   /** Direction of the edge the cloth lies over: along the shoulder, or along the forearm. */
@@ -962,6 +980,11 @@ export class Held {
     }
   }
 
+  /** The way out of the chest at an angle round the body, in the world. */
+  outAt(f: number, az: number): Vec3 {
+    const F = torsoFrame(this.actor.pose(f));
+    return add(mul(F.x, Math.sin(az)), mul(F.z, Math.cos(az)));
+  }
   /** The cloth on a frame: its pattern, every point, and which hands hold it. */
   at(f: number, style: Style): { pattern: Pattern; x: Float32Array; worn: number; inside: Record<Side, number>; fists: Side[] } {
     const { sim, pattern } = this.simFor(f, style);

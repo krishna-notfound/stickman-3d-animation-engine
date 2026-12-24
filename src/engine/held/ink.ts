@@ -43,6 +43,22 @@ function steps(color: string, shine: number): [string, string, string, string] {
   if (!v) tones.set(key, (v = [tone(color, -0.34), tone(color, -0.18), color, tone(color, 0.1 + 0.3 * shine)]));
   return v;
 }
+const rounds = new Map<string, string[]>();
+/** The eleven shades of a worn scarf, the same as `sketch` in `shape.ts` gives it. */
+function shades(color: string, shine: number): string[] {
+  const key = `${color}${shine}`;
+  let v = rounds.get(key);
+  if (!v) rounds.set(key, (v = Array.from({ length: 11 }, (_, i) => (i <= 6 ? tone(color, -0.27 * (1 - i / 6) ** 1.2) : tone(color, (0.12 + 0.4 * shine) * ((i - 6) / 4))))));
+  return v;
+}
+/** Between two colours, in eight steps. */
+function between(a: string, b: string, k: number): string {
+  k = Math.round(k * 8) / 8;
+  if (k <= 0) return a;
+  if (k >= 1) return b;
+  const [x, y] = [parseInt(a.slice(1), 16), parseInt(b.slice(1), 16)];
+  return `#${[16, 8, 0].map((n) => Math.round(((x >> n) & 255) * (1 - k) + ((y >> n) & 255) * k).toString(16).padStart(2, '0')).join('')}`;
+}
 /** The part of a triangle where a value given at its corners is below (or above) a limit. */
 function side(x: number[], y: number[], v: number[], limit: number, below: boolean): number[] {
   const out: number[] = [];
@@ -114,6 +130,9 @@ export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { proj
       const x = id.map((i) => q[i * 3]);
       const y = id.map((i) => q[i * 3 + 1]);
       const skin = s.skins[s.skin[t]];
+      // The dark rim under a collar or pocket would come out between the folds where a fist bunches them.
+      const crush = s.crush && s.raised ? Math.max(s.crush[id[0]], s.crush[id[1]], s.crush[id[2]]) : 0;
+      if (crush > 0.4 && skin.ink === 0 && skin.color === o.ink) continue;
       const [deep, dark, plain, light] = steps(seen ? own ?? skin.color : s.lining, seen ? skin.shine : 0);
       const v = id.map((i) => (seen ? glow[i] : -glow[i]));
       const z = (q[id[0] * 3 + 2] + q[id[1] * 3 + 2] + q[id[2] * 3 + 2]) / 3 / o.m + (s.lift ? s.lift[id[0]] * (o.nearer([s.away![id[0] * 3], s.away![id[0] * 3 + 1], s.away![id[0] * 3 + 2]]) ? 1 : -1) : 0);
@@ -137,6 +156,17 @@ export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { proj
           ctx.fillStyle = 'rgba(20,8,34,0.2)';
           ctx.fill();
         } });
+        continue;
+      }
+      if (s.round && seen) {
+        // A scarf goes over into the worn one without a change of its shading.
+        const [ux, uy, uz] = [x[1] - x[0], y[1] - y[0], q[id[1] * 3 + 2] - q[id[0] * 3 + 2]];
+        const [vx, vy, vz] = [x[2] - x[0], y[2] - y[0], q[id[2] * 3 + 2] - q[id[0] * 3 + 2]];
+        const [nx, ny, nz] = [-(uy * vz - uz * vy), -(uz * vx - ux * vz), -(ux * vy - uy * vx)];
+        const glows = (nx * o.lit * 0.6 - ny * 0.55 + nz * 0.5) / (Math.hypot(nx, ny, nz) || 1);
+        const as = shades(skin.color, skin.shine)[o.shade < 0.05 ? 6 : Math.round(clamp((glows + 0.15) / 0.95, 0, 1) * 10)];
+        const mean = (v[0] + v[1] + v[2]) / 3;
+        add(all, between(k < 0.3 ? plain : mean < -0.2 ? deep : mean < 0.2 ? dark : mean > 0.86 ? light : plain, as, s.round * 1.6));
         continue;
       }
       // A triangle that is all in the shade gets only that colour.
@@ -170,7 +200,8 @@ export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { proj
       const skin = s.skins[s.skin[z1 >= z2 ? t1 : t2]];
       if (skin.ink <= 0) continue;
       // The border of the cloth is a full line, a fold inside it a thin one.
-      const width = o.line * (s.raised ? (0.7 - 0.22 * o.soft) * skin.ink : s.kind === 'tube' || b1 || b2 ? skin.ink : 0.6);
+      const crush = s.crush ? Math.max(s.crush[i / 3], s.crush[j / 3]) : 0;
+      const width = (1 - (s.raised || b1 || b2 ? 0.45 : 0.9) * Math.round(crush * 4) / 4) * o.line * (s.raised ? (0.7 - 0.22 * o.soft) * skin.ink : s.kind === 'tube' || b1 || b2 ? skin.ink * (1 - 0.38 * (s.round ?? 0)) : 0.6);
       const p = [q[i], q[i + 1], q[j], q[j + 1]];
       out.push({ z: z + 0.004, arm: s.arm?.side, raised: s.raised, line: { p, width, color: o.ink }, draw: () => strokes(ctx, [p], width, o.ink) });
     }
