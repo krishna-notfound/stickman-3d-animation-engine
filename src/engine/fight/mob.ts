@@ -66,6 +66,7 @@ export function mob(H: Actor, F: Actor[], o: MobOptions): Mob {
   if (best.arms.length > 1) for (let i = 0; i < 3 && untangle(best.arms, o.from, best.end); i++);
   best.hero.hold(best.end, o.enters === 'lands' ? { in: 0 } : {});
   for (const f of best.foes) f.hold(f.down ? 1e6 : Math.max(best.end, f.free));
+  for (const t of best.arms) t.reachOrLetGo(o.from, best.end);
   return best;
 }
 /** How deep two heads or bodies stand in each other, in metres, beyond what cannot be seen. */

@@ -10,7 +10,7 @@ import { Flat } from '../src/engine/fight/effects/flat.ts';
 import { mob } from '../src/engine/fight/mob.ts';
 import { allMoves, findAct } from '../src/engine/fight/moves.ts';
 import { fight, type FightOptions } from '../src/engine/fight/script.ts';
-import { dist, dot, len, sub, type Vec3 } from '../src/engine/math.ts';
+import { add, clamp, dist, dot, len, mul, sub, type Vec3 } from '../src/engine/math.ts';
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail: string) => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${detail}`); };
@@ -88,6 +88,33 @@ if (broken === 'feet') { const { Fighter } = await import('../src/engine/fight/r
   check('the one who should win stands, the other one gives up', ended === n, `${ended} of ${n}`);
   check('they last about as long as asked', short > -2.6 && long < 2.6, `${short.toFixed(1)} to ${long.toFixed(1)} s off`);
   check('writing a duel does not take long', slow < 2500, `slowest ${slow.toFixed(0)} ms`);
+}
+/** How far the second hand is from the shaft, over every frame on which it is said to hold. */
+function secondHand(weapon: string, seed: number): { held: number; worst: number; frame: number } {
+  const a = actor({ at: [-1, 0], facing: Math.PI / 2, seed });
+  const b = actor({ at: [1, 0], facing: -Math.PI / 2, seed: seed + 5 });
+  const r = fight(a, b, { from: 0, style: 'sword', weapons: [weapon, weapon], seed, seconds: 16, winner: seed % 2 ? 'a' : 'b' });
+  const m = { held: 0, worst: 0, frame: 0 };
+  for (const t of r.arms) {
+    for (let f = 0; f <= r.end + 20; f++) {
+      if (t.owner.held && f > t.owner.held.until) break;
+      const own = t.owner.actor.pose(f);
+      const hand = (t.hand === 'L' ? own.armR : own.armL).end;
+      if (t.heldByBoth(f) < 0.99) continue;
+      const s = t.at(f);
+      const along = clamp(dot(sub(hand, s.at), s.y), -t.weapon.end, t.weapon.long);
+      const d = dist(hand, add(s.at, mul(s.y, along)));
+      m.held++;
+      if (d > m.worst) { m.worst = d; m.frame = f; }
+    }
+  }
+  return m;
+}
+// ---- the second hand of a long grip, on every frame: on the shaft, or open
+{
+  let [n, held, worst, where] = [0, 0, 0, ''];
+  for (const w of ['staff', 'broom', 'spear', 'katana']) for (let seed = 1; seed <= 4; seed++) { const m = secondHand(w, seed); n++; held += m.held; if (m.worst > worst) [worst, where] = [m.worst, `${w} ${seed} at ${m.frame}`]; }
+  check('the second hand lies on the shaft or lets go', worst < 0.006 && held > n * 400, `${n} fights, ${held} frames held with both, worst ${cm(worst)} (${where})`);
 }
 // ---- pure
 {

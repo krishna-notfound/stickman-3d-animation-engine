@@ -255,6 +255,8 @@ export class Ring {
     const tools = [this.a, this.b].flatMap((f) => armsOf(f)?.all ?? []);
     if (tools.length > 1) for (let i = 0; i < 3 && untangle(tools, this.a.start, until); i++);
     for (const f of [this.a, this.b]) f.hold(f.down && stays(f) ? 1e6 : Math.max(until, f.free), f === this.fromAbove ? { in: 0 } : {});
+    // Asks for the whole pose, so it comes after the fight is part of the actor.
+    for (const t of tools) t.reachOrLetGo(this.a.start, until);
   }
 }
 const near = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));

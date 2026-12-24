@@ -4,7 +4,7 @@
  * weapon it meets. `at(frame)` is where it is, `trail(frame)` where it has just been.
  */
 import type { Pose, Side } from '../../actor.ts';
-import { add, clamp, dot, forwardOf, lerp3, mul, norm, ramp, rightOf, sub, twoBone, type EaseName, type Vec3 } from '../../math.ts';
+import { add, clamp, dot, forwardOf, len, lerp3, mul, norm, ramp, rightOf, sub, twoBone, type EaseName, type Vec3 } from '../../math.ts';
 import { torsoFrame } from '../../shape.ts';
 import { solidHand } from '../../solid/limbs.ts';
 import { G } from '../falls.ts';
@@ -57,6 +57,8 @@ export class Tool implements Along {
   private ways: { t0: number; t1: number; to: Turn; ease: Ease }[] = [];
   /** How much the second hand holds on, 0 to 1. */
   private two: Track<number>;
+  /** From when to when the arm is too short for its place on the shaft: the second hand is open then. */
+  private loose: [number, number][] = [];
   /** How far a bow is drawn, 0 to 1, and the way of a lash from the handle to its end. */
   pull: (t: number) => number = () => 0;
   lash?: (t: number) => Vec3[];
@@ -99,8 +101,8 @@ export class Tool implements Along {
     this.stir();
   }
   mark(): () => void {
-    const [ways, two, where, latches, hand, owner] = [[...this.ways], this.two.copy(), [...this.where], [...this.latches], this.hand, this.owner];
-    return () => { this.ways = [...ways]; this.two.list = [...two]; this.where = [...where]; this.latches = [...latches]; this.hand = hand; this.owner = owner; this.stir(); };
+    const [ways, two, where, latches, hand, owner, loose] = [[...this.ways], this.two.copy(), [...this.where], [...this.latches], this.hand, this.owner, this.loose];
+    return () => { this.ways = [...ways]; this.two.list = [...two]; this.where = [...where]; this.latches = [...latches]; this.loose = loose; this.hand = hand; this.owner = owner; this.stir(); };
   }
   guard(t0: number, t1: number): void {
     if (this.whereAt(t0).kind !== 'hand') return;
@@ -110,7 +112,26 @@ export class Tool implements Along {
   }
   done(t: number): void { if (this.inHand(t) && !this.owner.down) this.turn(t, t + 14, this.off ? { y: [0, 1, 0], x: [1, 0, 0] } : ['staff', 'spear', 'bow'].includes(this.weapon.as) ? { y: [0.08, 0.98, 0.1] } : REST); }
   /** How much the second hand holds on. */
-  heldByBoth(t: number): number { return this.weapon.grip2 === undefined || this.off || !this.inHand(t) ? 0 : clamp(this.two.at(t), 0, 1); }
+  heldByBoth(t: number): number { return this.weapon.grip2 === undefined || this.off || !this.inHand(t) ? 0 : this.holds(t); }
+  private holds(t: number): number { return this.loose.reduce((w, [a, b]) => w * (1 - ramp(t, a - 5, a) * (1 - ramp(t, b, b + 6))), clamp(this.two.at(t), 0, 1)); }
+  /** Looks at the finished movement: wherever the second hand cannot reach the shaft it lets go in time, and takes hold again after. */
+  reachOrLetGo(from: number, to: number): this {
+    if (this.weapon.grip2 === undefined || this.off) return this;
+    this.loose = [];
+    this.stir();
+    const list: [number, number][] = [];
+    for (let f = from; f <= to; f++) {
+      if (this.heldByBoth(f) < 0.99) continue;
+      const p = this.owner.actor.pose(f);
+      const s = this.at(f);
+      const v = sub((this.hand === 'L' ? p.armR : p.armL).end, s.at);
+      if (len(sub(v, mul(s.y, dot(v, s.y)))) < 0.004) continue;
+      const last = list[list.length - 1];
+      if (last && f - last[1] < 16) last[1] = f; else list.push([f, f]);
+    }
+    this.loose = list.map(([a, b]) => [a - 1, b + 1]);
+    return this.stir();
+  }
   private way(w: Way): Turn {
     const k = this.k;
     return (q) => { const d = (v: Vec3): Vec3 => add(mul(q.r, v[0] * k), add(mul(q.u, v[1]), mul(q.f, v[2]))); const y = norm(d(w.y)); return quatOf(y, edgeFor(y, w.x && d(w.x), q)); };
@@ -263,7 +284,7 @@ export class Tool implements Along {
     const main = this.hand === 'L' ? p.armL : p.armR;
     main.end = solidHand({ ...p, headPop: 0 }, this.hand);
     const g = this.weapon.grip2;
-    const k = g === undefined || this.off ? 0 : clamp(this.two.at(t), 0, 1);
+    const k = g === undefined || this.off ? 0 : this.holds(t);
     if (k <= 0) return;
     const s = this.solve(p, t);
     const arm = this.hand === 'L' ? p.armR : p.armL;
