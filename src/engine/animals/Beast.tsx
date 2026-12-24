@@ -96,7 +96,9 @@ export const Beast: React.FC<BeastProps> = ({ animal, frame, style, tint, shadow
 
   const art = stage.art ?? {};
   const sun = light ?? stage.light;
-  own.line.width.value = (art.ink ?? 1) * (flat ? 1.12 : 1);
+  // A line made for a horse would swallow a mouse.
+  const tall = pose.size * Math.max(pose.build.withers, pose.build.hip);
+  own.line.width.value = (art.ink ?? 1) * (flat ? 1.12 : 1) * Math.min(1.35, Math.max(0.1, tall / 0.75) ** (tall < 0.75 ? 0.6 : 0.3));
   own.line.material.color.set(art.inkColor ?? INK);
   own.flat.material.color.set(tint ?? stage.tint);
   own.flat.light.value.set(...sun).normalize();

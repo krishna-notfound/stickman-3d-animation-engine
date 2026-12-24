@@ -1,0 +1,89 @@
+/** Sheets for judging the looks of animals: every side of several kinds, a true-size row beside a person, and faces. */
+import React from 'react';
+import { useCurrentFrame } from 'remotion';
+import { animal, Beast, Figure, FigureSettings, role, StageContext, useStage, type AnimalOptions, type Creature, type FigureStyle, type Vec3 } from '../engine';
+import { Stage, usePlay } from '../demo/Stage';
+
+/** Shows a piece of the world at another place and size. */
+const Window: React.FC<{ from: Vec3; to: Vec3; scale: number; children: React.ReactNode }> = ({ from, to, scale: k, children }) => {
+  const stage = useStage();
+  const camera = [0, 1, 2].map((i) => (stage.camera[i] - to[i]) / k + from[i]) as Vec3;
+  return <StageContext.Provider value={{ ...stage, camera }}><group position={to}><group scale={k}><group position={[-from[0], -from[1], -from[2]]}>{children}</group></group></group></StageContext.Provider>;
+};
+/** Top of the animal at rest, for fitting it into a cell. */
+const span = (a: Creature) => { const p = a.pose(0); const b = p.build; return p.size * Math.max(b.withers * 1.5, b.length * 1.75 + b.neck.length * 0.6); };
+
+export interface BeastGridProps { kinds?: string[]; style?: FigureStyle; views?: number[]; options?: AnimalOptions; at?: number; walk?: string }
+export const BeastGrid: React.FC<BeastGridProps> = ({ kinds = ['cow'], style = '2d', views = [Math.PI / 2, 0.75, 0, Math.PI, -2.3], options = {}, at = 0, walk }) => {
+  const f = useCurrentFrame() + at;
+  const rows = usePlay(() => kinds.map((k) => views.map((facing) => {
+    const a = animal(k, { facing, ...options });
+    if (walk) a.walkTo([Math.sin(facing) * 60, Math.cos(facing) * 60], 0, { gait: walk });
+    return a;
+  })));
+  const H = 1.5 * kinds.length;
+  const W = 8 / views.length;
+  return (
+    <FigureSettings style={style}>
+      <Stage shots={[{ f: 0, pos: [0, H / 2 + 2.2, 30], look: [0, H / 2, 0] }]} fov={(2 * Math.atan(H / 2 / 30) * 180) / Math.PI} span={9} wall="#efe6d6" floor="#efe6d6" fog={[90, 100]}>
+        {rows.flatMap((row, j) => row.map((a, i) => {
+          const y = H - (j + 1) * 1.5 + 0.12;
+          return (
+            <React.Fragment key={`${j}-${i}`}>
+              <mesh position={[(i - (views.length - 1) / 2) * W, y - 0.012, 0]}><boxGeometry args={[W * 0.97, 0.02, 0.9]} /><meshBasicMaterial color="#cdb691" /></mesh>
+              <Window from={a.rootAt(f)} to={[(i - (views.length - 1) / 2) * W, y, 0]} scale={1.55 / span(a)}><Beast animal={a} frame={f} style={style} /></Window>
+            </React.Fragment>
+          );
+        }))}
+      </Stage>
+    </FigureSettings>
+  );
+};
+
+/** Several kinds in one line at their true size, with a person. */
+export const BeastRow: React.FC<{ kinds?: string[]; style?: FigureStyle; facing?: number; gap?: number; tall?: number; options?: AnimalOptions; each?: Record<string, AnimalOptions>; at?: number }> = ({ kinds = ['cow'], style = '2d', facing = Math.PI / 2, gap = 0.3, tall = 2.4, options = {}, each = {}, at = 0 }) => {
+  const f = useCurrentFrame() + at;
+  const all = usePlay(() => {
+    const turned = Math.abs(Math.sin(facing));
+    let x = 0.9;
+    const list = kinds.map((k) => {
+      const probe = animal(k);
+      const b = probe.look.build;
+      const w = probe.size * (turned * (b.length + b.neck.length * 1.2 + b.head.length) + (1 - turned) * 0.9) * 0.5;
+      const a = animal(k, { ...options, ...each[k], at: [x + w, 0], facing });
+      x += w * 2 + gap;
+      return a;
+    });
+    return { list, wide: x, who: role('farmer', { at: [0.35, 0], facing: 0.3 }) };
+  });
+  const c = all.wide / 2;
+  return (
+    <FigureSettings style={style}>
+      <Stage shots={[{ f: 0, pos: [c, tall * 0.62, 24], look: [c, tall * 0.45, 0] }]} fov={(2 * Math.atan(tall / 2 / 24) * 180) / Math.PI} span={9} wall="#efe6d6" floor="#e6cfae" fog={[60, 90]}>
+        <Figure actor={all.who} frame={f} />
+        {all.list.map((a, i) => <Beast key={i} animal={a} frame={f} style={style} />)}
+      </Stage>
+    </FigureSettings>
+  );
+};
+
+/** Heads close up: one kind in many moods, or many kinds. */
+export const BeastFaces: React.FC<{ kinds?: string[]; moods?: string[]; style?: FigureStyle; facing?: number; options?: AnimalOptions; at?: number; cols?: number }> = ({ kinds = ['cow'], moods = ['calm'], style = '2d', facing = 0.65, options = {}, at = 20, cols = 5 }) => {
+  const f = useCurrentFrame() + at;
+  const cells = usePlay(() => kinds.flatMap((k) => moods.map((mood) => animal(k, { facing, mood, ...options }))));
+  const rows = Math.ceil(cells.length / cols);
+  const H = rows * 1.5;
+  const W = (H * 2) / cols;
+  return (
+    <FigureSettings style={style}>
+      <Stage shots={[{ f: 0, pos: [0, H / 2 + 1.5, 30], look: [0, H / 2, 0] }]} fov={(2 * Math.atan(H / 2 / 30) * 180) / Math.PI} span={9} wall="#efe6d6" floor="#efe6d6" fog={[90, 100]}>
+        {cells.map((a, i) => {
+          const p = a.pose(f);
+          const L = p.build.head.length * p.size;
+          const from = [0, 1, 2].map((k) => p.head.at[k] + p.head.z[k] * L * 0.4) as Vec3;
+          return <Window key={i} from={from} to={[((i % cols) - (cols - 1) / 2) * W, H - (Math.floor(i / cols) + 0.5) * 1.5, i * 0.001]} scale={0.62 / Math.max(L, 0.001)}><Beast animal={a} frame={f} style={style} /></Window>;
+        })}
+      </Stage>
+    </FigureSettings>
+  );
+};

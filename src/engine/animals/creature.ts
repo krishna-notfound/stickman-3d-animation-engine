@@ -84,7 +84,11 @@ export type AnimalClass<T extends Creature = Creature> = (new (o?: AnimalOptions
 /** The design of a class: that of its parents first, then its own changes. */
 export function animalDesign(type: { name: string; design?: AnimalChanges }): FinishedAnimal {
   const chain: AnimalChanges[] = [];
-  for (let c = type as { name: string; design?: AnimalChanges } | null; c && c !== Function.prototype; c = Object.getPrototypeOf(c)) if (Object.hasOwn(c, 'design') && c.design) chain.unshift(c.design);
+  for (let c = type as { name: string; design?: AnimalChanges } | null; c && c !== Function.prototype; c = Object.getPrototypeOf(c)) if (Object.hasOwn(c, 'design') && c.design) {
+    chain.unshift(c.design);
+    // A finished design stands for itself: what it took off (`horns: null`) must not come back from a parent.
+    if (typeof (c.design as { extend?: unknown }).extend === 'function') break;
+  }
   let d = mergeAnimal({} as AnimalDesign, chain[0] ?? {}, type.name);
   for (const c of chain.slice(1)) d = mergeAnimal(d, c, `${type.name}.design`);
   if (!d.build) throw new Error(`${type.name}: this class has no build. Extend a kind such as Horse, or give it a full design.`);
