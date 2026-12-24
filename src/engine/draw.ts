@@ -1367,8 +1367,13 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
           const ring = walk([...pts, pts[0]]);
           if (!ring.some((p) => p.z > 0.02)) return;
           ctx.beginPath();
-          // Points round the back are pushed out to the nearer edge.
-          for (const p of ring) ctx.lineTo(p.z >= 0 ? p.x : Math.sign(p.x || 1) * wb * 1.25, p.y);
+          // Points round the back are pushed out to the side.
+          // The edge where the cloth comes into sight again: that of the nearest point one can see.
+          const edgeOf = (i: number) => {
+            for (let k = 1; k < ring.length; k++) for (const j of [i + k, i - k]) { const p = ring[(j + ring.length * 2) % ring.length]; if (p.z >= 0) return Math.sign(p.x || 1); }
+            return Math.sign(ring[i].x || 1);
+          };
+          ring.forEach((p, i) => ctx.lineTo(p.z >= 0 ? p.x : edgeOf(i) * wb * 1.25, p.y));
           ctx.closePath();
           ctx.fillStyle = color;
           ctx.fill();

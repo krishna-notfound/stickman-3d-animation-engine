@@ -2,7 +2,7 @@
 import type { Build, Pose } from './actor.ts';
 import { custom, type PartDef, type PartInfo } from './custom.ts';
 import type { Look } from './draw.ts';
-import { wearing } from './wear.ts';
+import { openOver, wearing } from './wear.ts';
 import { clamp, dot, forwardOf, lerp, len, norm, sub, type Vec3 } from './math.ts';
 import { Sculpt, tone } from './solid/sculpt.ts';
 
@@ -177,7 +177,7 @@ export function limbFrame(p: Pose, on: 'hand' | 'foot', s: 'L' | 'R', hand?: Vec
 
 // ------------------------------------------------------------------ custom parts
 
-export type WornPart = { name: string; def: PartDef; on: Place; info: PartInfo };
+export type WornPart = { name: string; def: PartDef; on: Place; info: PartInfo; /** Covered by a jacket, except this far round the front. */ open?: number };
 export type Place = 'head' | 'body' | 'hand' | 'foot';
 /** Every custom part a character wears, with its options. */
 export function wornParts(look: Look, b: Build): WornPart[] {
@@ -199,7 +199,10 @@ function findParts(look: Look, b: Build): WornPart[] {
   add(custom('hair', look.hair.style), look.hair.style, 'head', look.hair);
   add(custom('hat', look.hat.style), look.hat.style, 'head', look.hat);
   for (const p of look.parts ?? []) add(custom('part', p.style), p.style, p.on ?? 'head', p);
-  for (const w of wearing(look)) if (w.part) add(w.part, w.name, w.on, w.options);
+  for (const w of wearing(look)) if (w.part) {
+    add(w.part, w.name, w.on, w.options);
+    if (w.def.slot === 'torso') out[out.length - 1].open = openOver(look, w.name);
+  }
   const outfit = custom('outfit', look.outfit.style);
   if (outfit?.sculpt) add({ sculpt: outfit.sculpt }, look.outfit.style, 'body', look.outfit);
   return out;
@@ -214,7 +217,7 @@ export function partSculpt(p: WornPart, b: Build, coarse = false): Sculpt | null
   const mine = coarse ? rough : fine;
   const hit = mine.get(p);
   if (hit) return hit;
-  const key = JSON.stringify([coarse, p.info.look.art?.ink, p.info.look.art?.inkColor, p.info.options, p.info.color, p.info.accent, p.on, b.head, b.headWide, b.headTall, b.headSquare, b.waist, b.chest, b.depth, b.torso, b.bodySquare]);
+  const key = JSON.stringify([coarse, p.open, p.info.look.art?.ink, p.info.look.art?.inkColor, p.info.options, p.info.color, p.info.accent, p.on, b.head, b.headWide, b.headTall, b.headSquare, b.waist, b.chest, b.depth, b.torso, b.bodySquare]);
   let m = meshes.get(p.def.sculpt);
   if (!m) meshes.set(p.def.sculpt, (m = new Map()));
   let s = m.get(key);
@@ -222,6 +225,11 @@ export function partSculpt(p: WornPart, b: Build, coarse = false): Sculpt | null
     s = new Sculpt(p.on === 'head' ? b.head : 1, p.on === 'head' ? headWarp(b) : undefined, p.info.look.art);
     // The 2D sketch needs far fewer triangles than the solid figure.
     if (coarse) [s.detail, s.sketch] = [0.55, true];
+    if (p.open !== undefined) {
+      // Pockets and badges of the shirt do not show through the jacket. Its collar does.
+      const high = beanOf(b).spot(0, 0.82)[1];
+      s.keep = ([x, y, z]) => y > high || Math.hypot(x, z) < 0.03 || Math.abs(Math.atan2(x, z)) < p.open! + 0.12;
+    }
     p.def.sculpt(s, p.info);
     m.set(key, s);
   }

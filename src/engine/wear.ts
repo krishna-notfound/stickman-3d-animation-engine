@@ -65,6 +65,14 @@ export function coverOf(look: Look): number | undefined {
   for (const w of wearing(look)) if (w.on === 'body') w.def.make?.(tailor({ look, layer: 0, info: { ...w.options, options: w.options }, cover: (o) => (open = Math.min(open ?? 9, o)) }));
   return open;
 }
+/** How far round the front a piece can still be seen under what is worn over it. Undefined when nothing covers it. */
+export function openOver(look: Look, piece: string): number | undefined {
+  const list = wearing(look);
+  const at = list.findIndex((w) => w.name === piece);
+  let open: number | undefined;
+  for (const w of list.slice(at + 1)) if (w.on === 'body' && w.def.slot === 'over') w.def.make?.(tailor({ look, layer: 0, info: { ...w.options, options: w.options }, cover: (o) => (open = Math.min(open ?? 9, o)) }));
+  return open;
+}
 /** How low the lowest hat from the wardrobe sits. */
 export function hatLine(look: Look): number | undefined {
   const lines = wearing(look).map((w) => (w.def.slot === 'head' ? w.def.line ?? 0.5 : undefined)).filter((v) => v !== undefined);
