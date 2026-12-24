@@ -147,7 +147,9 @@ for (const what of ['leather jacket', 'trench coat']) for (const side of ['L', '
 class Canvas {
   img: Float32Array; n: number; paths: number[][] = []; fillStyle = '#000000'; strokeStyle = '#000000'; lineWidth = 1; lineJoin = ''; lineCap = '';
   constructor(n: number) { this.n = n; this.img = new Float32Array(n * n * 3).fill(-1); }
-  beginPath() { this.paths = []; }
+  /** How often the brush was set down. */
+  strokes = 0;
+  beginPath() { this.paths = []; this.strokes++; }
   moveTo(x: number, y: number) { this.paths.push([x, y]); }
   lineTo(x: number, y: number) { this.paths[this.paths.length - 1].push(x, y); }
   closePath() { /* every path is filled as closed */ }
@@ -298,6 +300,31 @@ for (const gait of ['stand', 'trot', 'gallop']) for (const size of ['child', 'ma
     high = Math.min(high, who.handPoint(f, 'R')[1] - who.pose(f).torsoTop[1]);
   }
   check('a sword or flag held up in a gallop stays steady and up, the other hand on the rein', shake < 0.03 && rein < 0.01 && high > 0.1, `moves ${cm(shake)} a frame, ${cm(high)} above the shoulders, rein ${cm(rein)}`);
+}
+
+// ---------------------------------------------------------------- g. the same picture with fewer strokes of the brush
+{
+  const act = HELD_ACTS['jacket on']({ facing: 0.5, style: '2d' });
+  let [differ, all, one, many] = [0, 0, 0, 0];
+  for (const f of [20, 44, 60, 80]) {
+    const p = act.who.pose(f);
+    const v = cameraView(p.root, [0, 1.3, 6]);
+    const eye = v.toEye!(p.hips);
+    const m = 420;
+    const project = (q: Vec3) => { const s = v.project(q); return { x: 300 + s.x * m, y: 300 - (s.y - 0.9) * m, z: dot(sub(q, p.hips), eye) * m }; };
+    const pictures = [true, false].map((alone) => {
+      const c = new Canvas(600);
+      const ctx = c as unknown as CanvasRenderingContext2D;
+      const list = pieces(ctx, surfaces(act.thing, f, '2d', torsoFrame(p).z), { project, nearer: (d) => dot(d, eye) > 0, m, line: 0.0135 * m, ink: INK, lit: -1, shade: 1, soft: 1 });
+      // Every piece by itself, from far to near, is what the picture has to be.
+      if (alone) for (const q of list) drawPieces(ctx, [q]); else drawPieces(ctx, list);
+      return c;
+    });
+    one += pictures[0].strokes;
+    many += pictures[1].strokes;
+    for (let i = 0; i < pictures[0].img.length; i += 3) { if (pictures[0].img[i] < 0 && pictures[1].img[i] < 0) continue; all++; if ([0, 1, 2].some((k) => pictures[0].img[i + k] !== pictures[1].img[i + k])) differ++; }
+  }
+  check('held cloth in ink: the same picture with far fewer strokes', differ / all < 0.0005 && many < one * 0.45, `${differ} of ${all} pixels differ, ${many} strokes instead of ${one}`);
 }
 
 console.log(failed ? `${failed} checks failed` : 'All polish checks passed');
