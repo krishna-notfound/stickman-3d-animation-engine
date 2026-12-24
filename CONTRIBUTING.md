@@ -49,7 +49,7 @@ One topic for each pull request. Write what it does and why in plain words.
 
 ## Using an AI assistant
 
-Go ahead. The skill in `.claude/skills/stick-character` was written for that. You are responsible for what you send: run the tests and look at the pictures yourself.
+Go ahead. `AGENTS.md` and the skill `engine-change` were written for that. Skills are edited in `.claude/skills`; `npm run sync-skills` copies them for the other tools. You are responsible for what you send: run the tests and look at the pictures yourself.
 
 ## Licence
 

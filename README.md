@@ -391,9 +391,19 @@ The face is the same drawing in both styles. In 3D it is projected onto the head
 
 ## Use it with an AI assistant
 
-The repo includes a skill, [`stick-character`](.claude/skills/stick-character/SKILL.md), that explains how to design characters and direct them in short, concrete steps. It works for small models too. In other tools, tell the assistant to read `CLAUDE.md` first.
+Open the folder in your tool and say what you want:
 
 > Make a nervous baker and a proud customer. The baker drops the cake.
+
+> Ek kisaan apne bail ko khichta hai, bail bhaag jaata hai aur kisaan rassi pakde ghisatta hai.
+
+| Tool | What it reads by itself |
+|---|---|
+| **Google Antigravity** | [`AGENTS.md`](AGENTS.md), nine skills in [`.agents/skills`](.agents/skills), rules in [`.agents/rules`](.agents/rules). Start one by hand with `/character-fights` |
+| Claude Code | `CLAUDE.md` and the same nine skills in `.claude/skills` |
+| Codex, Cursor, Gemini CLI and others | `AGENTS.md`, which names the skill for each job |
+
+`stick-character` leads, `character-design` `character-clothes` `character-acting` `character-animals` `character-fights` `character-custom` do the work, `character-review` looks at the result like a strict viewer, `engine-change` is for contributors. They are short and concrete, so that small models manage too, and a test checks that every command, path and name in them exists.
 
 ## Contributing
 

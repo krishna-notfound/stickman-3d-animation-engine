@@ -48,3 +48,4 @@ npm run wear -- boots foot      # something worn, in thirteen poses and both sty
 - New engine behaviour needs a check in `scripts/test-engine.ts` or `scripts/test-animals.ts` and a line in the skill's `references/`.
 - 2D cards are fitted to the pose and kept in main memory. Undoing either makes crowds several times slower.
 - Look at a picture of every visual change, in both styles, before calling it done.
+- Skills are edited in `.claude/skills` only. `npm run sync-skills` copies them, with their guides, to `.agents/skills` for Antigravity and other tools; `npm test -- agents` checks both.
