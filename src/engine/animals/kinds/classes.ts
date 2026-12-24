@@ -7,7 +7,7 @@ import { BUFFALO, BULL, CALF, COW, OX, ZEBU, ZEBU_CALF } from './cattle.ts';
 import { CAT, KITTEN, LION, LIONESS, TIGER } from './cats.ts';
 import { DACHSHUND, DOG, PUPPY, SHEPHERD } from './dogs.ts';
 import { AfricanElephant, Elephant, ElephantCalf } from './elephant.ts';
-import { BACTRIAN, BOAR, CAMEL, DEER, DOE, DONKEY, FAWN, GOAT, KID, PIG, PIGLET, RAM, SHEEP } from './hoofed.ts';
+import { BACTRIAN, BOAR, CAMEL, DEER, DOE, FAWN, GOAT, KID, PIG, PIGLET, RAM, SHEEP } from './hoofed.ts';
 import { BEAR, BLACK_BEAR, LANGUR, MONKEY, MOUSE, RABBIT } from './small.ts';
 
 export class Cow extends Hoofed { static design: AnimalChanges = COW; voice = 'moo'; energy = 0.7; }
@@ -29,7 +29,6 @@ export class Tiger extends Cat { static design: AnimalChanges = TIGER; voice = '
 export class Lioness extends Tiger { static design: AnimalChanges = LIONESS; }
 export class Lion extends Lioness { static design: AnimalChanges = LION; }
 
-export class Donkey extends Hoofed { static design: AnimalChanges = DONKEY; voice = 'bray'; energy = 0.8; }
 export class Goat extends Hoofed { static design: AnimalChanges = GOAT; voice = 'bleat'; }
 export class Kid extends Goat { static design: AnimalChanges = KID; energy = 1.5; }
 export class Sheep extends Goat { static design: AnimalChanges = SHEEP; energy = 0.8; }
@@ -88,6 +87,6 @@ export const KINDS: Record<string, Kind> = {
   cow: Cow, zebu: Zebu, ox: Ox, bull: Bull, buffalo: Buffalo, calf: Calf, 'zebu calf': ZebuCalf,
   elephant: Elephant, 'african elephant': AfricanElephant, 'elephant calf': ElephantCalf,
   dog: Dog, shepherd: Shepherd, dachshund: Dachshund, puppy: Puppy, cat: Cat, kitten: Kitten, tiger: Tiger, lioness: Lioness, lion: Lion,
-  donkey: Donkey, goat: Goat, kid: Kid, sheep: Sheep, ram: Ram, deer: Deer, doe: Doe, fawn: Fawn, pig: Pig, piglet: Piglet, boar: Boar, camel: Camel, 'bactrian camel': BactrianCamel,
+  goat: Goat, kid: Kid, sheep: Sheep, ram: Ram, deer: Deer, doe: Doe, fawn: Fawn, pig: Pig, piglet: Piglet, boar: Boar, camel: Camel, 'bactrian camel': BactrianCamel,
   bear: Bear, 'sloth bear': SlothBear, monkey: Monkey, langur: Langur, rabbit: Rabbit, mouse: Mouse,
 };

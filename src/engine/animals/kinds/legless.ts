@@ -65,6 +65,23 @@ export class Snake extends Walker {
     this.note('strike', t, t + 32);
     return { hit: t + 14, end: t + 32 };
   }
+  private way: number[] = [];
+  protected touch(): this {
+    this.way = [];
+    return super.touch();
+  }
+  /** How far it has crept until a frame, in metres. Waves driven by this stand still when the snake does. */
+  private crept(t: number): number {
+    if (t <= 0) return 0;
+    const w = this.way;
+    if (!w.length) w.push(0);
+    for (let i = w.length; i <= Math.ceil(t); i++) {
+      const [p, q] = [this.placeAt(i - 1), this.placeAt(i)];
+      w.push(w[i - 1] + Math.hypot(q.x - p.x, q.z - p.z));
+    }
+    const i = Math.floor(t);
+    return lerp(w[i], w[Math.min(w.length - 1, i + 1)], t - i);
+  }
   protected frame(t: number): ReturnType<Walker['frame']> {
     // Rising is told through the channel `front`, which must not lift the ground from under it.
     const f = super.frame(t);
@@ -78,9 +95,8 @@ export class Snake extends Walker {
     const b = this.look.build;
     const z = this.size;
     const L = b.length * z;
-    const { g, phase } = this.gaitAt(t);
-    const beat = this.tempo(g.lands === this.gaitNamed('slither').lands ? g : this.gaitNamed('slither'));
-    const wave = Math.max(0.2 * z, beat.frames * beat.speed);
+    const wave = 0.4 * z;
+    const phase = this.crept(t) / wave;
     const shift = this.channel('shift', t) * z;
     // Every part passes where the one before it passed: the waves stand still on the ground.
     const spot = (s: number): Vec3 => {

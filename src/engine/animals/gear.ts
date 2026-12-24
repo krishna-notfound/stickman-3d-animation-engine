@@ -14,7 +14,7 @@ export interface GearDef {
   about: string;
   color: string; accent: string;
   /** How far above the back somebody sits on it, in metres at size 1, and where: 0 at the hips, 1 at the withers. */
-  seat?: { high: number; place: number };
+  seat?: { high: number; place: number; /** It has a floor: they sit with folded legs instead of astride. */ floor?: boolean };
   stirrups?: boolean;
   draw: (o: Loft, pose: AnimalPose, g: GearInfo) => void;
 }
@@ -243,7 +243,7 @@ export function pullOf(team: Creature | Creature[], frame: number): Pull {
 }
 
 defineGear('howdah', {
-  about: 'seat with rails and a roof for an elephant, on a decorated cloth', color: '#b3262e', accent: '#f0b93a', seat: { high: 0.16, place: 0.5 },
+  about: 'seat with rails and a roof for an elephant, on a decorated cloth', color: '#b3262e', accent: '#f0b93a', seat: { high: 0.16, place: 0.5, floor: true },
   draw: (o, pose, g) => {
     gearOf('blanket').draw(o, pose, g);
     const s = trunkAt(pose, 0.5);
@@ -279,9 +279,11 @@ defineGear('packs', {
   draw: (o, pose, g) => {
     const z = pose.size;
     sheetOn(o, pose, { from: 0.22, to: 0.8, v0: 0.3, v1: 0.7, off: 0.004, thick: 0.018 }, { color: g.accent }, 6, 12);
+    // Bags in proportion to the back that carries them.
+    const fit = Math.min(1, trunkAt(pose, 0.5).half / (0.2 * z));
     for (const k of [1, -1] as const) {
-      const p = skinAt(trunkAt(pose, 0.5), 0.5 - k * 0.2, 0.07 * z);
-      o.ball(boneAt(p.at, pose.hips.z, pose.hips.y), 0.095 * z, 0.16 * z, 0.21 * z, { color: g.color }, 12, 7);
+      const p = skinAt(trunkAt(pose, 0.5), 0.5 - k * 0.2, 0.07 * fit * z);
+      o.ball(boneAt(p.at, pose.hips.z, pose.hips.y), 0.095 * fit * z, 0.16 * fit * z, 0.21 * fit * z, { color: g.color }, 12, 7);
     }
   },
 });

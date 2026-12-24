@@ -134,7 +134,9 @@ export abstract class Walker extends Creature {
       const [b0, b1] = rel(toeOf(cur.at, cur.yaw), cur.land);
       const e = u * u * (3 - 2 * u) - (F.g.sweep ?? 0.055) * Math.sin(2 * Math.PI * u) * Math.min(1, Math.abs(b0 - a0) / (0.3 * leg));
       const { p, f } = base(t);
-      const [r0, r1] = [lerp(a0, b0, e), lerp(a1, b1, ramp(u, 0, 1))];
+      // On its way forward a hind foot swings round the fore foot.
+      const round = fore ? 0 : (F.g.spread ?? 0) * F.k * k * track * 0.9 * Math.sin(Math.PI * u);
+      const [r0, r1] = [lerp(a0, b0, e), lerp(a1, b1, ramp(u, 0, 1)) + round];
       toe = [p.x + f[0] * r0 + f[2] * r1, 0, p.z + f[2] * r0 - f[0] * r1];
       const far = clamp((Math.hypot(b0 - a0, b1 - a1)) / (0.7 * b.reach * z), 0.25, 1);
       const lift = (fore ? F.g.liftF : F.g.liftH) * Math.max(0.4, F.k) * leg * far;
@@ -567,11 +569,13 @@ export abstract class Quadruped extends Walker {
     const [, , , rump] = ringAt(b.trunk, 0.1);
     const stay = Number.isFinite(until) ? until - at0 - n : 1e6;
     // First the knees, then the hindquarters. Getting up goes the other way round.
-    this.pulse('front', at0, b.withers - belly * 0.94, n * 0.55, stay + n * 0.45 + 12, 20).pulse('hind', at0 + n * 0.4, b.hip - rump * 0.94, n * 0.6, stay, 22);
+    this.pulse('front', at0, b.withers - belly * 0.94, n * 0.55, stay + n * 0.45 + 12, 20).pulse('hind', at0 + n * 0.24, b.hip - rump * 0.94, n * 0.76, stay, 22);
     const k = b.fore.arm;
     for (const leg of ['LF', 'RF'] as const) this.foot(leg, at0 + (leg === 'LF' ? 0 : 5), [b.track[1] * 1.55, 0.03 * b.withers, 0.06 * b.withers - k * 0.15], { in: n * 0.5, until: Number.isFinite(until) ? until + 8 : until, out: 14, pitch: 1.5 });
     for (const leg of ['LH', 'RH'] as const) this.foot(leg, at0 + n * 0.45, [b.track[0] * 2.1, 0.012, 0.34 * b.hip], { in: n * 0.5, until, out: 16 });
-    this.pulse('neck', at0, -0.25, 14, n - 26, 16);
+    // The nose stays off the ground while the knees go down.
+    this.pulse('neck', at0, 0.42, 14, n - 26, 16);
+    if (Number.isFinite(until)) this.pulse('neck', until, 0.35, 12, 6, 14);
     this.note('lieDown', t, still ? t + 1 : t + n);
     if (Number.isFinite(until)) this.note('getUp', until, until + 32);
     return { down: still ? t : t + n, end: Number.isFinite(until) ? until + 34 : t + n };

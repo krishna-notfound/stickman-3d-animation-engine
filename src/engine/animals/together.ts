@@ -62,9 +62,9 @@ function bestSide(who: Actor, a: Creature, t: number): Side {
 function comeTo(who: Actor, a: Creature, spot: AnimalSpot, side: Side, t: number, gap = 0.3): number {
   const p = a.spot(t, spot, side);
   const out = Math.hypot(p.out[0], p.out[2]) > 0.3 ? flat(p.out) : mul(rightOf(a.yawAt(t)), side === 'R' ? 1 : -1);
-  let at = add(p.at, mul(out, gap + (spot === 'back' ? a.look.build.trunk[4][2] * a.size : 0)));
+  let at = add(p.at, mul(out, (a.look.build.withers * a.size > 1.4 ? gap * 0.6 : gap) + (spot === 'back' ? a.look.build.trunk[4][2] * a.size : 0)));
   // Beside a big neck one stands a little behind it, and the arm reaches forward, where it can be seen.
-  if (spot === 'neck' && gap >= 0.3 && a.size * a.look.build.withers > 0.7) at = add(at, mul(forwardOf(a.yawAt(t)), -0.24));
+  if (spot === 'neck' && gap >= 0.3 && a.size * a.look.build.withers > 0.7) at = add(at, mul(forwardOf(a.yawAt(t)), -0.14));
   return come(who, [at[0], at[2]], p.at, t, a);
 }
 /** A hand that keeps to the coat, wherever the animal moves. */

@@ -1,5 +1,5 @@
 /** The horse: the example for every other kind. A design in metres, named coats, and a class that adds only what a horse does. */
-import type { AnimalChanges, AnimalDesign } from '../design.ts';
+import { mergeAnimal, mixAnimals, type AnimalChanges, type AnimalDesign } from '../design.ts';
 import type { AnimalOptions } from '../creature.ts';
 import { Hoofed } from '../families.ts';
 
@@ -61,6 +61,22 @@ export class Horse extends Hoofed {
     this.sounds.push({ frame: t + 4, kind: 'snort', until: t + 12 });
     return t + 16;
   }
+}
+/** Smaller than a horse, with long ears, a short standing mane and a tail like that of a cow. */
+export const DONKEY = mergeAnimal(HORSE, {
+  kind: 'donkey', size: 0.86,
+  build: { neck: { length: 0.49, angle: 0.74 }, head: { length: 0.51 }, ears: { length: 0.3, wide: 0.052, up: 1.2, out: 0.3 }, tail: { length: 0.55, thick: [0.026, 0.016, 0.012], hair: false, tuft: [0.42, 0.034] } },
+  coat: { color: '#9a918c', belly: '#e9e1d6', points: null, muzzle: '#efe7db', mane: '#4b4340', socks: '#d9d0c4' },
+  mane: { kind: 'stand', high: [0.07, 0.08] },
+});
+export class Donkey extends Horse {
+  static design: AnimalChanges = DONKEY;
+  static coats = { grey: DONKEY.coat, brown: { ...DONKEY.coat, color: '#7b5a45', mane: '#3a2a24' } };
+  voice = 'bray';
+  energy = 0.8;
+}
+export class Mule extends Donkey {
+  static design: AnimalChanges = mixAnimals(HORSE, DONKEY).extend({ kind: 'mule', coat: { color: '#6d4a35', muzzle: '#c9a98c', points: '#3a2a26', socks: null } });
 }
 /** A horse in one line: `horse({ coat: 'bay', at: [0, 0], wear: ['saddle', 'bridle'] })`. */
 export const horse = (o?: AnimalOptions): Horse => new Horse(o);

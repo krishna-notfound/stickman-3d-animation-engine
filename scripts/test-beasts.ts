@@ -131,7 +131,7 @@ const back = (p: AnimalPose) => Math.max(...p.trunk.slice(-9).map((s) => s.at[1]
   const wearers = ['cow', 'ox', 'elephant', 'camel', 'donkey', 'dog', 'goat', 'tiger'];
   const far: string[] = [];
   let worst = 0;
-  const slack: Record<string, number> = { howdah: 9, saddle: 0.62, bridle: 0.5, yoke: 1.2, train: 9 };
+  const slack: Record<string, number> = { howdah: 9, saddle: 0.62, bridle: 0.5, yoke: 1.2, packs: 0.3, train: 9 };
   for (const g of gearNames()) for (const n of wearers) {
     if (g === 'train') continue;
     const [bare, worn] = [draw(animal(n), [10], 0.72), draw(animal(n, { wear: [g] }), [10], 0.72)];
@@ -163,9 +163,12 @@ const back = (p: AnimalPose) => Math.max(...p.trunk.slice(-9).map((s) => s.at[1]
 // ---------------------------------------------------------------- what only some can do
 {
   const a = animal('elephant') as Elephant;
-  const log: Vec3 = [0.1, 0.12, 3.05];
+  const log: Vec3 = [0.1, 0.12, 2.25];
   const g = a.take(log, 10);
   check('trunk: the tip reaches what it takes', dist(a.noseTip(g.grab), log) < 0.08, `misses by ${mm(dist(a.noseTip(g.grab), log))}`);
+  const b = animal('elephant') as Elephant;
+  b.take([0, 0.1, 4], 10);
+  check('trunk: says when a thing is too far', !a.problems.length && b.problems.length === 1, b.problems[0] ?? 'silent');
   let jump = 0;
   let stretch = 0;
   a.trumpet(90);

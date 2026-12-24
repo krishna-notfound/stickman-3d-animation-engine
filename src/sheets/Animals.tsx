@@ -5,6 +5,7 @@ import { add, type Actor, type Bird, brush, feed, fetch, herd, hold, hug, jumpUp
 import { cart, plough } from '../examples/cart';
 import { CartFigure, PloughFigure } from '../examples/HorseCart';
 import { Stage, usePlay } from '../demo/Stage';
+import { span, Window } from './Beasts';
 
 export const KIND_CLASSES = ANIMALS as unknown as Record<string, new (o?: object) => Creature>;
 
@@ -190,6 +191,12 @@ export const ACTS: Record<string, Act> = {
     c.heldBy(h, 0, 160);
     return Object.assign([a, b, h], { more: (f: number) => <PloughFigure plough={c} frame={f} /> });
   },
+  sit: (kind, o) => {
+    const a = beast(kind, o) as Pawed;
+    const s = a.scratch(a.sit(4, { until: 60 }).end + 6);
+    a.bark(s + 4);
+    return [a];
+  },
   herd: (kind) => herd(kind, 12, { at: [0, 0], wide: 7, young: 5 }) as never,
   drive: (kind) => herd(kind, 12, { at: [-3, 0], wide: 5, to: [6, 0], doing: 'run', young: 5 }) as never,
   moves: (kind, o) => {
@@ -241,6 +248,22 @@ export const HerdSpeed: React.FC<{ count?: number; style?: FigureStyle; people?:
     <FigureSettings style={style}>
       <Stage shots={[{ f: 0, pos: [1.5, 2.4, 9], look: [0, 0.7, -1.5] }]} fov={36} span={7} wall="#8fb7e8" floor="#c9c48f">
         {all.map((a, i) => <Figure key={i} actor={a} frame={f} />)}
+      </Stage>
+    </FigureSettings>
+  );
+};
+
+/** Every kind of animal in one picture, each as large as its cell. */
+export const Zoo: React.FC<{ style?: FigureStyle; cols?: number; facing?: number }> = ({ style = '3d', cols = 9, facing = 0.95 }) => {
+  const f = useCurrentFrame() + 10;
+  const all = usePlay(() => Object.keys(ANIMALS).map((k) => new KIND_CLASSES[k]({ facing })));
+  const rows = Math.ceil(all.length / cols);
+  const [W, H] = [1.75, 1.6];
+  const tall = rows * H;
+  return (
+    <FigureSettings style={style}>
+      <Stage shots={[{ f: 0, pos: [0, tall / 2 + 1.4, 30], look: [0, tall / 2, 0] }]} fov={(2 * Math.atan(tall / 2 / 30) * 180) / Math.PI} span={9} wall="#efe6d6" floor="#efe6d6" fog={[90, 100]}>
+        {all.map((a, i) => <Window key={i} from={a.rootAt(f)} to={[((i % cols) - (cols - 1) / 2) * W, (rows - 1 - Math.floor(i / cols)) * H + 0.14, 0]} scale={1.42 / span(a)}><Beast animal={a} frame={f} style={style} shadow={false} /></Window>)}
       </Stage>
     </FigureSettings>
   );

@@ -585,6 +585,7 @@ export abstract class Creature {
     run(from, n, 1);
     this.clocks.push({ t0: T0, t1: T0 + n * dt, phase });
 
+    const b = this.look.build;
     for (const leg of this.legs) {
       const list = out[leg];
       const i = LEGS.indexOf(leg);
@@ -603,7 +604,11 @@ export abstract class Creature {
       const land = (t: number, g: AnimalGait) => {
         // The body stands right over the foot a little before the middle of its time on the ground: it reaches further back than forward.
         const mid = Math.min(t + g.down * this.tempo(g).frames * 0.44, T1);
-        list.push({ leg, lift, land: t, ...this.homeOf(leg, mid), high: 0 });
+        const home = this.homeOf(leg, mid);
+        const fore = leg[1] === 'F';
+        const out = (g.spread ?? 0) * (fore ? -0.35 : 1) * b.track[fore ? 1 : 0] * this.size * (leg[0] === 'L' ? 1 : -1) * (this.legs.length > 2 ? 1 : 0);
+        const [x, z] = [home.at[0] + Math.cos(home.yaw) * out, home.at[2] - Math.sin(home.yaw) * out];
+        list.push({ leg, lift, land: t, at: [x, out ? this.ground(x, z) : home.at[1], z], yaw: home.yaw, high: 0 });
         down = true;
         first = false;
       };
@@ -913,6 +918,10 @@ export abstract class Creature {
   get seatHigh(): number {
     return Math.max(0, ...(this.look.wear ?? []).map((g) => gearOf(g.style).seat?.high ?? 0)) * this.size;
   }
+  /** It carries a platform on which people sit with folded legs. */
+  get platform(): boolean {
+    return !!this.look.wear?.some((g) => gearOf(g.style).seat?.floor);
+  }
   get stirrups(): boolean {
     return !!this.look.wear?.some((g) => gearOf(g.style).stirrups);
   }
@@ -942,7 +951,14 @@ export abstract class Creature {
     const p = this.pose(t);
     const k = side === 'L' ? 1 : -1;
     const n = p.neck.length - 1;
-    const on = (place: number, v: number, far = 0.16) => skinAt(trunkAt(p, place - slide * far), v);
+    // On a tall animal the hand goes to where a person can reach.
+    const on = (place: number, v: number, far = 0.16) => {
+      const s = trunkAt(p, place - slide * Math.min(far, 0.2 / (p.build.length * this.size)));
+      let q = skinAt(s, v);
+      const top = p.root[1] + 1;
+      for (let i = 1; i < 24 && q.at[1] > top && Math.abs(v - 0.5) > 0.06; i++) q = skinAt(s, lerp(v, 0.5 - k * 0.32, i / 23));
+      return q;
+    };
     switch (name) {
       case 'neck': return skinAt(stationAt(p.neck, n * (0.45 - slide * 0.24)), 0.5 - k * 0.2);
       case 'shoulder': return on(0.95, 0.5 - k * 0.2, 0.1);

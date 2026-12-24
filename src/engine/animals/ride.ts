@@ -186,6 +186,11 @@ export class Riding implements Carrier {
     const z = p.hips.z;
     const stirrup = this.o.seat === 0 && this.animal.stirrups;
     const run = riderAt(this.animal, t, this.o.rise);
+    if (this.animal.platform) {
+      const c = this.animal.seat(t, this.o.seat);
+      const at = add(c.at, add(mul(c.dir, 0.2), add(mul(p.hips.x, 0.07 * -k), mul(c.up, 0.03 + (k > 0 ? 0.03 : 0)))));
+      return { ankle: at, toe: add(at, mul(norm(add(mul(p.hips.x, -k), mul(c.dir, 0.35))), b.foot)), planted: false, floor: at[1] };
+    }
     let ankle: Vec3;
     if (stirrup) ankle = add(stirrupAt(p, k as 1 | -1), add([0, 0.012, 0], mul(norm([z[0], 0, z[2]]), -b.foot * 0.72)));
     else ankle = add(this.overSkin(p, seat + 0.14, s, b.leg * 1.86, 0.035).at, mul(z, -0.02 - run.lean * 0.05));
@@ -228,6 +233,7 @@ export class Riding implements Carrier {
     const { u } = this.on(t);
     const p = this.animal.pose(t);
     const k = s === 'L' ? 1 : -1;
+    if (this.animal.platform) return add(mul(p.hips.x, k), add(mul(p.hips.z, 0.45), [0, 0.42, 0]));
     const seat = this.animal.seatPlace(this.o.seat);
     const b = this.who.build;
     // The knee lies on the skin, in front of the seat.
@@ -258,7 +264,8 @@ export class Riding implements Carrier {
         return add(add(q.hips, mul(y, 0.17)), add(mul(r, -k * 0.055), mul(f, deep)));
       }
     }
-    if (how === 'mane') return this.animal.grip(t, s, this.o.seat);
+    if (how === 'mane' && !this.animal.platform) return this.animal.grip(t, s, this.o.seat);
+    if (this.animal.platform) { const S = this.seated(t); return add(S.hips, add(mul(forwardOf(S.yaw), 0.2), add(mul(rightOf(S.yaw), k * -0.13), [0, 0.1, 0]))); }
     return this.animal.reins(t)[s];
   }
   hand(t: number, s: Side, own: Vec3): Vec3 {

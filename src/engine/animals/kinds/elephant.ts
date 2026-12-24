@@ -91,6 +91,9 @@ export class Elephant extends Hoofed {
   /** Pick something up with the trunk. From `grab` on, draw the thing at `at(f)`. */
   take(p: Point, t: number, o: { until?: number } = {}): { grab: number; at: (f: number) => Vec3 } {
     const grab = t + 20;
+    const line = this.pose(grab).nose!;
+    const far = Math.hypot(...sub(this.pointOf(p)(grab), line[0])) - this.look.build.nose!.length * this.size;
+    if (far > 0) this.problems.push(`take at frame ${t}: the trunk is ${far.toFixed(2)} m too short. Walk closer first.`);
     this.reachTo(p, t, { frames: 18, until: grab + 4 });
     this.curlNose(grab + 4, o.until ?? Infinity, 0.42);
     this.note('take', t, grab);

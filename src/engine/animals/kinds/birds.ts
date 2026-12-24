@@ -50,7 +50,7 @@ export const ROOSTER = HENS.extend({
 export const CHICK = mergeAnimal(HEN, {
   kind: 'chick', size: 0.5,
   build: { neck: { length: 0.07 }, head: { length: 0.1, rings: ball.map(([p, m, h, u, d]): Ring => [p, m, h * 1.6, u * 1.6, d * 1.6]) }, tail: { length: 0.05 }, wings: { span: 0.14 } },
-  coat: { color: '#ffd84d', belly: '#ffe67f', wing: '#f6c63a', feather: '#eab52e', tail: '#f0bf35' }, face: { eyeSize: 0.018 },
+  coat: { color: '#ffd84d', belly: '#ffe67f', wing: '#f6c63a', feather: '#eab52e', tail: '#f0bf35' }, face: { eyeSize: 0.018, beak: { long: 0.05, high: 0.017 } },
 });
 export const PIGEON = mergeAnimal(HEN, {
   kind: 'pigeon', size: 0.86,
@@ -72,11 +72,11 @@ export const CROW = PIGEON.extend({
 export const SPARROW = PIGEON.extend({
   kind: 'sparrow', size: 0.6,
   build: { neck: { length: 0.05 }, head: { length: 0.075, rings: ball.map(([p, m, h, u, d]): Ring => [p, m, h * 1.25, u * 1.25, d * 1.25]) }, tail: { length: 0.1 }, wings: { span: 0.24, point: 0.2 } },
-  coat: { color: '#a9764a', belly: '#ead9c0', points: '#c99a75', wing: '#8a5a38', feather: '#5d3b28', tail: '#6d4730', paint: null as never }, face: { beak: { long: 0.02, high: 0.011, hook: 0.1, color: '#4a4048' }, eyeColor: '#1a1216', eyeSize: 0.014 },
+  coat: { color: '#a9764a', belly: '#ead9c0', points: '#c99a75', wing: '#8a5a38', feather: '#5d3b28', tail: '#6d4730', paint: null as never }, face: { beak: { long: 0.04, high: 0.015, hook: 0.1, color: '#4a4048' }, eyeColor: '#1a1216', eyeSize: 0.014 },
 });
 export const PARROT = PIGEON.extend({
   kind: 'parrot', size: 1.05,
-  build: { hip: 0.105, withers: 0.175, neck: { length: 0.065, angle: 1.25 }, head: { length: 0.08, rings: ball.map(([p, m, h, u, d]): Ring => [p, m, h * 1.22, u * 1.22, d * 1.22]) }, tail: { length: 0.24, angle: 0.75, fan: 0.024 }, wings: { span: 0.32, chord: 0.12, point: 0.7 }, foot: { color: '#8a8590' } },
+  build: { hip: 0.105, withers: 0.175, neck: { length: 0.065, angle: 1.25 }, head: { length: 0.08, rings: ball.map(([p, m, h, u, d]): Ring => [p, m, h * 1.22, u * 1.22, d * 1.22]) }, tail: { length: 0.24, angle: 0.3, fan: 0.024 }, wings: { span: 0.32, chord: 0.12, point: 0.7 }, foot: { color: '#8a8590' } },
   coat: { color: '#3fae4a', belly: '#7ccf57', points: '#8a8590', wing: '#2f9441', feather: '#2563a8', tail: '#2a8a44', paint: (place, u) => (place === 'neck' && u > 0.6 && u < 0.85 ? '#d94a5e' : null) },
   face: { beak: { long: 0.036, high: 0.02, hook: 1, color: '#e4402f' }, eyeColor: '#1a1216', eyeSize: 0.012, white: true },
 });

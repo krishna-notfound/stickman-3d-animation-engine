@@ -2,7 +2,6 @@
 import { mergeAnimal, young, type AnimalPart } from '../design.ts';
 import { tone } from '../../solid/sculpt.ts';
 import { seeded, type Vec3 } from '../../math.ts';
-import { HORSE } from './horse.ts';
 import { back, belly, layers, patches, socks, spots, whole } from './coats.ts';
 import { bothSides, hoop, horns, legs, locks, through } from './bits.ts';
 
@@ -12,20 +11,6 @@ export const beard = (color: string, at: Vec3, long = 0.13, r = 0.026): AnimalPa
   sculpt: (s, i) => locks(s, [[at[0] - r * 0.7, at[1], at[2]], [at[0] + r * 0.7, at[1], at[2]], [at[0], at[1], at[2] + r * 0.4]], () => [0, -long, -long * 0.15], r, i.color, { bend: [0, 0, long * 0.3] }),
 });
 
-/** Donkey: a small horse with a large head, long ears, a standing mane, a pale nose and a cross on the back. */
-export const DONKEY = mergeAnimal(HORSE, {
-  kind: 'donkey', size: 0.8,
-  build: {
-    trunk: HORSE.build.trunk.map(([p, m, h, u, d]) => [p, m, h * 1.06, u * 0.95, d * 1.08] as const),
-    neck: { length: 0.5, angle: 0.72, arch: 0.02 },
-    head: { length: 0.56, rings: HORSE.build.head.rings.map(([p, m, h, u, d]) => [p, m, h * 1.14, u * 1.12, d * 1.1] as const) },
-    ears: { at: [-0.03, 0.55], length: 0.34, wide: 0.06, up: 1.2, out: 0.36, shape: 'leaf' },
-    tail: { length: 0.62, angle: 1.15, curl: 0.3, thick: [0.03, 0.02, 0.016], hair: false, tuft: [0.3, 0.04] },
-  },
-  coat: { color: '#8f8a8c', belly: '#efe8df', points: null, muzzle: '#f3ece2', mane: '#4a4347', tail: '#4a4347', paint: layers(whole('#8f8a8c', ['tail']), (place, u, v) => { const d = Math.abs(v - 0.5); return (place === 'trunk' && (d < 0.022 || (Math.abs(u - 0.8) < 0.018 && d < 0.2))) ? '#4a4347' : place === 'head' && Math.hypot((u - 0.36) * 1.5, d - 0.17) < 0.1 ? '#f3ece2' : null; }) },
-  face: { eyeSize: 0.044, front: 0.6, white: false },
-  mane: { kind: 'stand', high: [0.09, 0.12] },
-});
 export const GOAT = mergeAnimal({
   kind: 'goat', size: 1,
   build: {
@@ -71,7 +56,7 @@ const wool = (color: string): AnimalPart => ({
       for (let k = 0; k < n; k++) {
         const a = ((k + (row % 2) * 0.5) / n) * Math.PI * 2;
         const w = end ? 0.095 : 0.165;
-        s.ball([Math.sin(a) * w, 0.0 - Math.cos(a) * w * 0.95, (t - mid) * b.length], 0.083 + 0.014 * r(), { color: k % 3 ? i.color : tone(i.color, -0.03), ink: 0.8 }, { detail: 9 });
+        s.ball([Math.sin(a) * w, 0.0 - Math.cos(a) * w * 0.95, (t - mid) * b.length], 0.083 + 0.014 * r(), { color: k % 3 ? i.color : tone(i.color, -0.03), ink: 0.8 }, { detail: 8 });
       }
     }
   },
@@ -92,7 +77,7 @@ export const SHEEP = GOAT.extend({
 });
 export const RAM = SHEEP.extend({
   kind: 'ram', size: 1.1,
-  parts: { horns: { on: 'head', color: '#c9b18a', accent: '#8f7a5c', sculpt: (s, i) => horns(s, [[0.05, 0.07, 0.01], [0.12, 0.11, -0.06], [0.16, 0.02, -0.12], [0.17, -0.09, -0.05], [0.175, -0.08, 0.06], [0.2, 0.0, 0.08]], 0.036, { color: i.color, tip: i.accent, from: 0.85, rings: 6 }) } },
+  parts: { horns: { on: 'head', color: '#c9b18a', accent: '#8f7a5c', sculpt: (s, i) => horns(s, [[0.05, 0.07, 0.01], [0.12, 0.11, -0.06], [0.16, 0.02, -0.12], [0.17, -0.09, -0.05], [0.175, -0.08, 0.06], [0.2, 0.0, 0.08]], 0.036, { color: i.color, tip: i.accent, from: 0.85, rings: 4 }) } },
 });
 
 /** Antlers of a stag, in metres from the poll. */

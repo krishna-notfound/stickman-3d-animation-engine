@@ -27,6 +27,7 @@ npm run catalogue               # after adding a role or a wearable
 | `tailor.ts` `wear.ts` `wardrobe.ts` | Tools for making clothes, layering, and the ready-made pieces |
 | `custom.ts` | Registry of user-defined parts |
 | `Character.tsx` `Character3D.tsx` `Figure.tsx` `hands.tsx` | React components |
+| `animals/` | Animals: `creature.ts` (commands and footsteps), `quadruped.ts` `families.ts` `bird.ts` (bodies), `gaits.ts`, `design.ts`, `kinds/` (looks), `loft.ts` `skin.ts` `gear.ts` (one mesh per animal), `ride.ts` `together.ts` (with people), `herd.ts` |
 | `presets/` | Ready-made characters. Optional: nothing in the core may import them |
 
 - Every frame is a pure function of its number. Never use `useFrame()`, `Math.random()` or `Date.now()`; use `seeded()`.
@@ -34,6 +35,8 @@ npm run catalogue               # after adding a role or a wearable
 - Imports in `.ts` files keep the `.ts` ending, because the tests run directly in Node. For the same reason, no enums or parameter properties.
 - Add, do not break: existing names and looks must stay the same. Other projects copy `src/engine`.
 - Move characters only with `walkTo`, `turnTo`, `climb` or `step`, or their feet will slide.
-- New engine behaviour needs a check in `scripts/test-engine.ts` and a line in the skill's `references/`.
+- An animal draws the same number of points on every frame: shrink a part to 0.0001 instead of leaving it out.
+- Only bodies belong in the engine, and what a body wears, holds or sits on. Vehicles are samples in `src/examples`.
+- New engine behaviour needs a check in `scripts/test-engine.ts` or `scripts/test-animals.ts` and a line in the skill's `references/`.
 - 2D cards are fitted to the pose and kept in main memory. Undoing either makes crowds several times slower.
 - Look at a picture of every visual change, in both styles, before calling it done.

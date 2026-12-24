@@ -91,7 +91,7 @@ defineGear('train', {
       const at = (q: number): Vec3 => {
         const p = add(add(root, mul(out, len * q)), add(mul(face, lift - open * 0.1 * len * q * q), mul(pose.lag, 0.25 * q * q)));
         p[1] -= (1 - open) * 0.12 * len * q * q;
-        p[1] = Math.max(p[1], (pose.legs[0]?.floor ?? pose.root[1]) + (0.012 + (row ? 0.012 : 0) + (1 - s * s) * 0.01) * z);
+        p[1] = Math.max(p[1], (pose.legs[0]?.floor ?? pose.root[1]) + (0.012 + (row ? 0.012 : 0) + (1 - s * s) * 0.01) * z + Math.abs(cross(face, out)[1]) * 0.062 * z);
         return p;
       };
       const side = norm(cross(face, out));
@@ -100,8 +100,7 @@ defineGear('train', {
       o.tube([blade(0.05, 0.008), blade(0.35, 0.014), blade(0.62, 0.028), blade(0.8, 0.058), blade(0.92, 0.062), blade(1, 0.028)], 6, paint((i + row) % 2 ? g.color : tone(g.color, 0.16)));
       const eye = (r: number, color: string, up: number, q: number) => {
         const B: Bone = boneAt(add(at(q), mul(face, up * z)), face, out);
-        o.ball(B, r * 0.82 * w * z, r * z, 0.004 * z, { color, ink: 0 }, 9, 3);
-        o.ball({ ...B, at: add(at(q), mul(face, -up * z)) }, r * 0.82 * w * z, r * z, 0.004 * z, { color: tone(color, -0.25), ink: 0 }, 7, 3);
+        o.ball(B, r * 0.82 * w * z, r * z, 0.004 * z, { color, ink: 0 }, 7, 2);
       };
       eye(0.042, g.accent, 0.004, 0.88);
       eye(0.028, '#2b7fd0', 0.007, 0.89);
