@@ -20,4 +20,4 @@ import './mounted/all.ts';
 
 `src/examples/Cavalry.tsx` appears by itself. Nothing in `actor.ts`, `ride.ts` or `creature.ts` has to change.
 
-Already done on this branch: the merge of `blades` met one conflict in the imports of `src/Root.tsx`; both lines were kept.
+Already done on this branch: the merge of `blades` met one conflict in the imports of `src/Root.tsx`; both lines were kept. The second merge (effects) met one in the line `test` of `package.json`; both tests were kept.
