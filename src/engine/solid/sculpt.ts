@@ -31,6 +31,8 @@ export class Sculpt {
   private shine: number[] = [];
   /** Scales the number of segments in every shape. */
   detail = 1;
+  /** True while the shape is made for the 2D figure. */
+  sketch = false;
   /** Set while adding cloth that hangs below the waist: it follows the legs instead of the torso. */
   hang = false;
   /** Pieces whose middle fails this test are left out. */

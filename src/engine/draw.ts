@@ -10,6 +10,8 @@ import { headSeen } from './rest.ts';
 import type { Pose } from './actor.ts';
 import { drawMouth } from './mouth.ts';
 import { clothPainters, dressedArt } from './wear.ts';
+import { tone } from './solid/sculpt.ts';
+import { dressLimb, limbPath, type Band, type Cuff, type Dressed } from './bands.ts';
 import { custom, type Brush, type ClothBrush, type PartInfo } from './custom.ts';
 import { boxy, drape, limbFrame, partSculpt, sketch, torsoFrame, turn3, wornParts, type WornPart } from './shape.ts';
 
@@ -47,6 +49,12 @@ export interface Art {
   trousers?: LimbCloth;
   handSize?: number;
   footSize?: number;
+  /** Rings round the end of a limb: boot shafts, glove cuffs, bangles. The tailor's `cuff` and `boots` fill this. */
+  cuffs?: Cuff[];
+  /** Colour of the soles. */
+  sole?: string;
+  /** Long trousers go into tall boots. `false` lets them fall over the boot. */
+  tuck?: boolean;
   /** 3D only: how much a head seen from the side turns toward the camera, as cartoon faces do. 1 is normal, 0 is off. */
   cheat?: number;
 }
@@ -71,6 +79,8 @@ const FAR_INK = '#53423f';
 
 /** The card a character is drawn on, in world space. */
 export interface View {
+  /** Direction from a point straight to the eye, up and down too. */
+  toEye?: (p: Vec3) => Vec3;
   /** Direction from the character toward the viewer, on the ground plane. */
   n: Vec3; u: Vec3; origin: Vec3; yaw: number;
   project: (p: Vec3) => { x: number; y: number; k: number };
@@ -84,6 +94,7 @@ export function cameraView(root: Vec3, camera: Vec3, offset = 0.32): View {
   const top = dot(sub(origin, camera), n);
   return {
     n, u, origin, yaw: Math.atan2(n[0], n[2]),
+    toEye: (p) => norm(sub(camera, p)),
     project: (p) => {
       const d = sub(p, camera);
       const k = top / Math.min(-1e-4, dot(d, n));
@@ -100,6 +111,7 @@ export function lightView(root: Vec3, toLight: Vec3, offset = 0.4): View {
   const origin = add(root, mul(n, offset));
   return {
     n, u, origin, yaw: Math.atan2(n[0], n[2]),
+    toEye: () => norm(toLight),
     project: (p) => {
       const s = dot(sub(origin, p), n) / Math.max(0.05, dot(toLight, n));
       const q = sub(add(p, mul(toLight, s)), origin);
@@ -178,6 +190,9 @@ const shade = (hex: string, f: number): string => {
   const c = [v >> 16, (v >> 8) & 255, v & 255].map((x) => Math.round(clamp(f < 0 ? x * (1 + f) : x + (255 - x) * f, 0, 255)));
   return `rgb(${c[0]},${c[1]},${c[2]})`;
 };
+/** A lighter colour, as seen near or far. */
+const tone2 = (hex: string, f: number, far: boolean): string => tone(tone(hex, f), far ? -0.18 : 0);
+const NOTHING: Dressed = { bands: [] };
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 type P2 = { x: number; y: number };
@@ -609,16 +624,36 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     return C;
   };
 
+  /** The upper part of a limb only, with a straight end. */
+  const partly = (l: { a: Vec3; mid: Vec3; end: Vec3 }, cut: number, width: number, color: string, outlined: boolean) => {
+    const path = limbPath(l, 22).map(px);
+    const n = cut * 22;
+    const i = Math.min(21, Math.floor(n));
+    // The colour goes a little further than its outline, so that no line is left where it stops.
+    const pts = [...path.slice(0, i + 1), { x: lerp(path[i].x, path[i + 1].x, n - i), y: lerp(path[i].y, path[i + 1].y, n - i) }];
+    ctx.save();
+    ctx.lineCap = 'butt';
+    for (const edge of outlined ? [true, false] : [false]) {
+      ctx.beginPath();
+      for (const p of pts) ctx.lineTo(p.x, p.y);
+      ctx.strokeStyle = edge ? INK : color;
+      ctx.lineWidth = (width + (edge ? (line / M) * 1.6 : 0)) * M * px(l.mid).k;
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+
   /** Cloth over the upper part of a limb, following the same curve. */
-  const sleeve = (l: { a: Vec3; mid: Vec3; end: Vec3 }, c: LimbCloth, w: number, far: boolean, edge: number) => {
+  const sleeve = (l: { a: Vec3; mid: Vec3; end: Vec3 }, c: LimbCloth, w: number, far: boolean, edge: number, on?: Dressed, cut?: number) => {
     const [A, B, C] = [px(l.a), px(l.mid), px(l.end)];
     const cx = B.x * 1.4 - (A.x + C.x) * 0.2;
     const cy = B.y * 1.4 - (A.y + C.y) * 0.2;
-    const to = clamp(c.length ?? 0.9, 0.05, 1) * 0.97;
+    const to = Math.min(clamp(c.length ?? 0.9, 0.05, 1) * 0.97, on?.stop ?? 1);
+    const bell = on?.bell ? on.bell * 2 * M * C.k : 0;
     ctx.lineCap = 'butt';
     for (const ink of [true, false]) {
       ctx.beginPath();
-      const end = ink ? Math.min(1, to + 0.02) : to;
+      const end = cut !== undefined && cut < to ? cut + (ink ? 0 : 0.01) : ink ? Math.min(1, to + 0.02) : to;
       for (let i = 0; i <= 14; i++) {
         const t = (end * i) / 14;
         ctx.lineTo((1 - t) ** 2 * A.x + 2 * t * (1 - t) * cx + t * t * C.x, (1 - t) ** 2 * A.y + 2 * t * (1 - t) * cy + t * t * C.y);
@@ -626,6 +661,31 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       ctx.strokeStyle = ink ? INK : far ? shade(c.color, -0.2) : c.color;
       ctx.lineWidth = w * (c.wide ?? 1) * Math.max(1, thick) * M * B.k + (ink ? edge * 1.5 : 0);
       ctx.stroke();
+      // Trousers that fall over a boot get wider toward it. Bunched ones end round.
+      if (bell && cut === undefined) {
+        const [w0, w1] = [ctx.lineWidth / 2, Math.max(ctx.lineWidth, bell + (ink ? edge * 1.5 : 0)) / 2];
+        const sides: [number, number][][] = [[], []];
+        for (let i = 0; i <= 16; i++) {
+          const t = end * lerp(0.45, 1, i / 16);
+          const [x, y] = [(1 - t) ** 2 * A.x + 2 * t * (1 - t) * cx + t * t * C.x, (1 - t) ** 2 * A.y + 2 * t * (1 - t) * cy + t * t * C.y];
+          const [dx, dy] = [(1 - t) * (cx - A.x) + t * (C.x - cx), (1 - t) * (cy - A.y) + t * (C.y - cy)];
+          const k = lerp(w0, w1, (i / 16) ** 2 * (3 - i / 8)) / Math.max(1e-6, Math.hypot(dx, dy));
+          sides[0].push([x - dy * k, y + dx * k]);
+          sides[1].unshift([x + dy * k, y - dx * k]);
+        }
+        ctx.beginPath();
+        for (const [x, y] of sides.flat()) ctx.lineTo(x, y);
+        ctx.closePath();
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.fill();
+      }
+      if (on?.stop && cut === undefined) {
+        const t = to - 0.012;
+        ctx.beginPath();
+        ctx.arc((1 - t) ** 2 * A.x + 2 * t * (1 - t) * cx + t * t * C.x, (1 - t) ** 2 * A.y + 2 * t * (1 - t) * cy + t * t * C.y, ctx.lineWidth / 2, 0, Math.PI * 2);
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.fill();
+      }
       // Round at the shoulder or hip, straight at the cuff.
       ctx.beginPath();
       ctx.arc(A.x, A.y, ctx.lineWidth / 2, 0, Math.PI * 2);
@@ -666,6 +726,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       ctx.stroke();
     }
   };
+  const cloths = new Set(worn.map((w) => w.on));
   const drawLeg = (s: 'L' | 'R') => {
     const l = s === 'L' ? pose.legL : pose.legR;
     const f = s === 'L' ? pose.footL : pose.footR;
@@ -690,22 +751,225 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
         ctx.stroke();
       }
     };
-    if (!art.legs) {
-      limb(l.a, l.mid, l.end, 0.042 * thick, color);
-      const t = px(f.toe);
-      ctx.lineTo(t.x, t.y);
+    const cast = !!pose.rest?.on.cast && pose.rest.on.up === s;
+    const worn: Dressed = art.cuffs && !cast ? dressLimb(limbPath(l), 'foot', art) : NOTHING;
+    const bareLeg = (foot: boolean, cut?: number) => {
+      if (cut !== undefined) partly(l, cut, 0.042 * thick, art.legs ? (far ? shade(art.legs, -0.18) : art.legs) : color, !!art.legs);
+      else if (!art.legs) {
+        limb(l.a, l.mid, l.end, 0.042 * thick, color);
+        const t = px(f.toe);
+        if (foot) ctx.lineTo(t.x, t.y);
+        ctx.stroke();
+      } else {
+        paints(art.legs, 0.042 * thick, false);
+        if (foot) paints(art.legs, 0.042 * thick, true);
+      }
+    };
+    const trousers = (cut?: number) => { if (art.trousers) sleeve(l, art.trousers, 0.058, far, line, worn, cut); };
+    /** The sole lies under the shoe: a strip along its lower edge from the side, all of it from below, nothing from above. */
+    const sole = () => {
+      if (!art.sole || o.shadow) return;
+      const [a, t] = [px(f.ankle), px(f.toe)];
+      const L = limbFrame(pose, 'foot', s);
+      const r = 0.025 * (art.footSize ?? 1) * Math.max(1, thick * 0.8) * M * a.k;
+      const up = px(add(f.ankle, mul(L.y, 0.05)));
+      const sin = dot(L.y, eyeFrom(f.ankle));
+      const long = Math.hypot(t.x - a.x, t.y - a.y);
+      const [ex, ey] = long > 1e-3 ? [(t.x - a.x) / long, (t.y - a.y) / long] : [0, 0];
+      let [nx, ny] = [up.x - a.x, up.y - a.y];
+      const side = (nx * ex + ny * ey) * Math.min(1, long / (pose.build.foot * M * a.k)) ** 2;
+      [nx, ny] = [nx - ex * side, ny - ey * side];
+      const n = Math.hypot(nx, ny) || 1;
+      [nx, ny] = [nx / n, ny / n];
+      const cut = -(0.3 * Math.sqrt(Math.max(0, 1 - sin * sin)) + sin) * r;
+      if (cut <= -r) return;
+      ctx.save();
+      const turn = Math.atan2(ey, ex);
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, r, turn + Math.PI / 2, turn + Math.PI * 1.5);
+      ctx.arc(t.x, t.y, r, turn - Math.PI / 2, turn + Math.PI / 2);
+      ctx.closePath();
+      ctx.clip();
+      const [mx, my] = [(a.x + t.x) / 2 + nx * cut, (a.y + t.y) / 2 + ny * cut];
+      const big = long + r * 4;
+      ctx.beginPath();
+      for (const [u, v] of [[-big, 0], [big, 0], [big, big], [-big, big]]) ctx.lineTo(mx - ny * u - nx * v, my + nx * u - ny * v);
+      ctx.closePath();
+      ctx.fillStyle = far ? shade(art.sole, -0.18) : art.sole;
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = line * 0.5;
       ctx.stroke();
-    } else {
-      paints(art.legs, 0.042 * thick, false);
-      paints(art.legs, 0.042 * thick, true);
-    }
-    if (art.trousers) sleeve(l, art.trousers, 0.058, far, line);
-    if (pose.rest?.on.cast && pose.rest.on.up === s) {
+      ctx.restore();
+    };
+    const shoe = () => { if (art.feet || (art.footSize ?? 1) !== 1) paints(art.feet ?? color, 0.05 * (art.footSize ?? 1) * Math.max(1, thick * 0.8), true); };
+    bareLeg(true);
+    if (cast) {
+      trousers();
       plaster(l, f);
       return;
     }
-    if (art.feet || (art.footSize ?? 1) !== 1) paints(art.feet ?? color, 0.05 * (art.footSize ?? 1) * Math.max(1, thick * 0.8), true);
-    limbParts('foot', s);
+    // Soles and buckles on the far side of the foot go behind it.
+    const middle = lerp3(f.ankle, f.toe, 0.5);
+    if (!worn.bands.length) {
+      trousers();
+      if (cloths.has('foot')) {
+        limbParts('foot', s, 'behind', middle);
+        // The foot stands on its sole.
+        const [a, t] = [px(f.ankle), px(f.toe)];
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(t.x, t.y);
+        ctx.strokeStyle = art.legs ? (far ? shade(art.legs, -0.18) : art.legs) : color;
+        ctx.lineWidth = 0.042 * thick * M * a.k;
+        ctx.stroke();
+      }
+      shoe();
+      sole();
+      limbParts('foot', s, 'front', middle);
+      return;
+    }
+    const under = worn.bands[0].under;
+    if (!under) trousers();
+    limbParts('foot', s, 'behind', middle);
+    // Which is nearer to us, the foot or the shaft? From the side neither: then they are one shape without a line between them.
+    const eye = eyeFrom(f.ankle);
+    const near = dot(norm(sub(f.toe, f.ankle)), eye) - dot(norm(sub(l.mid, f.ankle)), eye);
+    rings(worn.bands, {
+      far, front: near > 0, sole, seam: clamp((Math.abs(near) - 0.25) / 0.5, 0, 1),
+      edge: art.feet ? () => {
+        const [a, t] = [px(f.ankle), px(f.toe)];
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(t.x, t.y);
+        return 0.05 * (art.footSize ?? 1) * Math.max(1, thick * 0.8) * M * a.k;
+      } : undefined,
+      fill: art.feet && (far ? shade(art.feet, -0.18) : art.feet),
+      again: (cut) => { bareLeg(false, cut); if (!under) trousers(cut); },
+    });
+    if (under) trousers();
+    limbParts('foot', s, 'front', middle);
+  };
+  const eyeFrom = (p: Vec3): Vec3 => view.toEye?.(p) ?? view.n;
+
+  /**
+   * Rings round the end of a limb, drawn as real round pieces from any side: boot shafts with their rim, glove cuffs, bangles.
+   * The opening is seen only when it looks at us, and then the limb comes out of it. `edge` traces a shoe that makes one shape with them.
+   */
+  const o0 = o;
+  const rings = (bands: Band[], o: { far: boolean; shape?: () => void; /** Drawn on the shoe. */ sole?: () => void; front: boolean; seam: number; edge?: () => number; fill?: string; /** Draws the limb once more, as far as `cut` (0 to 1) or whole. */ again: (cut?: number) => void }) => {
+    type Ring = { x: number; y: number; r: number; flat: number; turn: number };
+    const shapes = bands.map((b) => {
+      const n = b.at.length - 1;
+      const p = b.at.map(px);
+      return { b, rings: p.map((q, i): Ring => {
+        const [u, v] = [Math.max(0, i - 1), Math.min(n, i + 1)];
+        const along = norm(sub(b.at[v], b.at[u]));
+        return { x: q.x, y: q.y, r: b.r[i] * M * q.k, flat: Math.abs(dot(along, eyeFrom(b.at[i]))), turn: Math.atan2(p[v].y - p[u].y, p[v].x - p[u].x) };
+      }) };
+    });
+    const last = bands[bands.length - 1];
+    const m = last.at.length - 1;
+    const open = dot(norm(sub(last.at[m], last.at[0])), eyeFrom(last.at[m]));
+    /** Adds the outline of one piece to the path. `round` closes its lower end with a ball: the heel of a boot. */
+    const trace = (list: Ring[], grow: number, round: boolean, k = 1, dx = 0, dy = 0) => {
+      list.forEach((q, i) => {
+        const r = q.r * k + grow;
+        ctx.moveTo(q.x + dx + Math.cos(q.turn) * r * (round && i === 0 ? 1 : q.flat), q.y + dy + Math.sin(q.turn) * r * (round && i === 0 ? 1 : q.flat));
+        ctx.ellipse(q.x + dx, q.y + dy, Math.max(0.01, round && i === 0 ? r : q.r * k * q.flat + grow), r, q.turn, 0, Math.PI * 2);
+        const w = list[i + 1];
+        if (!w) return;
+        const s = w.r * k + grow;
+        const pts = [[q.x - Math.sin(q.turn) * r, q.y + Math.cos(q.turn) * r], [w.x - Math.sin(w.turn) * s, w.y + Math.cos(w.turn) * s], [w.x + Math.sin(w.turn) * s, w.y - Math.cos(w.turn) * s], [q.x + Math.sin(q.turn) * r, q.y - Math.cos(q.turn) * r]];
+        // Always the same way round as the ellipses, so that together they are one filled area.
+        let area = 0;
+        for (let j = 0; j < 4; j++) { const [a, c] = [pts[j], pts[(j + 1) % 4]]; area += a[0] * c[1] - c[0] * a[1]; }
+        if (area < 0) pts.reverse();
+        pts.forEach(([x, y], j) => (j ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy)));
+        ctx.closePath();
+      });
+    };
+    const edge = line * 0.8;
+    const boot = !!o.edge;
+    const shoe = (grow: number, color: string) => {
+      if (!o.edge) return;
+      const w = o.edge();
+      ctx.lineWidth = w + grow * 2;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    };
+    // Everything in ink first, a little larger: one clean outline for shoe and shaft together.
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    shapes.forEach((s, i) => trace(s.rings, edge, boot && i === 0));
+    ctx.fill();
+    shoe(edge, INK);
+    const paint = (s: (typeof shapes)[number], i: number, seam: number) => {
+      const round = boot && i === 0;
+      if (seam > 0) {
+        ctx.beginPath();
+        trace(s.rings, edge * seam, round);
+        ctx.fillStyle = INK;
+        ctx.fill();
+      }
+      const flat = o0.shadow || shading < 0.05;
+      const base = tone2(s.b.color, flat ? 0 : -0.2 * shading, o.far);
+      ctx.beginPath();
+      trace(s.rings, 0, round);
+      ctx.fillStyle = base;
+      ctx.fill();
+      if (flat) return;
+      // A soft dark side and a light one, as on the body.
+      ctx.save();
+      ctx.clip();
+      const q = s.rings[0];
+      const reach = Math.max(...s.rings.map((v) => v.r));
+      for (const [k, color, off] of [[0.86, tone2(s.b.color, 0, o.far), 0.3], [0.1, tone2(s.b.color, 0.08 + s.b.shine * 0.3, o.far), 0.5]] as const) {
+        ctx.globalAlpha = shading;
+        ctx.beginPath();
+        trace(s.rings, 0, round, k, lit * reach * off * Math.abs(Math.sin(q.turn)), -reach * off * Math.abs(Math.cos(q.turn)));
+        ctx.fillStyle = color;
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+    const order = shapes.map((s, i) => ({ s, i }));
+    if (open < 0) order.reverse();
+    if (o.front) {
+      order.forEach(({ s, i }, k) => paint(s, i, k ? 0.8 : 0));
+      if (o.edge) {
+        if (o.seam > 0) shoe(edge * o.seam, INK);
+        shoe(0, o.fill!);
+        o.sole?.();
+      } else o.shape?.();
+    } else {
+      if (o.edge) shoe(0, o.fill!), o.sole?.();
+      else if (o.shape) {
+        o.shape();
+        ctx.fillStyle = INK;
+        ctx.beginPath();
+        shapes.forEach((s) => trace(s.rings, edge, false));
+        ctx.fill();
+      }
+      order.forEach(({ s, i }, k) => paint(s, i, k ? 0.8 : boot ? o.seam : 0));
+    }
+    if (open <= 0.02 || o0.shadow) return;
+    // We look into it: a dark ring, and the limb that comes out of it.
+    const top = shapes[shapes.length - 1].rings[m];
+    const lip = (grow: number) => { ctx.beginPath(); ctx.ellipse(top.x, top.y, Math.max(0.01, (top.r + grow) * top.flat), top.r + grow, top.turn, 0, Math.PI * 2); };
+    lip(-edge * 0.55);
+    ctx.fillStyle = shade(last.color, -0.62);
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = edge;
+    ctx.stroke();
+    // Below the edge only what the opening shows, above it the whole limb, in front of the boot.
+    ctx.save();
+    lip(-edge * 0.4);
+    ctx.clip();
+    o.again();
+    ctx.restore();
+    o.again(last.top);
   };
   const handFront = (s: 'L' | 'R') => {
     const a = s === 'L' ? pose.armL : pose.armR;
@@ -721,36 +985,57 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       limb(a.a, a.mid, a.end, w + (line / M) * 1.6, INK);
       ctx.stroke();
     }
-    const h = limb(a.a, a.mid, a.end, w, art.arms ? (far ? shade(art.arms, -0.18) : art.arms) : color);
-    ctx.stroke();
-    if (art.sleeves) sleeve(a, art.sleeves, 0.054, far, line);
-    const hand = art.hands ?? (art.arms || undefined);
-    ctx.fillStyle = hand ? (far ? shade(hand, -0.18) : hand) : color;
-    ctx.beginPath();
-    ctx.arc(h.x, h.y, 0.036 * M * h.k * (art.handSize ?? 1) * Math.max(1, thick * 0.85), 0, Math.PI * 2);
-    ctx.fill();
-    if (hand) {
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = line * 0.8;
+    const bare = (cut?: number) => {
+      if (cut !== undefined) return partly(a, cut, w, art.arms ? (far ? shade(art.arms, -0.18) : art.arms) : color, !!art.arms);
+      limb(a.a, a.mid, a.end, w, art.arms ? (far ? shade(art.arms, -0.18) : art.arms) : color);
       ctx.stroke();
+    };
+    bare();
+    const worn: Dressed = art.cuffs ? dressLimb(limbPath(a), 'hand', art) : NOTHING;
+    const cloth = (cut?: number) => { if (art.sleeves) sleeve(a, art.sleeves, 0.054, far, line, worn, cut); };
+    const h = px(a.end);
+    const fist = () => {
+      const hand = art.hands ?? (art.arms || undefined);
+      ctx.fillStyle = hand ? (far ? shade(hand, -0.18) : hand) : color;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, 0.036 * M * h.k * (art.handSize ?? 1) * Math.max(1, thick * 0.85), 0, Math.PI * 2);
+      ctx.fill();
+      if (hand) {
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = line * 0.8;
+        ctx.stroke();
+      }
+    };
+    if (!worn.bands.length) {
+      cloth();
+      fist();
+      limbParts('hand', s, 'front', a.end, true);
+      return;
     }
-    limbParts('hand', s);
+    const under = worn.bands[0].under;
+    if (!under) cloth();
+    // The hand is in front when it reaches toward us, and behind its cuff when the arm comes from our side.
+    const front = dot(sub(a.end, worn.bands[0].at[0]), eyeFrom(a.end)) > 0;
+    rings(worn.bands, { far, front, seam: 0, shape: fist, again: (cut) => { bare(cut); if (!under) cloth(cut); } });
+    if (under) cloth();
+    limbParts('hand', s, 'front', a.end, true);
   };
 
   /** Shoes, gloves and watches: placed by the end of the limb they are on. */
-  const limbParts = (on: 'hand' | 'foot', s: 'L' | 'R') => {
+  const limbParts = (on: 'hand' | 'foot', s: 'L' | 'R', half: 'behind' | 'front', middle: Vec3, all = false) => {
     for (const w of worn) {
       if (w.on !== on) continue;
       const L = limbFrame(pose, on, s);
+      const eye = eyeFrom(middle);
       const project = (p: Vec3) => {
         const q = add(L.at, add(mul(L.x, p[0]), add(mul(L.y, p[1]), mul(L.z, p[2]))));
         const t = px(q);
-        return { x: t.x, y: t.y, z: depth(q) * M };
+        return { x: t.x, y: t.y, z: dot(sub(q, middle), eye) * M };
       };
       const brush = brushFor(ctx, w, { R: M, line, ink: INK, pose, look, turn: 0, at: (az, h, off) => project(w.info.on(az, h, off)) });
       const solid = !w.def.draw && !w.def.behind && partSculpt(w, b, true);
-      if (solid) sketch(ctx, solid, { half: 'front', eps: Infinity, solid: o.shadow, line, ink: INK, lit, flat: shading < 0.05, project });
-      else if (w.def.draw) w.def.draw(brush);
+      if (solid) sketch(ctx, solid, { half, eps: all ? Infinity : 0.009 * M, solid: o.shadow, line, ink: INK, lit, flat: shading < 0.05, project });
+      else if (w.def.draw && half === 'front') w.def.draw(brush);
     }
   };
   /** One custom part: its own 2D drawing if it has one, or else its solid shape drawn as ink. */

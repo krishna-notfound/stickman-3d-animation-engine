@@ -142,7 +142,7 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
       skin: solidMaterial({ map: face, gloss: 0.05, rim: 0.05, lift: 0.55 }),
       solid: solidMaterial({ shine: true, vertexColors: true, gloss: 0.1, rim: 0.05 }),
       cloth: solidMaterial({ map: D.cloth, gloss: 0.05, rim: 0.05 }),
-      limb: solidMaterial({ vertexColors: true, gloss: 0.1, rim: 0.06 }),
+      limb: solidMaterial({ shine: true, vertexColors: true, gloss: 0.1, rim: 0.06 }),
       line: inkMaterial(),
       skirts: new Map<object, THREE.BufferGeometry>(),
     };

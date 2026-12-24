@@ -4,6 +4,7 @@ import { Composition, Folder } from 'remotion';
 import { Actions, CastSheet, GALLERY_FRAMES, Turnaround } from './sheets/Sheets';
 import { Heads, Options, Poses, Talking, Wardrobe } from './sheets/Studio';
 import { Loose, Pairs, Solo } from './sheets/Acting';
+import { WearSheet } from './sheets/Wear';
 import { Crowd } from './examples/Crowd';
 import { Invented } from './examples/Invented';
 
@@ -24,6 +25,7 @@ export const RemotionRoot: React.FC = () => (
       )))}
     </Folder>
     <Folder name="Sheets">
+      <Composition id="WearSheet" component={WearSheet as never} width={1950} height={900} fps={30} durationInFrames={300} defaultProps={{ style: '2d' as const, rows: [[{ style: 'tshirt' }, { style: 'trousers' }, { style: 'boots' }]] }} />
       <Composition id="Cast" component={CastSheet} width={1920} height={1320} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: false }} />
       <Composition id="Cast3D" component={CastSheet} width={1920} height={1320} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: true }} />
       <Composition id="Turnaround" component={Turnaround} width={1920} height={1080} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: false }} />

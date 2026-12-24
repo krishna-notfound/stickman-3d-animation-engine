@@ -12,7 +12,7 @@ import { add, lerp, mul, norm, sub, type Vec3 } from './math.ts';
 import { curve, LINE_PAINT, smooth, tone, type Paint, type Sculpt } from './solid/sculpt.ts';
 
 type Info = Pick<PartInfo, 'color' | 'accent' | 'options'> & { on?: PartInfo['on'] };
-interface Work { cloth?: ClothBrush; solid?: Sculpt; art?: Art; info?: Info; look: Look; layer: number; cover?: (open: number) => void }
+interface Work { cloth?: ClothBrush; solid?: Sculpt; art?: Art; info?: Info; look: Look; layer: number; /** What the piece is worn on. */ place?: 'head' | 'body' | 'hand' | 'foot'; cover?: (open: number) => void }
 export type Logo = 'star' | 'heart' | 'bolt' | 'cross' | 'circle' | 'diamond' | 'skull' | 'flower' | 'paw' | 'om' | ((ctx: CanvasRenderingContext2D) => void);
 
 const LOGOS: Record<string, (c: CanvasRenderingContext2D) => void> = {
@@ -54,6 +54,9 @@ export function tailor(w: Work) {
     s.slab(grow(0.0015), grow(-0.008 - up), LINE_PAINT, nu, nv);
   };
   const loop = (n: number, fn: (az: number) => Vec3) => curve(n - 1, (t) => fn((t * Math.PI * 2 * (n - 1)) / n));
+
+  /** A ring that belongs to an arm or leg. Suits can bring their own boots and cuffs, so it does not matter where the piece is worn. */
+  const ring = (on: 'hand' | 'foot', color: string, o: { from: number; to: number; radius: number; flare: number; shine: number; gap?: number }) => { if (art) (art.cuffs ??= []).push({ on, color, ...o }); };
 
   const T = {
     /** The wearer's chosen colours and any other options. */
@@ -279,12 +282,34 @@ export function tailor(w: Work) {
     /** Colour the arms down to `length` (1 is the wrist). */
     sleeves: (color = info.color, o: Omit<LimbCloth, 'color'> = {}) => (art && (art.sleeves = { color, ...o }), T),
     trousers: (color = info.color, o: Omit<LimbCloth, 'color'> = {}) => (art && (art.trousers = { color, ...o }), T),
-    /** Shoes. For boots or soles, add shapes with `solid` around the ankle. */
+    /** Boots: a shoe and a shaft that bends with the shin. `tall` is the height of the shaft in metres, `rim` the colour of its upper edge. Trousers go in, or fall over it with `tuck: false`. */
+    boots(color = info.color, o: { size?: number; tall?: number; radius?: number; flare?: number; rim?: string | false; shine?: number; tuck?: boolean; /** Colour of the sole, if it should differ. */ sole?: string } = {}) {
+      const { size = 1.45, tall = 0.165, radius = 0.036, flare = 0.012, rim = tone(color, 0.14), shine = 0.4 } = o;
+      if (art && o.tuck !== undefined) art.tuck = o.tuck;
+      T.shoes(color, size);
+      if (art && o.sole) art.sole = o.sole;
+      ring('foot', color, { from: -0.005, to: tall - 0.015, radius, flare, shine });
+      if (rim) ring('foot', rim, { from: tall - 0.03, to: tall, radius: radius + flare, flare: 0.002, shine: shine * 0.75 });
+      return T;
+    },
+    /** Shoes. For tall ones use `boots`; for soles and buckles add shapes with `solid` around the ankle. */
     shoes: (color = info.color, size = 1.3) => (art && (art.feet = color, art.footSize = size), T),
+    /** The sole of a shoe: a strip along the bottom, and all of it when the foot is seen from below. */
+    sole(color = info.accent) {
+      if (art) art.sole = color;
+      const k = (info.options.size as number | undefined) ?? 1.45;
+      if (s && !s.sketch && w.place === 'foot') s.ball([0, -0.012, 0.064], [0.04 * k, 0.017, 0.0745 * k], { color, ink: 0.6 }, { square: 0.25, detail: 20 });
+      return T;
+    },
     gloves: (color = info.color, size = 1.2) => (art && (art.hands = color, art.handSize = size), T),
-    /** A tube round the ankle or wrist, from the end of the limb upward, in metres. */
-    cuff(color = info.color, o: { from?: number; to?: number; radius?: number; flare?: number; shine?: number } = {}) {
+    /** A ring round the ankle or wrist, from the end of the limb upward, in metres. It bends with the limb and fits it. */
+    cuff(color = info.color, o: { from?: number; to?: number; radius?: number; flare?: number; shine?: number; /** The most room left round the limb. */ gap?: number } = {}) {
       const { from = 0.01, to = 0.1, radius = 0.033, flare = 0.004 } = o;
+      // On hands and feet it is part of the limb: it bends with it and fits it.
+      if (w.place === 'hand' || w.place === 'foot') {
+        ring(w.place, color, { from, to, radius, flare, shine: o.shine ?? 0.2, gap: o.gap });
+        return T;
+      }
       s?.lathe([[radius - 0.012, from], [radius, from], [radius + flare * 0.4, (from + to) / 2], [radius + flare, to], [radius - 0.008, to]], { color, ink: 0.7, shine: o.shine ?? 0.2 }, { loop: true, sides: 18 });
       return T;
     },

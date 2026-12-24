@@ -158,8 +158,10 @@ export function limbFrame(p: Pose, on: 'hand' | 'foot', s: 'L' | 'R', hand?: Vec
   const foot = s === 'L' ? p.footL : p.footR;
   const leg = s === 'L' ? p.legL : p.legR;
   const z = norm(sub(foot.toe, foot.ankle));
-  const up = sub(leg.mid, foot.ankle);
-  const y = Math.abs(dot(norm(up), z)) > 0.97 ? flat([0, 1, 0], z) : flat(up, z);
+  const up = norm(sub(leg.mid, foot.ankle));
+  // A foot stretched out along its shin still knows its upper side: the front of the body.
+  const line = clamp((Math.abs(dot(up, z)) - 0.9) / 0.09, 0, 1);
+  const y = flat([0, 1, 2].map((i) => up[i] + (F.z[i] + F.y[i] * 0.5) * line) as Vec3, z);
   return { at: foot.ankle, x: X(y, z), y, z };
 }
 
@@ -209,7 +211,7 @@ export function partSculpt(p: WornPart, b: Build, coarse = false): Sculpt | null
   if (!s) {
     s = new Sculpt(p.on === 'head' ? b.head : 1, p.on === 'head' ? headWarp(b) : undefined, p.info.look.art);
     // The 2D sketch needs far fewer triangles than the solid figure.
-    if (coarse) s.detail = 0.55;
+    if (coarse) [s.detail, s.sketch] = [0.55, true];
     p.def.sculpt(s, p.info);
     m.set(key, s);
   }

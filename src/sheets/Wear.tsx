@@ -1,0 +1,75 @@
+/** Sheets for looking at worn things: many poses at once, from any side, height and distance, in both styles. */
+import React, { useMemo } from 'react';
+import * as THREE from 'three';
+import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
+import { ThreeCanvas } from '@remotion/three';
+import { useThree } from '@react-three/fiber';
+import { character, Figure, FigureSettings, StageContext, type FigureStyle, type Vec3, type Wear } from '../engine';
+import { Lights } from '../demo/Stage';
+import { WEAR_POSES } from './wear-poses';
+
+export interface WearSheetProps {
+  style: FigureStyle;
+  /** One row for each list of things to wear. */
+  rows: Wear[][];
+  poses?: string[];
+  /** Turn of the figures, and height of the camera, in radians. Below 0 it looks up from below. */
+  yaw?: number; high?: number;
+  /** Middle of each picture above the feet, and its height, in metres. */
+  look?: number; span?: number;
+  /** Follow a foot or a hand instead. */
+  near?: 'foot' | 'hand' | 'head';
+  floor?: boolean; /** Neighbouring frames of each pose, such as [0, 2, 4]. */ steps?: number[];
+  cols?: number; build?: string; art?: object;
+}
+const Cam: React.FC<{ from: Vec3; to: Vec3; fov: number }> = ({ from, to, fov }) => {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  camera.fov = fov;
+  camera.near = 1;
+  camera.far = 60;
+  camera.position.set(...from);
+  camera.lookAt(...to);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  return null;
+};
+/** Every picture has its own small canvas, so keep a sheet at 15 pictures or fewer. */
+export const WearSheet: React.FC<WearSheetProps> = ({ style, rows, poses, yaw = 0, high = 0.1, look = 0.85, span = 1.9, near, cols, build, art, floor = true, steps }) => {
+  const later = useCurrentFrame();
+  const { width, height } = useVideoConfig();
+  const cells = useMemo(() => {
+    const list = poses ? poses.map((n) => WEAR_POSES.find((p) => p.name === n)!) : WEAR_POSES;
+    const looks = rows.map((wear) => character({ build: build as never, wear }));
+    return looks.flatMap((l) => list.flatMap((p) => (steps ?? [0]).map((d) => {
+      const { who, frame } = p.make({ look: l, facing: yaw, style });
+      return { name: d ? `${p.name} +${d}` : p.name, who, frame: frame + d };
+    })));
+  }, []);
+  const C = cols ?? Math.max(1, Math.round(cells.length / Math.max(1, rows.length)));
+  const R = Math.ceil(cells.length / C);
+  const [w, h] = [Math.floor(width / C), Math.floor(height / R)];
+  const D = 9;
+  return (
+    <AbsoluteFill style={{ backgroundColor: '#dfe6ea' }}>
+      {cells.map(({ name, who, frame }, i) => {
+        const f = frame + later;
+        const q = who.pose(f);
+        const m: Vec3 = near === 'foot' ? q.footR.ankle : near === 'hand' ? q.armR.end : near === 'head' ? q.headCenter : [q.hips[0], q.root[1] + look, q.hips[2]];
+        const from: Vec3 = [m[0], m[1] + Math.sin(high) * D, m[2] + Math.cos(high) * D];
+        return (
+          <div key={i} style={{ position: 'absolute', left: (i % C) * w, top: Math.floor(i / C) * h, width: w, height: h, overflow: 'hidden', boxSizing: 'border-box', border: '1px solid #9aa7b0' }}>
+            <ThreeCanvas width={w} height={h} shadows="soft" dpr={1} gl={{ antialias: true, toneMapping: THREE.NoToneMapping }}>
+              <Cam from={from} to={m} fov={(2 * Math.atan(span / 2 / D) * 180) / Math.PI} />
+              <StageContext.Provider value={{ camera: from, light: [-0.6, 1, 0.8], tint: '#ffffff' }}>
+                <Lights focus={m} span={3} />
+                {floor && high > 0 && <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[80, 80]} /><meshStandardMaterial color="#dcd3c2" roughness={1} /></mesh>}
+                <FigureSettings style={style} art={art}><Figure actor={who} frame={f} /></FigureSettings>
+              </StageContext.Provider>
+            </ThreeCanvas>
+            <div style={{ position: 'absolute', left: 5, top: 4, font: '600 15px Arial', color: '#33404a' }}>{name}</div>
+          </div>
+        );
+      })}
+    </AbsoluteFill>
+  );
+};

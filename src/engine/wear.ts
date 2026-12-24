@@ -19,7 +19,7 @@ export function wearing(look: Look): Worn3[] {
       const options = { ...w, color, accent: w.accent ?? def.accent ?? tone(color, -0.35) };
       const layer = def.layer ?? SLOTS[def.slot].layer;
       const part: PartDef = {
-        sculpt: def.make && ((s, p) => def.make!(tailor({ solid: s, info: p, look, layer }))),
+        sculpt: def.make && ((s, p) => def.make!(tailor({ solid: s, info: p, look, layer, place: SLOTS[def.slot].on }))),
         draw: def.draw, behind: def.behind, Solid: def.Solid, line: def.line, move: def.move, pivot: def.pivot,
       };
       // Sculpted shapes are cached for each description, so it has to be the same function every time.
@@ -33,7 +33,7 @@ export function wearing(look: Look): Worn3[] {
 const sculpts = new WeakMap<WearableDef, PartDef['sculpt']>();
 function sculptOf(def: WearableDef, layer: number): PartDef['sculpt'] {
   let f = sculpts.get(def);
-  if (!f) sculpts.set(def, (f = (s, p) => def.make!(tailor({ solid: s, info: p, look: p.look, layer }))));
+  if (!f) sculpts.set(def, (f = (s, p) => def.make!(tailor({ solid: s, info: p, look: p.look, layer, place: SLOTS[def.slot].on }))));
   return f;
 }
 
@@ -41,7 +41,7 @@ function sculptOf(def: WearableDef, layer: number): PartDef['sculpt'] {
 export function clothPainters(look: Look): { paint: (c: ClothBrush) => void; info: { color: string; accent: string; options: Record<string, unknown> } }[] {
   return wearing(look).filter((w) => w.on === 'body' && w.def.make).map((w) => ({
     info: { color: w.options.color, accent: w.options.accent, options: w.options },
-    paint: (c) => w.def.make!(tailor({ cloth: c, look, layer: 0 })),
+    paint: (c) => w.def.make!(tailor({ cloth: c, look, layer: 0, place: 'body' })),
   }));
 }
 
@@ -52,7 +52,7 @@ export function dressedArt(look: Look, shared?: Art): Art {
   let art = arts.get(look.wear);
   if (!art) {
     art = {};
-    for (const w of wearing(look)) w.def.make?.(tailor({ art, look, layer: 0, info: { ...w.options, options: w.options } }));
+    for (const w of wearing(look)) w.def.make?.(tailor({ art, look, layer: 0, place: w.on, info: { ...w.options, options: w.options } }));
     arts.set(look.wear, art);
   }
   return { ...shared, ...art, ...look.art };

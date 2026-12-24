@@ -12,10 +12,13 @@ import { dressedArt } from '../src/engine/wear.ts';
 import { wardrobeList } from '../src/engine/wardrobe.ts';
 import { Animal, fur, Person, Robot } from '../src/engine/person.ts';
 import { canFly, carriesBag } from '../src/engine/traits.ts';
-import { beanOf, drape, partSculpt, torsoFrame, wornParts } from '../src/engine/shape.ts';
+import { beanOf, drape, limbFrame, partSculpt, torsoFrame, wornParts } from '../src/engine/shape.ts';
 import { buildGear, buildSkull, buildTail } from '../src/engine/solid/head.ts';
 import { makeLimbs, poseLimbs, solidHand } from '../src/engine/solid/limbs.ts';
 import { buildOutfit, buildTorso } from '../src/engine/solid/torso.ts';
+import { dressLimb, limbPath } from '../src/engine/bands.ts';
+import { SLOTS } from '../src/engine/custom.ts';
+import { WEAR_POSES } from '../src/sheets/wear-poses.ts';
 import { COVERS, headAngles, headFrame, headSeen, type Berth } from '../src/engine/rest.ts';
 
 let failed = 0;
@@ -24,6 +27,7 @@ const check = (name: string, ok: boolean, detail: string) => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${detail}`);
 };
 const mm = (m: number) => `${(m * 1000).toFixed(1)} mm`;
+const limbFrameOf = (p: Pose, s: 'L' | 'R'): Vec3 => limbFrame(p, 'foot', s).y;
 const joints = (p: Pose): Vec3[] => [p.hips, p.torsoTop, p.headCenter, p.armL.mid, p.armL.end, p.armR.mid, p.armR.end, p.legL.mid, p.legL.end, p.legR.mid, p.legR.end];
 
 for (const style of Object.keys(GAITS) as WalkStyle[]) {
@@ -658,5 +662,74 @@ for (const [name, bed] of Object.entries({ hospital, home, bench })) for (const 
   const most = (go: (a: Actor) => void) => { const a = actor({ facing: FACE.cameraRight }); go(a); let worst = 0; for (let f = 1; f < 140; f++) { const [u, v] = [face(a.pose(f - 1)), face(a.pose(f))]; worst = Math.max(worst, Math.acos(Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2]))); } return (worst * 180) / Math.PI; };
   const [down, asleep] = [most((a) => { a.lieDown(10, { until: 90 }); }), most((a) => { const r = a.lieDown(10); a.sleep(r.down + 4); })];
   check('lying down and falling asleep: the face turns without a jump', down < 7 && asleep < 7, `${down.toFixed(1)} and ${asleep.toFixed(1)} degrees in one frame at most`);
+}
+// ---- worn things
+/** Is a point inside a closed mesh? Counts how often a ray to the outside goes through it. */
+const insideOf = (P: ArrayLike<number>, tris: number[], p: Vec3): boolean => {
+  const d: Vec3 = [0.5773, 0.6011, 0.5526];
+  let hits = 0;
+  for (let i = 0; i < tris.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k): Vec3 => [P[tris[i + k] * 3], P[tris[i + k] * 3 + 1], P[tris[i + k] * 3 + 2]]);
+    const [e, g] = [sub(b, a), sub(c, a)];
+    const h: Vec3 = [d[1] * g[2] - d[2] * g[1], d[2] * g[0] - d[0] * g[2], d[0] * g[1] - d[1] * g[0]];
+    const det = dot(e, h);
+    if (Math.abs(det) < 1e-14) continue;
+    const s = sub(p, a);
+    const u = dot(s, h) / det;
+    if (u < 0 || u > 1) continue;
+    const q: Vec3 = [s[1] * e[2] - s[2] * e[1], s[2] * e[0] - s[0] * e[2], s[0] * e[1] - s[1] * e[0]];
+    const v = dot(d, q) / det;
+    if (v >= 0 && u + v <= 1 && dot(g, q) / det > 0) hits++;
+  }
+  return hits % 2 === 1;
+};
+{
+  // Everything with shoes, in every pose: no part of the foot, leg or trouser may come out of the shoe or its shaft.
+  const shoes = wardrobeList().filter((w) => dressedArt(character({ wear: [{ style: w.id }] })).feet).map((w) => w.id);
+  let out = 0;
+  let worst = '';
+  let seen = 0;
+  let loose = 0;
+  let askew = 0;
+  for (const id of shoes) for (const legs of [{ style: 'trousers' }, { style: 'shorts' }, { style: 'trousers', wide: 1.9 }]) {
+    const look = character({ wear: [...(SLOTS[wardrobeList().find((w) => w.id === id)!.slot].on === 'foot' ? [legs] : []), { style: id }] });
+    const art = dressedArt(look);
+    const g = makeLimbs(art);
+    for (const w of WEAR_POSES) {
+      const { who, frame } = w.make({ look, facing: 0.6 });
+      const p = who.pose(frame);
+      poseLimbs(g, p, art);
+      const P = g.getAttribute('position').array;
+      const I = g.index!.array;
+      const rings: number[][] = [];
+      for (const n of g.userData.rings as number[]) { const from = rings.at(-1)?.[1] ?? 0; rings.push([from, from + (n - 1) * 14 * 6]); }
+      const piece = (k: number) => Array.from(I.slice(rings[k][0], rings[k][1]));
+      const cuffs = (art.cuffs ?? []).filter((c) => c.on === 'foot').length;
+      const total = rings.length;
+      for (const [s, foot, leg, shoe, limb] of [['L', p.footL, 6, 7, p.legL], ['R', p.footR, 8, 9, p.legR]] as const) {
+        const up = limbFrameOf(p, s);
+        const shaft = Array.from({ length: cuffs }, (_, i) => piece(total - cuffs * 2 + i * 2 + (s === 'L' ? 0 : 1)));
+        const solid = [piece(shoe), ...shaft];
+        const fit = dressLimb(limbPath(limb), 'foot', art);
+        const tall = fit.bands.length ? fit.bands[0] : undefined;
+        for (const v of new Set(piece(leg))) {
+          const q: Vec3 = [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]];
+          const under = dot(sub(q, foot.ankle), up) < 0 && dist(q, foot.ankle) < 0.05;
+          const within = tall && !tall.under && dist(q, tall.at[0]) < dist(tall.at[0], tall.at[tall.at.length - 1]) * 0.9;
+          if (!under && !within) continue;
+          seen++;
+          if (!solid.some((t) => insideOf(P, t, q))) { out++; worst = `${id} with ${legs.style}, ${w.name}`; }
+        }
+        for (const b of fit.bands) {
+          loose = Math.max(loose, ...b.r.map((r) => r - b.inner));
+          const path = limbPath(limb);
+          const [a, c] = [sub(b.at[b.at.length - 1], b.at[0]), sub(path[path.length - 4], path[path.length - 1])];
+          askew = Math.max(askew, Math.acos(Math.min(1, dot(a, c) / Math.hypot(...a) / Math.hypot(...c))));
+        }
+      }
+    }
+  }
+  check('feet stay inside their shoes, legs inside their boots, in every pose', shoes.length >= 5 && seen > 5000 && !out, `${out} of ${seen} points come out of ${shoes.length} kinds in ${WEAR_POSES.length} poses ${worst}`);
+  check('boot shafts and cuffs fit the leg and bend with the shin', loose < 0.0145 && askew < 0.45, `at most ${mm(loose)} of room, ${((askew * 180) / Math.PI).toFixed(0)} degrees off a bent shin`);
 }
 process.exit(failed ? 1 : 0);

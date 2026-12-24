@@ -7,11 +7,10 @@ import type { Pose, Side } from '../actor.ts';
 import { INK, type Art, type LimbCloth } from '../draw.ts';
 import { add, clamp, dot, lerp, len, mul, norm, sub, type Vec3 } from '../math.ts';
 import { cross, smooth } from './sculpt.ts';
-import { beanOf, torsoFrame, type Bean, type Frame } from '../shape.ts';
+import { beanOf, limbFrame, torsoFrame, type Bean, type Frame } from '../shape.ts';
+import { ARM, dressLimb, LEG, limbPath, SLEEVE, TROUSER, type Dressed } from '../bands.ts';
 
 const SIDES = 14;
-const ARM = 0.0205;
-const LEG = 0.0215;
 const STEPS = 22;
 
 /** Move a point out of the torso and head, so arms lie on the body instead of passing through it. */
@@ -59,25 +58,32 @@ const RINGS_HAND = 9;
 const RINGS_THUMB = 7;
 const RINGS_FOOT = 12;
 const RINGS_CLOTH = 3 + 14 + 1 + 3;
+const BAND_STEPS = 7;
+/** Closed at the bottom, up the outside, over the edge and a little way down inside. */
+const RINGS_BAND = 3 + BAND_STEPS + 1 + 3;
 const BASE = [RINGS_ARM, RINGS_HAND, RINGS_THUMB, RINGS_ARM, RINGS_HAND, RINGS_THUMB, RINGS_LEG, RINGS_FOOT, RINGS_LEG, RINGS_FOOT];
 
 /** Colour of each piece in LAYOUT, and whether it needs an outline of its own. */
-export function limbColors(art: Art): { color: string; ink: number }[] {
+export function limbColors(art: Art): { color: string; ink: number; shine?: number }[] {
   const line = art.inkColor ?? INK;
   const arm = art.arms || line;
   const leg = art.legs || line;
   const hand = art.hands ?? arm;
   const foot = art.feet ?? leg;
-  const bare = [arm, hand, hand, arm, hand, hand, leg, foot, leg, foot].map((color) => ({ color, ink: color === line ? 0 : 0.85 }));
+  const bare: { color: string; ink: number; shine?: number }[] = [arm, hand, hand, arm, hand, hand, leg, foot, leg, foot].map((color) => ({ color, ink: color === line ? 0 : 0.85 }));
   for (const [c, on] of [[art.sleeves, art.arms !== false], [art.trousers, art.legs !== false]] as const) if (c && on) bare.push({ color: c.color, ink: 0.85 }, { color: c.color, ink: 0.85 });
+  // Each cuff twice, left and right.
+  for (const c of cuffsOf(art)) for (let i = 0; i < 2; i++) bare.push({ color: c.color, ink: c.on === 'foot' && art.tuck === false ? 0.3 : 0.7, shine: c.shine });
   return bare;
 }
 
 const BASE_RINGS = BASE.reduce((s, n) => s + n, 0);
 const ARM_RINGS = 2 * (RINGS_ARM + RINGS_HAND + RINGS_THUMB);
 
-/** Sleeves and trousers are extra pieces after the bare limbs. */
-const layoutFor = (art: Art): number[] => [...BASE, ...(art.sleeves && art.arms !== false ? [RINGS_CLOTH, RINGS_CLOTH] : []), ...(art.trousers && art.legs !== false ? [RINGS_CLOTH, RINGS_CLOTH] : [])];
+/** Cuffs that have a limb to sit on, those of the hands first. */
+const cuffsOf = (art: Art) => (['hand', 'foot'] as const).flatMap((on) => ((on === 'hand' ? art.arms : art.legs) === false ? [] : (art.cuffs ?? []).filter((c) => c.on === on)));
+/** Sleeves and trousers are extra pieces after the bare limbs, then cuffs and shafts. */
+const layoutFor = (art: Art): number[] => [...BASE, ...(art.sleeves && art.arms !== false ? [RINGS_CLOTH, RINGS_CLOTH] : []), ...(art.trousers && art.legs !== false ? [RINGS_CLOTH, RINGS_CLOTH] : []), ...cuffsOf(art).flatMap(() => [RINGS_BAND, RINGS_BAND])];
 
 export function makeLimbs(art: Art = {}): THREE.BufferGeometry {
   const LAYOUT = layoutFor(art);
@@ -98,17 +104,22 @@ export function makeLimbs(art: Art = {}): THREE.BufferGeometry {
   g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(rings * SIDES * 3), 3).setUsage(THREE.DynamicDrawUsage));
   const color = new Float32Array(rings * SIDES * 3);
   const ink = new Float32Array(rings * SIDES);
+  const shine = new Float32Array(rings * SIDES);
   let v = 0;
   limbColors(art).forEach((p, i) => {
     const c = new THREE.Color(p.color);
     for (let k = 0; k < LAYOUT[i] * SIDES; k++, v++) {
       color.set([c.r, c.g, c.b], v * 3);
       ink[v] = p.ink;
+      shine[v] = p.shine ?? 0;
     }
   });
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
   g.setAttribute('ink', new THREE.BufferAttribute(ink, 1));
+  g.setAttribute('shine', new THREE.BufferAttribute(shine, 1));
   g.setIndex(idx);
+  // Rings of every piece, for checks.
+  g.userData.rings = LAYOUT;
   g.boundingSphere = new THREE.Sphere();
   return g;
 }
@@ -146,7 +157,7 @@ export function poseLimbs(g: THREE.BufferGeometry, pose: Pose, art: Art = {}): v
   const legR = LEG * thick;
   const palm = (art.handSize ?? 1) * Math.max(1, thick * 0.85);
   const shoe = (art.footSize ?? 1) * Math.max(1, thick * 0.8);
-  const legs: Vec3[][] = [];
+  const legs: { path: Vec3[]; on: Dressed }[] = [];
   const hidden = [art.arms === false, art.legs === false];
   const F = torsoFrame(pose);
   const B = beanOf(pose.build);
@@ -154,24 +165,50 @@ export function poseLimbs(g: THREE.BufferGeometry, pose: Pose, art: Art = {}): v
   const LAYOUT = layoutFor(art);
   const cloth: Ring[] = [];
   /** Cloth round a limb: wider than the limb, and a little wider still at its open end. */
-  const wrap = (path: Vec3[], c: LimbCloth, r: number, hint: Vec3) => {
-    const to = clamp(c.length ?? 0.9, 0.05, 1) * (path.length - 1) * 0.96;
+  const wrap = (path: Vec3[], c: LimbCloth, r: number, hint: Vec3, on: Dressed) => {
+    const to = Math.min(clamp(c.length ?? 0.9, 0.05, 1) * 0.96, on.stop ?? 1) * (path.length - 1);
     const pts = Array.from({ length: 15 }, (_, i): Vec3 => {
       const t = (to * i) / 14;
       const k = Math.min(path.length - 2, Math.floor(t));
       return add(mul(path[k], 1 - (t - k)), mul(path[k + 1], t - k));
     });
     const R = r * (c.wide ?? 1) * Math.max(1, thick);
-    tube(pts, (t) => R * (0.92 + 0.12 * t), cloth, hint, 0.35);
+    tube(pts, (t) => Math.max(R * (0.92 + 0.12 * t), (on.bell ?? 0) * smooth(t, 0.55, 0.85)), cloth, hint, 0.35);
   };
-  const bend = (a: Vec3, m: Vec3, e: Vec3) => {
-    // Same curve as the 2D style: one smooth line that passes near the joint.
-    const c: Vec3 = [0, 1, 2].map((i) => m[i] * 1.4 - (a[i] + e[i]) * 0.2) as Vec3;
-    return Array.from({ length: STEPS + 1 }, (_, i): Vec3 => {
-      const t = i / STEPS;
-      return add(mul(a, (1 - t) ** 2), add(mul(c, 2 * t * (1 - t)), mul(e, t * t)));
-    });
+  const cuffs = { hand: [] as Ring[][], foot: [] as Ring[][] };
+  /** Boot shafts, cuffs and bangles: closed rings that follow the limb, with a rolled upper edge. */
+  const bands = (path: Vec3[], where: 'hand' | 'foot', hint: Vec3): Dressed => {
+    const on = dressLimb(path, where, art);
+    // In the order of the design, which is the order of the colours.
+    const list = art.cuffs?.filter((c) => c.on === where) ?? [];
+    for (const c of list) {
+      const b = on.bands.find((q) => q.cuff === c)!;
+      const n = b.at.length - 1;
+      const at = (u: number): { c: Vec3; r: number } => { const k = Math.min(n - 1, Math.floor(u * n)); const f = u * n - k; return { c: add(mul(b.at[k], 1 - f), mul(b.at[k + 1], f)), r: lerp(b.r[k], b.r[k + 1], f) }; };
+      const rings: Ring[] = [];
+      let side = hint;
+      const ring = (u: number, r: number, slide = 0) => {
+        const dir = norm(sub(at(Math.min(1, u + 0.05)).c, at(Math.max(0, u - 0.05)).c));
+        side = sub(side, mul(dir, dot(side, dir)));
+        side = len(side) < 1e-3 ? norm(cross(dir, Math.abs(dir[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])) : norm(side);
+        rings.push({ c: add(at(u).c, mul(dir, slide)), a: mul(side, r), b: mul(cross(dir, side), r) });
+      };
+      const [lo, hi] = [at(0).r, at(1).r];
+      const sole = where === 'foot' && list[0] === c;
+      // The heel end of a boot is round, a cuff is straight.
+      ring(0, 0, sole ? -lo * 0.56 : 0.003);
+      ring(0, sole ? lo * 0.66 : b.inner * 0.9, sole ? -lo * 0.44 : 0.002);
+      ring(0, sole ? lo * 0.93 : lo - 0.002, sole ? -lo * 0.24 : -0.0005);
+      for (let i = 0; i <= BAND_STEPS; i++) ring(i / BAND_STEPS, at(i / BAND_STEPS).r);
+      ring(1, hi - 0.0022, 0.0022);
+      ring(1, Math.min(hi - 0.004, b.inner + 0.0012), -0.005);
+      ring(1, 0, -0.006);
+      cuffs[where].push(rings);
+    }
+    return on;
   };
+  // Same curve as the 2D style: one smooth line that passes near the joint.
+  const bend = (a: Vec3, mid: Vec3, end: Vec3) => limbPath({ a, mid, end }, STEPS);
   for (const s of ['L', 'R'] as const) {
     const arm = s === 'L' ? pose.armL : pose.armR;
     const path = bend(arm.a, arm.mid, arm.end).map((p, i) => {
@@ -184,7 +221,8 @@ export function poseLimbs(g: THREE.BufferGeometry, pose: Pose, art: Art = {}): v
     // Resting on the body can leave small corners. Ease them out.
     for (let k = 0; k < 3; k++) for (let i = 1; i < STEPS; i++) path[i] = add(mul(path[i], 0.5), mul(add(path[i - 1], path[i + 1]), 0.25));
     tube(path, () => armR, out, F.z);
-    if (art.sleeves && !hidden[0]) wrap(path, art.sleeves, 0.0275, F.z);
+    const worn = hidden[0] ? { bands: [] } : bands(path, 'hand', F.z);
+    if (art.sleeves && !hidden[0]) wrap(path, art.sleeves, SLEEVE, F.z, worn);
     const dir = norm(sub(hand, path[STEPS - 3]));
     // Thumb side: forward and a little inward.
     let up = add(mul(F.z, 1), mul(F.x, s === 'L' ? -0.5 : 0.5));
@@ -200,23 +238,27 @@ export function poseLimbs(g: THREE.BufferGeometry, pose: Pose, art: Art = {}): v
   for (const s of ['L', 'R'] as const) {
     const leg = s === 'L' ? pose.legL : pose.legR;
     const foot = s === 'L' ? pose.footL : pose.footR;
-    const path = bend(leg.a, leg.mid, add(leg.end, [0, Math.max(0, legR - LEG) + (art.feet ? 0.012 : 0), 0]));
-    tube(path, () => legR, out, F.x);
-    if (art.trousers && !hidden[1]) legs.push(path);
+    const up = limbFrame(pose, 'foot', s).y;
+    // In a shoe the leg gets thin and stops above the sole, on the upper side of the foot however it is turned.
+    const path = bend(leg.a, leg.mid, add(leg.end, art.feet ? mul(up, 0.007 * shoe) : [0, Math.max(0, legR - LEG), 0]));
+    tube(path, art.feet ? (t) => legR * (1 - 0.5 * smooth(t, 0.93, 1)) : () => legR, out, F.x);
+    if (!hidden[1]) legs.push({ path, on: bands(path, 'foot', F.x) });
     const along = sub(foot.toe, foot.ankle);
     const size = len(along);
     const f = norm(along);
-    let up = sub(leg.mid, foot.ankle);
-    up = sub(up, mul(f, dot(up, f)));
-    up = len(up) < 0.02 ? norm(cross(f, [1, 0, 0])) : norm(up);
     const side = cross(up, f);
     // A soft shoe: narrow at the heel, wide and round at the toe, flat on the floor.
     const mid = add(foot.ankle, add(mul(f, size * 0.5), mul(up, 0.0035 + 0.0255 * (shoe - 1))));
     egg(mid, f, mul(side, 0.0375 * shoe), mul(up, 0.0255 * shoe), size * 0.5 + 0.03 * shoe, RINGS_FOOT, out, (t) => 0.78 + 0.3 * smooth(t, 0.25, 0.8));
   }
 
-  if (art.trousers) for (const p of legs) wrap(p, art.trousers, 0.0295, F.x);
+  if (art.trousers) for (const p of legs) wrap(p.path, art.trousers, TROUSER, F.x, p.on);
   out.push(...cloth);
+  // Left and right of each cuff follow one another, as in `limbColors`.
+  for (const where of ['hand', 'foot'] as const) {
+    const half = cuffs[where].length / 2;
+    for (let i = 0; i < half; i++) out.push(...cuffs[where][i], ...cuffs[where][i + half]);
+  }
 
   const P = g.getAttribute('position') as THREE.BufferAttribute;
   const N = g.getAttribute('normal') as THREE.BufferAttribute;
