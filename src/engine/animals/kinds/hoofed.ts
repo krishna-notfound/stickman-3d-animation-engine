@@ -33,7 +33,7 @@ export const GOAT = mergeAnimal({
     reach: 0.2,
   },
   coat: { color: '#fbf6ee', paint: layers(whole('#8a5531', ['neck', 'head']), patches('#8a5531', { seed: 9, amount: 0.22, size: 0.17, on: ['trunk'] })), muzzle: '#fbf6ee', mark: 'blaze', ears: '#8a5531' },
-  face: { eye: [0.34, 0.42], eyeSize: 0.029, nose: [0.95, 0.009] },
+  face: { eye: [0.34, 0.36], eyeSize: 0.031, nose: [0.95, 0.009], front: 0.65, white: true },
   parts: {
     horns: { on: 'head', color: '#a08e78', accent: '#5e5048', sculpt: (s, i) => horns(s, [[0.03, 0.05, 0.035], [0.05, 0.14, 0.01], [0.075, 0.2, -0.07], [0.105, 0.205, -0.15]], 0.021, { color: i.color, tip: i.accent, from: 0.8, rings: 4 }) },
     beard: beard('#fbf6ee', [0, -0.02, 0.15]),
@@ -69,7 +69,7 @@ export const SHEEP = GOAT.extend({
     tail: { length: 0.12, angle: 1.1, curl: 0.2, thick: [0.045, 0.045, 0.03] },
   },
   coat: { color: '#3f3638', mark: null, muzzle: '#4b4143', ears: '#3f3638', belly: null, paint: layers(whole('#f7f0e2', ['trunk', 'neck', 'tail'])) },
-  face: { eyeColor: '#120d10' },
+  face: { eyeColor: '#120d10', white: true },
   parts: {
     horns: null, beard: null, wool: wool('#f7f0e2'),
     cap: { on: 'head', color: '#f7f0e2', sculpt: (s, i) => { for (const [x, y, z, r] of [[0, 0.085, 0.02, 0.05], [0.045, 0.07, -0.005, 0.044], [-0.045, 0.07, -0.005, 0.044], [0, 0.06, -0.04, 0.05]]) s.ball([x, y, z], r, { color: i.color, ink: 0.8 }, { detail: 9 }); } },
@@ -108,7 +108,7 @@ export const DEER = GOAT.extend({
     tail: { length: 0.15, angle: 0.7, curl: 0.2, thick: [0.03, 0.034, 0.016] }, reach: 0.25,
   },
   coat: { color: '#c57b3e', belly: '#fff3e0', muzzle: '#fff3e0', mark: null, ears: '#b06a32', tail: '#fff3e0', paint: layers(spots('#fff3e0', { rows: 13, size: 0.24, reach: 0.6, long: 0.7, on: ['trunk'] })) },
-  face: { eye: [0.36, 0.38], eyeSize: 0.034, tip: 0.02 },
+  face: { eye: [0.36, 0.34], eyeSize: 0.036, tip: 0.02, white: false, brows: false },
   parts: { horns: antlers(), beard: null },
 });
 export const DOE = DEER.extend({ kind: 'doe', size: 0.92, parts: { horns: null } });
@@ -136,7 +136,7 @@ export const PIG = mergeAnimal({
     reach: 0.16,
   },
   coat: { color: '#f4aeb0', muzzle: '#f4aeb0', ears: '#ea9296' },
-  face: { eye: [0.38, 0.45], eyeSize: 0.027 },
+  face: { eye: [0.38, 0.42], eyeSize: 0.03, front: 0.8, white: true },
   parts: {
     snout: { on: 'head', color: '#e98a90', accent: '#8f454c', sculpt: (s, i) => { s.ball([0, 0.004, 0.335], [0.076, 0.068, 0.022], { color: i.color }); bothSides((m) => s.ball(m([0.028, 0.008, 0.355]), [0.012, 0.02, 0.006], { color: i.accent, ink: 0 }, { detail: 8 })); } },
     curl: { on: 'hips', color: '#ea9296', sculpt: (s, i) => { const L = i.design.build.length; s.tube(Array.from({ length: 21 }, (_, k): Vec3 => { const t = k / 20; const a = t * Math.PI * 3.2; return [Math.sin(a) * 0.036, 0.07 + Math.cos(a) * 0.036, -L * 0.27 - t * 0.1]; }), (t) => 0.014 * (1 - 0.45 * t), { color: i.color }, { sides: 7 }); } },
@@ -181,7 +181,7 @@ export const CAMEL = mergeAnimal({
     reach: 0.42,
   },
   coat: { color: '#d8a566', muzzle: '#ecd0a2', tail: '#8c6238', ears: '#c08f52', belly: '#e6bf87' },
-  face: { eye: [0.3, 0.45], eyeSize: 0.036, nose: [0.94, 0.012], brows: true },
+  face: { eye: [0.3, 0.45], eyeSize: 0.044, nose: [0.94, 0.012], brows: true, white: true, front: 0.7 },
   parts: {
     hump: camelHump('#d8a566', 0.0),
     crown: { on: 'head', color: '#8c6238', sculpt: (s, i) => locks(s, [-0.04, 0, 0.04].map((x): Vec3 => [x, 0.075, 0.03]), (k) => [(k - 1) * 0.03, 0.05, -0.05], 0.034, i.color) },

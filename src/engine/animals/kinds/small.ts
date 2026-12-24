@@ -2,7 +2,7 @@
 import { mergeAnimal, young } from '../design.ts';
 import { belly, layers } from './coats.ts';
 import { legs } from './bits.ts';
-import { CAT, TIGER } from './cats.ts';
+import { CAT, TIGER, whiskers } from './cats.ts';
 
 export const BEAR = TIGER.extend({
   kind: 'bear', size: 1.12,
@@ -20,7 +20,8 @@ export const BEAR = TIGER.extend({
     tail: { length: 0.09, angle: 0.6, curl: 0, thick: [0.05, 0.05, 0.035] },
   },
   coat: { color: '#7d4f35', belly: null, muzzle: '#d9ab7c', ears: '#6a412b', paint: null },
-  face: { eye: [0.42, 0.45], eyeSize: 0.036, tip: 0.042, noseColor: '#241a1d' },
+  face: { eye: [0.42, 0.45], eyeSize: 0.04, tip: 0.044, noseColor: '#241a1d', brows: true },
+  parts: { whiskers: null },
 });
 export const BLACK_BEAR = BEAR.extend({ kind: 'sloth bear', size: 0.95, coat: { color: '#3a3336', ears: '#2c2629', muzzle: '#cdb291', paint: (place, u, v) => (place === 'neck' && v < 0.2 && Math.abs(u - 0.2 - v * 0.9) < 0.09 ? '#f0dfc0' : null) }, build: { foot: { color: '#2c2629' } } });
 
@@ -81,6 +82,7 @@ export const RABBIT = CAT.extend({
   },
   coat: { color: '#efe7dc', belly: '#ffffff', muzzle: '#ffffff', ears: '#e4d8c8', tail: '#ffffff', paint: null },
   face: { eye: [0.42, 0.25], eyeSize: 0.0165, tip: 0.0075, noseColor: '#e38a93', front: 0.35 },
+  parts: { whiskers: whiskers([0.024, -0.008, 0.102], 0.055) },
 });
 
 export const MOUSE = RABBIT.extend({
@@ -92,4 +94,5 @@ export const MOUSE = RABBIT.extend({
   },
   coat: { color: '#9c97a3', belly: '#e6dfe4', muzzle: '#c9c0c8', ears: '#8c8794', tail: '#e0a3a6' },
   face: { eye: [0.44, 0.4], eyeSize: 0.016, tip: 0.0095 },
+  parts: { whiskers: whiskers([0.014, -0.01, 0.115], 0.05) },
 });

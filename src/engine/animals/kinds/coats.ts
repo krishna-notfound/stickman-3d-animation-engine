@@ -38,7 +38,7 @@ export const whole = (color: string, on: readonly CoatPlace[]): CoatLayer => (pl
 
 /** Light underside. `wide` is how far it reaches up the sides, 0 to 1. */
 export const belly = (color: string, o: { wide?: number } & Places = {}): CoatLayer => (place, u, v) =>
-  has(o, ['trunk', 'neck'], place) && down(v) > 1 - (o.wide ?? 0.3) + 0.022 * wave(u * 2.6, 1) ? color : null;
+  has(o, ['trunk', 'neck'], place) && (place !== 'trunk' || u > 0.1) && down(v) > 1 - (o.wide ?? 0.3) + 0.022 * wave(u * 2.6, 1) ? color : null;
 
 /** Dark back, like a blanket. `deep` is how far it hangs down the sides, 0 to 1. */
 export const back = (color: string, o: { deep?: number; from?: number; to?: number } & Places = {}): CoatLayer => (place, u, v) => {

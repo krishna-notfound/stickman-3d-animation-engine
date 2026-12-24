@@ -4,7 +4,7 @@ import type { Actor } from '../actor.ts';
 import { Creature, type Point } from './creature.ts';
 import { ringAt } from './design.ts';
 import { waveAt, type LegName } from './gaits.ts';
-import { boneAt, onBone, spin, turnBone, type AnimalLeg, type AnimalPose, type Bone, type Station } from './pose.ts';
+import { boneAt, cross, onBone, spin, turnBone, type AnimalLeg, type AnimalPose, type Bone, type Station } from './pose.ts';
 
 const UP: Vec3 = [0, 1, 0];
 const TRUNK = 25;
@@ -271,7 +271,8 @@ export abstract class Quadruped extends Creature {
       const at = add(add(mul(root, (1 - q) ** 2), mul(c1, 2 * q * (1 - q))), mul(poll, q * q));
       const dir = add(mul(sub(c1, root), 2 * (1 - q)), mul(sub(poll, c1), 2 * q));
       const [m, half, up, dn] = ringAt(b.neck.rings, q);
-      const s = boneAt(at, dir, norm(lerp3(W.y, head.y, q * 0.6)));
+      // Built from its left side, which stays true when a camel holds its neck upright.
+      const s = boneAt(at, dir, cross(norm(dir), lerp3(W.x, head.x, q * 0.6)));
       return { ...s, at: onBone(s, 0, m * z, 0), half: half * z, up: up * z, down: dn * z };
     });
 

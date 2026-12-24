@@ -66,7 +66,7 @@ export const COW = mergeAnimal({
     color: '#fbf6ee', muzzle: '#f0b3a6', tail: '#2f282c',
     paint: layers(whole('#fbf6ee', ['tail']), patches('#2f282c', { seed: 4, amount: 0.5, size: 0.17, on: ['trunk', 'neck'] }), (place, u, v) => (place === 'head' && u < 0.6 && Math.abs(v - 0.5) > 0.07 && v > 0.12 && v < 0.88 ? '#2f282c' : null)),
   },
-  face: { eye: [0.34, 0.42], eyeSize: 0.05, white: true, nose: [0.95, 0.017], noseColor: '#8a4c48' },
+  face: { eye: [0.34, 0.42], eyeSize: 0.05, white: true, front: 0.6, nose: [0.95, 0.017], noseColor: '#8a4c48' },
   parts: { horns: cattleHorns([[0.075, 0.07, 0.02], [0.16, 0.1, 0.02], [0.2, 0.19, 0.04]], 0.03), udder: udder() },
 });
 

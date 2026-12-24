@@ -39,13 +39,13 @@ export const ELEPHANT = mergeAnimal({
       rings: [[-0.3, 0.02, 0.18, 0.16, 0.2], [-0.12, 0.05, 0.34, 0.3, 0.36], [0.2, 0.03, 0.38, 0.32, 0.38], [0.5, 0.01, 0.31, 0.25, 0.3], [0.78, 0, 0.24, 0.2, 0.2], [1, 0, 0.19, 0.18, 0.17], [1.06, 0, 0.16, 0.15, 0.14]],
       jaw: [0.32, 0.86, 0.13],
     },
-    ears: { at: [0.02, 0.8], length: 0.74, wide: 0.4, up: -2.45, out: 0.75, shape: 'fan' },
+    ears: { at: [-0.1, 0.8], length: 0.74, wide: 0.4, up: -2.45, out: 0.75, shape: 'fan' },
     tail: { length: 1.0, angle: 1.35, curl: 0.15, thick: [0.06, 0.035, 0.025], tuft: [0.2, 0.06] },
     nose: { length: 1.55, thick: [0.185, 0.07] },
     reach: 0.42,
   },
   coat: { color: '#8d929f', belly: '#9aa0ad', tail: '#4c4e59', ears: '#868b99' },
-  face: { eye: [0.36, 0.2], eyeSize: 0.05, brows: true },
+  face: { eye: [0.42, 0.3], eyeSize: 0.068, brows: true, white: true, front: 0.7 },
   parts: { domes: domes('#8d929f'), tusks: tusks(0.5) },
 });
 
