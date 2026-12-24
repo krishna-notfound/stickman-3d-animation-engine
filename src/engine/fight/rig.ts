@@ -120,6 +120,7 @@ export class Fighter {
   private feet: Record<Side, Track<FootAt>>;
   private knees: Record<Side, Track<Vec3>>;
   private pulses: Pulse[] = [];
+  private faces: { t: number; e: string; accent: number }[] = [];
   private cache = new Map<number, Bones>();
   private seed: number;
 
@@ -215,11 +216,14 @@ export class Fighter {
     this.roots.add({ t0, t1, to: typeof to === 'function' ? (t: number) => at(to(t)) : at(to), ease, arc: 0 });
     return this.touch();
   }
+  /** An expression from a frame on. It is given to the actor at the end, so an interrupted plan leaves no trace. */
+  face(e: string, t: number, accent = 1): this { this.faces.push({ t, e, accent }); return this; }
   /** Forget everything planned from `t` on. What runs at that moment is taken over by whatever is written next. */
   cut(t: number): this {
     for (const k of Object.values(this.parts)) k.cut(t);
     this.roots.cut(t);
     for (const s of ['L', 'R'] as const) for (const k of [this.hands, this.elbows, this.feet, this.knees]) k[s].cut(t);
+    this.faces = this.faces.filter((q) => q.t < t);
     this.pulses = this.pulses.filter((p) => p.t < t).map((p) => (p.t + p.in + p.hold + p.out > t && p.cut === undefined ? { ...p, cut: t } : p));
     return this.touch();
   }
@@ -227,11 +231,12 @@ export class Fighter {
   mark(): () => void {
     const parts = Object.values(this.parts).map((k) => [k, k.copy()] as const);
     const more = [this.roots, ...(['L', 'R'] as const).flatMap((s) => [this.hands[s], this.elbows[s], this.feet[s], this.knees[s]])].map((k) => [k as Track<unknown>, k.copy() as Go<unknown>[]] as const);
-    const [pulses, lead, down, free, stance] = [[...this.pulses], this.lead, this.down, this.free, this.stance];
+    const [pulses, faces, lead, down, free, stance] = [[...this.pulses], [...this.faces], this.lead, this.down, this.free, this.stance];
     return () => {
       for (const [k, l] of parts) k.list = [...l];
       for (const [k, l] of more) k.list = [...l];
       this.pulses = [...pulses];
+      this.faces = [...faces];
       Object.assign(this, { lead, down, free, stance });
       this.touch();
     };
@@ -306,7 +311,8 @@ export class Fighter {
       const most = ankle[1] + Math.sqrt(Math.max(0.03, (b.leg * 1.985) ** 2 - across ** 2));
       drop = Math.max(drop, (joint[1] - most) * f.g);
     }
-    hips = [hips[0], Math.max(hips[1] - drop, root[1] + 0.1), hips[2]];
+    // Not lower than a deep lunge: past that the foot is dragged along.
+    hips = [hips[0], Math.max(hips[1] - Math.min(drop, 0.15), root[1] + 0.1), hips[2]];
     c.hips = hips;
     c.top = add(hips, mul(trunk.u, b.torso * squash));
     const neckFrame = tilted(flipped(body, lean * 0.6 + v('neckF')), sway * 0.6 + v('neckR'));
@@ -400,9 +406,9 @@ export class Fighter {
         ik = twoBone(a, low(add(ik.end, by), 0.022), b.leg, b.leg, pole, 1.1);
       }
       // Pulled off its place by a blow: it is dragged, it does not stand.
-      const drags = f.g >= 1 && dist(ik.end, ankle) > 0.0005;
       ankle = ik.end;
       const toe = low(add(ankle, mul(f.d, b.foot)), 0.022);
+      const drags = f.g >= 1 && dist(toe, f.p) > 0.001;
       return { limb: { a, mid: low(ik.mid, 0.03), end: ankle }, foot: { ankle, toe, planted: !drags && this.planted(s, t), floor: this.actor.groundAt(ankle[0], ankle[2]) } };
     };
     const [L, R] = [leg('L'), leg('R')];
@@ -433,8 +439,11 @@ export class Fighter {
   }
   /** Take part from `from` until `until`; then the actor goes on from where this one stands. */
   hold(until: number, o: { in?: number; out?: number } = {}): this {
+    for (const q of this.faces) this.actor.face(q.e, q.t, q.accent);
+    if (this.foe) this.actor.lookAt(this.foe.actor, this.start - 4);
     const c = this.bones(until);
-    const foot = (s: Side) => { const f = c.feet[s]; return { heel: [f.p[0] - f.d[0] * this.build.foot, 0, f.p[2] - f.d[2] * this.build.foot] as Vec3, yaw: yawOf(f.d) }; };
+    // The ball of the foot stays, the heel comes down.
+    const foot = (s: Side) => { const f = this.footAt(s, until); const y = yawOf(f.d); return { heel: [f.p[0] - Math.sin(y) * this.build.foot, 0, f.p[2] - Math.cos(y) * this.build.foot] as Vec3, yaw: y }; };
     this.actor.perform({ from: this.start, in: o.in ?? 7, until, out: o.out ?? 14, core: (t) => this.core(t), pose: (p, t, w) => this.pose(p, t, w), end: { at: [c.root[0], c.root[2]], yaw: c.yaw, L: foot('L'), R: foot('R') } });
     return this;
   }

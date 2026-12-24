@@ -53,7 +53,7 @@ export function travel(a: Fighter, t: number, to: Spot, o: { style?: 'stalk' | '
   const D = Math.hypot(to[0] - from[0], to[1] - from[2]);
   if (D < 0.03) return t;
   const g = { stalk: { step: 0.42, f: 11, lift: 0.05, lean: 0.12, low: 0.07 }, walk: { step: 0.55, f: 11, lift: 0.06, lean: 0.05, low: 0.02 }, run: { step: 0.85, f: 6, lift: 0.18, lean: 0.3, low: 0.06 }, dash: { step: 1.15, f: 4.5, lift: 0.16, lean: 0.55, low: 0.13 } }[style];
-  const n = Math.max(2, Math.round(D / g.step) + 1);
+  const n = Math.max(2, Math.ceil(D / g.step - 0.1) + 1);
   const F = o.frames ? o.frames / n : g.f;
   const end = t + n * F;
   const dir = Math.atan2(to[0] - from[0], to[1] - from[2]);

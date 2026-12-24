@@ -58,7 +58,7 @@ function landing(b: Fighter, t: number, d: Vec3, slide: number): number {
     b.hand(h, t - 1, t + 4 + i, { right: h === 'front' ? -0.46 : 0.46, up: 0.55, forward: 0.2 }, { ease: 'out' }).hand(h, t + 5 + i, t + 11 + i, { right: h === 'front' ? -0.4 : 0.36, up: h === 'front' ? 0.56 : 0.3, forward: -0.09 }, { ease: 'in' });
   });
   b.down = true;
-  b.actor.face(OUCH, t, 1.6).face('dizzy', t + 12, 0);
+  b.face(OUCH, t, 1.6).face('dizzy', t + 12, 0);
   return t + hop + 10;
 }
 
@@ -68,7 +68,7 @@ function shoulder(high: boolean) {
     if (c.missed) return empty(c);
     const H = c.hit;
     b.cut(H);
-    b.actor.face('shock', H, 1.2);
+    b.face('shock', H, 1.2);
     const yaw = a.value('yaw', H);
     const p = a.rootAt(H);
     const q = b.rootAt(H);
@@ -115,7 +115,7 @@ defineMove('spin throw', {
     if (c.missed) return empty(c);
     const H = c.hit;
     b.cut(H);
-    b.actor.face('shock', H, 1.4);
+    b.face('shock', H, 1.4);
     const yaw = a.value('yaw', H);
     const start = H + 10;
     const turns = 2;
@@ -154,7 +154,7 @@ defineMove('spin throw', {
     const d = flat(go);
     b.cut(out);
     const r = launch(b, out, d, { dist: 2.3, air: 20, power: 0.95, by: a.name, shape: 'arch' });
-    b.actor.face('dizzy', r.land + 6, 0);
+    b.face('dizzy', r.land + 6, 0);
     a.cut(out);
     a.key('yaw', out, out + 10, w + near(0, yawOf(d) - w), 'out').set(out, out + 5, { lean: 0.3, look: 0.6 }, 'out');
     for (const h of HALVES) a.hand(h, out, out + 5, { right: h === 'front' ? -0.2 : 0.2, up: 0.5, forward: 0.5 }, { ease: 'out' });
@@ -171,7 +171,7 @@ defineMove('lift', {
     if (c.missed) return empty(c);
     const H = c.hit;
     b.cut(H);
-    b.actor.face('shock', H, 1.4);
+    b.face('shock', H, 1.4);
     const [up, go] = [H + 16, H + 36];
     const p = a.rootAt(H);
     const yaw = b.value('yaw', H);
@@ -193,9 +193,9 @@ defineMove('lift', {
     a.pulse('h', up + 6, -0.05, 4, 2, 5, 'inOut');
     a.set(go - 8, go - 3, { lean: -0.3, h: a.build.hip - 0.12 }).set(go - 3, go + 2, { lean: 0.5, h: a.build.hip - 0.05 }, 'in');
     b.cut(go);
-    b.actor.face(OUCH, go, 1);
+    b.face(OUCH, go, 1);
     const r = launch(b, go, c.dir, { dist: 1.9, air: 19, power: 1, by: a.name, shape: 'arch' });
-    b.actor.face('dizzy', r.land + 6, 0);
+    b.face('dizzy', r.land + 6, 0);
     a.cut(go + 0.5);
     for (const h of HALVES) a.hand(h, go, go + 4, { right: h === 'front' ? -0.16 : 0.16, up: 0.62, forward: 0.46 }, { ease: 'out' });
     a.key('look', go, go + 5, 1);
@@ -210,7 +210,7 @@ defineMove('suplex', {
     if (c.missed) return empty(c);
     const H = c.hit;
     b.cut(H);
-    b.actor.face('shock', H, 1.4);
+    b.face('shock', H, 1.4);
     const p = a.rootAt(H);
     a.set(H, H + 8, { h: a.build.hip * 0.62, lean: 0.3, hip: 0, twist: 0, look: 0 }).set(H + 8, H + 20, { h: a.build.hip * 0.86, lean: -0.85, neckF: -0.3 }, 'inOut').go(H + 6, H + 18, ahead(p, c.dir, 0.16));
     const d = mul(c.dir, -1);
@@ -237,9 +237,9 @@ defineAnswer('wall', { down: true, words: ['hits the wall', 'against the wall', 
   const d = drift(b, a, hit);
   const p = b.rootAt(t);
   // The nearest wall on the way.
-  const found = (b.place.walls ?? []).map((w) => { const n = flat(w.facing); const v = -(d[0] * n[0] + d[2] * n[2]); const far = ((p[0] - w.at[0]) * n[0] + (p[2] - w.at[2]) * n[2] - lies(b) - 0.02) / Math.max(1e-4, v); return { n, v, far }; }).filter((w) => w.v > 0.25 && w.far > 0.15 && w.far < 5).sort((x, y) => x.far - y.far)[0];
+  const found = (b.place.walls ?? []).map((w) => { const n = flat(w.facing); const v = -(d[0] * n[0] + d[2] * n[2]); const far = ((p[0] - w.at[0]) * n[0] + (p[2] - w.at[2]) * n[2] - b.build.head * 0.72) / Math.max(1e-4, v); return { n, v, far }; }).filter((w) => w.v > 0.25 && w.far > 0.15 && w.far < 5).sort((x, y) => x.far - y.far)[0];
   b.cut(t);
-  b.actor.face(OUCH, t, 1.6);
+  b.face(OUCH, t, 1.6);
   if (!found) { const r = launch(b, t, d, { dist: 1 + 1.6 * hit.power, power: hit.power, by: hit.by }); return { free: r.still, hits: r.hits }; }
   const T = Math.max(6, Math.round(found.far * 6));
   const on = t + T;
@@ -247,16 +247,16 @@ defineAnswer('wall', { down: true, words: ['hits the wall', 'against the wall', 
   const yaw = near(b.value('yaw', t), yawOf(found.n));
   const y0 = b.bones(t).hips[1] - p[1];
   still(b, t);
-  b.go(t, on, to, 'linear').key('yaw', t, on, yaw).set(t, t + 3, { lean: 0.5 }, 'out').set(on - 3, on, { lean: 0, flip: 0, neckF: -0.1 }, 'in');
+  b.go(t, on, to, 'linear').key('yaw', t, on, yaw).set(t, t + 3, { lean: 0.5 }, 'out').set(on - 3, on, { lean: -0.08, flip: 0, neckF: 0.35 }, 'in');
   b.key('h', t, t + 0.01, (f) => { const u = clamp(f - t, 0, T); return lerp(y0, 0.74, u / T) + (G / 2) * u * (T - u); }, 'linear');
   limp(b, t, t + 4);
   // Flat against it for a moment, then down along it until they sit.
   b.pulse('squash', on - 0.5, -0.1, 1.5, 2, 6);
   HALVES.forEach((h, i) => { b.hand(h, on - 2, on + 1, { right: h === 'front' ? -0.44 : 0.44, up: 0.62, forward: -0.04 }, { ease: 'out' }); b.foot(h, on - 2, on + 1, b.legAt(h, 0.16, -0.62, 0.06, [0.4, -0.8, 0.6])); b.hand(h, on + 9, on + 21 + i * 2, { right: h === 'front' ? -0.26 : 0.26, up: -0.02, forward: 0.12 }); b.foot(h, on + 6, on + 19 + i, b.legAt(h, 0.12 + 0.04 * i, -0.02, 0.62, [0.4, 1, 0.3]), { knee: [0.3, 1, 0.2] }); });
   b.key('h', on, on + 0.01, 0.74, 'linear').key('h', on + 5, on + 18, 0.11, 'fall').go(on + 5, on + 18, ahead([to[0], 0, to[1]], found.n, 0.1)).set(on + 8, on + 22, { lean: 0.12, neckF: 0.4, headPitch: 0.25, headRoll: 0.2 });
-  b.actor.face('dizzy', on + 10, 0);
+  b.face('dizzy', on + 10, 0);
   b.down = true;
-  const at = add(b.bodyAt(on, 0.6), mul(found.n, -lies(b)));
+  const at = add(b.bodyAt(on, 0.6), mul(found.n, -b.build.head * 0.72));
   return { free: on + 26, hits: [{ frame: on, at, dir: mul(found.n, -1), power: clamp(hit.power * 1.05, 0, 1), kind: 'crash', by: hit.by, on: b.name }, { frame: on + 18, at: add(b.rootAt(on + 18), [0, 0.02, 0]), dir: [0, -1, 0], power: 0.25, kind: 'fall', by: hit.by, on: b.name }] };
 } });
 defineAnswer('table', { down: true, words: ['through the table', 'crashes through the table', 'onto the table'], perform: (b, a, hit) => {
@@ -264,7 +264,7 @@ defineAnswer('table', { down: true, words: ['through the table', 'crashes throug
   const p = b.rootAt(t);
   const table = [...(b.place.tables ?? [])].sort((x, y) => Math.hypot(x.at[0] - p[0], x.at[2] - p[2]) - Math.hypot(y.at[0] - p[0], y.at[2] - p[2]))[0];
   b.cut(t);
-  b.actor.face('shock', t, 1.8);
+  b.face('shock', t, 1.8);
   if (!table) { const r = launch(b, t, drift(b, a, hit), { dist: 1 + 1.6 * hit.power, power: hit.power, by: hit.by }); return { free: r.still, hits: r.hits }; }
   const v = sub(table.at, p);
   const far = Math.hypot(v[0], v[2]);
@@ -275,6 +275,6 @@ defineAnswer('table', { down: true, words: ['through the table', 'crashes throug
   b.key('h', on + 1, on + 9, lies(b), 'fall').set(on + 1, on + 5, { lean: 0.5, neckF: 0.3 }, 'out').set(on + 7, on + 12, { lean: 0, neckF: 0 });
   HALVES.forEach((h) => { b.foot(h, on, on + 5, b.legAt(h, 0.14, -0.42, 0.46, [0.2, 0.3, 1]), { ease: 'out' }).foot(h, on + 9, on + 16, b.legAt(h, 0.12, -0.64, 0.02, [0.5, -0.3, 1]), { ease: 'in', knee: [0.5, 0, 1] }); b.hand(h, on, on + 5, { right: h === 'front' ? -0.4 : 0.4, up: 0.6, forward: 0.3 }, { ease: 'out' }).hand(h, on + 9, on + 15, { right: h === 'front' ? -0.4 : 0.36, up: 0.4, forward: -0.09 }, { ease: 'in' }); });
   b.pulse('squash', on + 8, -0.12, 1.5, 1, 6);
-  b.actor.face(OUCH, on, 1.5).face('dizzy', on + 16, 0);
+  b.face(OUCH, on, 1.5).face('dizzy', on + 16, 0);
   return { free: on + 18, hits: [{ frame: on, at: [table.at[0], b.rootAt(on)[1] + table.height, table.at[2]], dir: norm(add(d, [0, -1.2, 0])), power: 1, kind: 'crash', by: hit.by, on: b.name }, { frame: on + 9, at: add(b.rootAt(on + 9), [0, 0.02, 0]), dir: [0, -1, 0], power: 0.6, kind: 'fall', by: hit.by, on: b.name }] };
 } });

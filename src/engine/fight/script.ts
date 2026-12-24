@@ -119,8 +119,6 @@ export class Ring {
     this.b.foe = this.a;
     this.a.others = [this.b];
     this.b.others = [this.a];
-    A.lookAt(B, o.from - 4);
-    B.lookAt(A, o.from - 4);
   }
   fighter(i: 0 | 1): Fighter { return i ? this.b : this.a; }
   other(f: Fighter): Fighter { return f === this.a ? this.b : this.a; }
@@ -138,7 +136,7 @@ export class Ring {
       if (go > 0.7) e = travel(f, e, [p[0] + d[0] * go, p[2] + d[2] * go], { style: go > 2 ? 'run' : 'stalk', yaw: f.value('yaw', t) + near(Math.atan2(d[0], d[2]) - f.value('yaw', t)) });
       else { shuffle(f, e, [p[0] + d[0] * go, p[2] + d[2] * go], 13, { yaw: Math.atan2(d[0], d[2]) }); e += 13; }
       guard(f, e - 8, e + 6);
-      f.actor.face('angry', e - 4, 0.4);
+      f.face('angry', e - 4, 0.4);
       f.free = e + 4;
       end = Math.max(end, f.free);
     }
@@ -172,12 +170,12 @@ export class Ring {
     t = Math.max(t, (flows ? on.open : on.free - 4) - m.frames.wind);
     const D = flatDist(who.rootAt(t), on.rootAt(t + m.frames.wind));
     if (m.start) { if (Math.abs(D - m.start) > 0.35) t = this.settle(who, t, m.start); }
-    else if (D > m.distance + 0.6 || Math.abs(near(facing(who, t) - who.value('yaw', t))) > 0.6 || D < 0.4) t = Math.max(t, this.settle(who, t, clamp(D, m.distance, m.distance + 0.3)));
+    else if (D > m.distance + 0.5 || Math.abs(near(facing(who, t) - who.value('yaw', t))) > 0.6 || D < 0.4) t = Math.max(t, this.settle(who, t, clamp(D, m.distance, m.distance + 0.3)));
     if (Math.abs(near(facing(on, t) - on.value('yaw', t))) > 0.6 && on.free < t + 4) this.settle(on, Math.max(t - 2, on.free));
     t = Math.round(t);
     const r = exchange(who, on, m, t, o);
-    who.actor.face('effort', r.hit.frame - 5, 0.4);
-    who.actor.face('angry', r.hit.frame + 9, 0);
+    who.face('effort', r.hit.frame - 5, 0.4);
+    who.face('angry', r.hit.frame + 9, 0);
     this.hits.push(...r.hits);
     const answer = o.answer ?? answerFor(m, o.power ?? m.power);
     const P = r.hit.power;
@@ -281,14 +279,27 @@ export function playBeats(ring: Ring, beats: string[]): void {
  * rhythm are looked after. Everything is in normal time: slow motion is applied outside, `best` says where.
  */
 export function fight(A: Actor, B: Actor, o: FightOptions): Fight {
-  const ring = new Ring(A, B, o);
   const style = styleOf(o.style ?? 'street');
-  const names = ring.names;
-  let t = ring.ready();
-  for (const f of [ring.a, ring.b]) if (style.prepare) { f.free = style.prepare(f, ring.other(f), Math.max(o.from, f.free - 4)); t = Math.max(t, f.free); }
-  ring.t = Math.max(ring.t, t);
-  if (o.beats) playBeats(ring, o.beats);
-  else compose(ring, o);
+  const perform = (seconds?: number): Ring => {
+    const ring = new Ring(A, B, o);
+    let t = ring.ready();
+    for (const f of [ring.a, ring.b]) if (style.prepare) { f.free = style.prepare(f, ring.other(f), Math.max(o.from, f.free - 4)); t = Math.max(t, f.free); }
+    ring.t = Math.max(ring.t, t);
+    if (o.beats) playBeats(ring, o.beats);
+    else compose(ring, { ...o, seconds });
+    return ring;
+  };
+  const wish = o.seconds ?? 10;
+  let ring = perform(wish);
+  // A long throw at the end makes it longer than asked: write it again with less in the middle, and keep the nearest.
+  if (!o.beats) for (let i = 1, ask = wish; i < 9; i++) {
+    const off = (r: Ring) => (Math.max(r.t, r.a.free, r.b.free) - o.from) / 30 - wish;
+    if (Math.abs(off(ring)) < 0.7) break;
+    ask = Math.max(3, ask - off(ring) * 0.7);
+    const other = perform(ask);
+    if (Math.abs(off(other)) < Math.abs(off(ring))) ring = other;
+    else ask += 0.35 * i;
+  }
   const won = o.winner === 'none' ? null : o.winner === 'b' ? ring.b : o.winner === 'a' ? ring.a : ring.a.down && !ring.b.down ? ring.b : ring.b.down && !ring.a.down ? ring.a : null;
   let end = Math.max(ring.t, ring.a.free, ring.b.free);
   if (won && style.finish) end = Math.max(end, style.finish(won, ring.other(won), won.free, true));
@@ -297,7 +308,6 @@ export function fight(A: Actor, B: Actor, o: FightOptions): Fight {
   ring.finish(end, () => !o.rise);
   ring.hits.sort((x, y) => x.frame - y.frame);
   for (const f of [ring.a, ring.b]) f.actor.log.push({ t: o.from, kind: 'fight', until: end });
-  void names;
   return { hits: ring.hits, beats: ring.beats, end, best: ring.best, a: ring.a, b: ring.b, script: ring.beats.map((b) => b.text) };
 }
 
@@ -389,7 +399,8 @@ function compose(ring: Ring, o: FightOptions): void {
   if (left() > END + 12) flurry(win, left() > END + 36 ? [true, true] : [true]);
   // 5. One clear end.
   if (o.winner === 'none') { rest(4); ring.act(win, 'backs off', undefined, true); ring.act(lose, 'backs off'); return; }
-  const last = pick((q) => q.part === 'end' || (q.power >= 0.7 && q.answers.hit.some((n) => answerOf(n).down)));
+  const time = left() > 105 ? 99 : 45;
+  const last = pick((q) => (q.part === 'end' && q.frames.recover <= time) || (q.power >= 0.7 && q.answers.hit.some((n) => answerOf(n).down)));
   const ends = last.answers.hit.filter((n) => answerOf(n).down);
   const blow = ring.strike(win, last, { answer: comic && !last.holds && r() < 0.35 ? 'faint' : from(ends.length ? ends : ['down']), power: 1 });
   // He looks at it before he moves.

@@ -24,7 +24,7 @@ export function snapHead(b: Fighter, t: number, d: Vec3, k: number, hold = 1): v
   // A small swing past the middle.
   b.pulse('neckF', t + 4 + hold, -q.f * 0.14 * k, out * 0.6, 0, 8, 'inOut').pulse('headPitch', t + 6 + hold, -q.f * 0.16 * k, out * 0.6, 0, 8, 'inOut');
 }
-const sore = (b: Fighter, t: number, power: number, after = 'angry') => { b.actor.face(OUCH, t, 1 + power); b.actor.face(after, t + 8 + Math.round(power * 12), 0); };
+const sore = (b: Fighter, t: number, power: number, after = 'angry') => { b.face(OUCH, t, 1 + power); b.face(after, t + 8 + Math.round(power * 12), 0); };
 const loose = (b: Fighter, t: number, k: number) => HALVES.forEach((h, i) => b.hand(h, t, t + 3 + i, { right: (h === 'front' ? -1 : 1) * (0.26 + 0.14 * k), up: 0.34 + 0.16 * k * (i ? 1 : 0.6), forward: 0.26 + 0.1 * k }, { ease: 'out' }));
 /** Where a blow carries somebody: along its way, but always away from the one who hit. */
 export const drift = (b: Fighter, a: Fighter, hit: Hit): Vec3 => { const f = flat(hit.dir); const q = dirTo(a, b, hit.frame); return norm([f[0] * 0.45 + q[0] * 0.75, 0, f[2] * 0.45 + q[2] * 0.75]); };
@@ -69,7 +69,7 @@ defineAnswer('fold', { perform: (b, _a, hit) => {
   const yaw = b.value('yaw', t);
   plant(b, t + 0.2, 5.5, { at: spotBack(b, t, hit.dir, 0.48 * k), yaw, first: 'back', height: 0.03 });
   for (const h of HALVES) b.hand(h, t, t + 5, { right: h === 'front' ? -0.05 : 0.07, up: 0.16, forward: 0.17 }, { ease: 'out', elbow: [1, -0.2, 0] });
-  b.actor.face('shock', t, 1.4).face('worried', t + 16, 0);
+  b.face('shock', t, 1.4).face('worried', t + 16, 0);
   const up = t + 12 + Math.round(8 * hit.power);
   b.pulse('squash', t + 7, 0.03, 4, 0, 5);
   guard(b, up, up + 13);
@@ -130,7 +130,7 @@ defineAnswer('spin', { perform: (b, a, hit) => {
     b.step(h, t + i * 4.2 + 0.5, t + (i + 1) * 4.2, [c[0] - Math.cos(y) * s, c[1] + Math.sin(y) * s], y, { heel: 0.5, height: 0.05 });
   }
   for (const h of HALVES) b.hand(h, t, t + 7, { right: (h === 'front' ? -1 : 1) * 0.44, up: 0.36, forward: -0.05 }, { ease: glide, elbow: [0.2, -0.3, -1] });
-  b.actor.face(OUCH, t, 1.4).face('dizzy', t + 9, 0).face('angry', t + F + 18, 0);
+  b.face(OUCH, t, 1.4).face('dizzy', t + 9, 0).face('angry', t + F + 18, 0);
   b.key('look', t + F, t + F + 6, 1);
   guard(b, t + F + 2, t + F + 14);
   plant(b, t + F + 1, 11, { at: ahead(from, d, D), yaw: yaw + way * Math.PI * 2 });
@@ -140,7 +140,7 @@ defineAnswer('knees', { down: true, words: ['knees give way', 'crumples'], perfo
   const t = hit.frame;
   b.cut(t);
   snapHead(b, t, hit.dir, 0.8, 2);
-  b.actor.face(OUCH, t, 1.4).face('dizzy', t + 7, 0);
+  b.face(OUCH, t, 1.4).face('dizzy', t + 7, 0);
   b.set(t, t + 4, { lean: -0.12, sway: 0.1, alive: 0, look: 0.2 }, 'out');
   for (const h of HALVES) b.hand(h, t, t + 9, { right: h === 'front' ? -0.17 : 0.17, up: -0.04, forward: 0.05 });
   const on = kneel(b, t + 7, 11);
@@ -165,42 +165,42 @@ defineAnswer('fly', { down: true, words: ['flies', 'is thrown back', 'flies back
   const up = Math.max(0, hit.dir[1]);
   const dist = 0.7 + 1.9 * hit.power;
   if (!low) snapHead(b, t, hit.dir, 1, 3);
-  b.actor.face(low ? 'shock' : OUCH, t, 2);
+  b.face(low ? 'shock' : OUCH, t, 2);
   const r = launch(b, t, drift(b, a, hit), { dist: dist * (1 - 0.35 * up), air: 13 + 8 * hit.power + 9 * up, turns: up > 0.5 && hit.power > 0.85 ? 1 : 0, shape: low ? 'fold' : 'arch', power: hit.power, by: hit.by });
-  b.actor.face('dizzy', r.land + 4, 0);
+  b.face('dizzy', r.land + 4, 0);
   return { free: r.still, hits: r.hits };
 } });
 defineAnswer('down', { down: true, words: ['falls', 'goes down', 'knocked down'], perform: (b, a, hit) => {
   const t = hit.frame;
   b.cut(t);
   snapHead(b, t, hit.dir, 0.9, 4);
-  b.actor.face(OUCH, t, 1.6);
+  b.face(OUCH, t, 1.6);
   const r = topple(b, t, drift(b, a, hit), { frames: 15, driven: true, power: 0.4 + hit.power * 0.3, by: hit.by });
-  b.actor.face('dizzy', r.land + 3, 0);
+  b.face('dizzy', r.land + 3, 0);
   return { free: r.still, hits: r.hits };
 } });
 defineAnswer('taken down', { down: true, words: ['is tackled', 'goes down with him'], perform: (b, a, hit) => {
   const t = hit.frame;
   b.cut(t);
-  b.actor.face('shock', t, 1.6);
+  b.face('shock', t, 1.6);
   const r = launch(b, t, dirTo(a, b, t), { dist: 1.15, air: 12, shape: 'fold', power: 0.6, by: hit.by, slide: 0.3 });
-  b.actor.face(OUCH, r.land, 1).face('dizzy', r.land + 10, 0);
+  b.face(OUCH, r.land, 1).face('dizzy', r.land + 10, 0);
   return { free: r.still, hits: r.hits };
 } });
 defineAnswer('trip', { down: true, words: ['is swept', 'trips'], perform: (b, a, hit) => {
   const t = hit.frame;
   b.cut(t);
-  b.actor.face('shock', t, 1.6);
+  b.face('shock', t, 1.6);
   // The legs come toward the one who took them, so the body falls across the view.
   const r = tripped(b, t, mul(dirTo(a, b, t), -1), { by: hit.by });
-  b.actor.face(OUCH, r.land, 1).face('dizzy', r.land + 12, 0);
+  b.face(OUCH, r.land, 1).face('dizzy', r.land + 12, 0);
   return { free: r.still, hits: r.hits };
 } });
 defineAnswer('dizzy', { words: ['sees stars', 'wobbles'], perform: (b, _a, hit) => {
   const t = hit.frame;
   b.cut(t);
   snapHead(b, t, hit.dir, 0.7, 2);
-  b.actor.face(OUCH, t, 1.2).face('dizzy', t + 7, 0).face('angry', t + 58, 0);
+  b.face(OUCH, t, 1.2).face('dizzy', t + 7, 0).face('angry', t + 58, 0);
   const wave = (k: number, p: number) => (f: number) => k * Math.sin((f - t) * 0.2 + p) * clamp((f - t) / 10, 0, 1);
   b.key('alive', t, t + 2, 0).key('sway', t + 1, t + 9, wave(0.22, 0)).key('lean', t + 1, t + 9, wave(0.14, 1.4)).key('neckR', t + 1, t + 9, wave(0.3, -0.7)).key('headRoll', t + 1, t + 9, wave(0.3, -1)).key('h', t, t + 9, b.build.hip - 0.09).key('look', t, t + 5, 0);
   for (const h of HALVES) b.hand(h, t, t + 10, { right: h === 'front' ? -0.22 : 0.24, up: 0.06, forward: 0.12 });
@@ -211,18 +211,18 @@ defineAnswer('dizzy', { words: ['sees stars', 'wobbles'], perform: (b, _a, hit) 
 defineAnswer('faint', { down: true, words: ['faints', 'passes out'], perform: (b, _a, hit) => {
   const t = hit.frame;
   b.cut(t);
-  b.actor.face('dizzy', t + 2, 1);
+  b.face('dizzy', t + 2, 1);
   b.set(t, t + 10, { lean: 0, hip: 0, twist: 0, h: b.build.hip, alive: 0, look: 0, sway: 0.08 });
   b.pulse('sway', t + 10, -0.18, 8, 0, 8, 'inOut');
   for (const h of HALVES) b.hand(h, t, t + 12, { right: h === 'front' ? -0.17 : 0.17, up: -0.04, forward: 0.02 });
   const r = topple(b, t + 24, hit.dir, { frames: 20, power: 0.45, by: hit.by });
-  b.actor.face('asleep', r.land - 2, 0);
+  b.face('asleep', r.land - 2, 0);
   return { free: r.still, hits: r.hits };
 } });
 defineAnswer('giveup', { down: true, words: ['gives up', 'surrenders', 'begs'], perform: (b, _a, hit) => {
   const t = hit.frame + 4;
   b.cut(hit.frame);
-  b.actor.face('worried', t, 1.4);
+  b.face('worried', t, 1.4);
   for (const h of HALVES) b.hand(h, t, t + 8, { right: h === 'front' ? -0.34 : 0.34, up: 0.72, forward: 0.2 }, { ease: 'out' });
   b.set(t, t + 8, { lean: -0.1, hip: 0, twist: 0, look: 1 });
   const on = kneel(b, t + 14, 11);
@@ -252,7 +252,7 @@ defineAnswer('block', { avoids: true, kind: 'block', words: ['guards', 'covers']
     const up = high ? 0.12 : -0.02;
     b.hand(q, t, h - 1, add(hit.at, add(mul(R, 0.055 * k), add([0, up + i * 0.02, 0], mul(d, 0.045 + i * 0.03)))), { ease: 'out', elbow: [0.45, -1, 0.35] });
   });
-  b.actor.face('effort', t, 0.4).face('angry', h + 10, 0);
+  b.face('effort', t, 0.4).face('angry', h + 10, 0);
   give(b, h, hit, 0.6 + hit.power);
   guard(b, h + 6, h + 14);
   return { free: h + 8 };
@@ -269,7 +269,7 @@ defineAnswer('parry', { avoids: true, kind: 'block', words: ['deflects', 'slaps 
   b.hand('front', h, h + 4, past, { ease: 'out' });
   a.hand(handOf(a, h, hit.at), h, h + 4, add(past, add(mul(R, 0.06), mul(d, 0.03))), { ease: 'out' });
   b.set(t, h + 2, { twist: 0.35, sway: -0.16, lean: 0.05, h: b.build.hip - 0.1 }).pulse('headYaw', h, 0.2, 3, 2, 6);
-  b.actor.face('smug', h + 2, 0.3).face('angry', h + 16, 0);
+  b.face('smug', h + 2, 0.3).face('angry', h + 16, 0);
   guard(b, h + 5, h + 13);
   return { free: h + 5 };
 } });
@@ -288,7 +288,7 @@ defineAnswer('duck', { avoids: true, words: ['ducks', 'goes under'], perform: (b
   for (const k of HALVES) b.hand(k, t, h - 1, { right: k === 'front' ? -0.13 : 0.13, up: 0.42, forward: 0.3 }, { ease: 'out' });
   b.go(t, h - 1, to);
   plant(b, t, h + 1 - t, { at: to, yaw: b.value('yaw', t), wide: 1.35, height: 0.02 });
-  b.actor.face('shock', t, 0.5).face('smug', h + 5, 0);
+  b.face('shock', t, 0.5).face('smug', h + 5, 0);
   guard(b, h + 7, h + 15);
   plant(b, h + 9, 7, { at: to, yaw: b.value('yaw', t) });
   return { free: h + 9 };
@@ -302,7 +302,7 @@ defineAnswer('lean', { avoids: true, words: ['leans back', 'sways back', 'dodges
   b.hand('front', t, h, { right: -0.2, up: 0.14, forward: 0.32 }).hand('back', t, h, { right: 0.3, up: 0.2, forward: 0.12 });
   b.go(t, h, to);
   plant(b, t, 7, { at: to, yaw: b.value('yaw', t), first: 'back', wide: 1.2, height: 0.02 });
-  b.actor.face('shock', t + 1, 0.8).face('smug', h + 6, 0);
+  b.face('shock', t + 1, 0.8).face('smug', h + 6, 0);
   guard(b, h + 4, h + 14);
   return { free: h + 9 };
 } });
@@ -344,7 +344,7 @@ defineAnswer('hop', { avoids: true, words: ['jumps over', 'jumps', 'hops'], perf
   b.set(up, up + 5, { lean: 0.12 });
   const [L, R] = HALVES.map((k) => b.footAt(k, t));
   HALVES.forEach((k, i) => { b.foot(k, up, up + 5, b.legAt(k, 0.13, -0.27, 0.14, [0, -0.5, 0.8]), { ease: 'out' }); b.foot(k, up + 7, up + T, i ? R : L, { ease: 'in' }); b.hand(k, up - 1, up + 5, { right: i ? 0.42 : -0.42, up: 0.5, forward: 0.2 }, { ease: 'out' }); });
-  b.actor.face('shock', t, 0.5).face('smug', h + 8, 0);
+  b.face('shock', t, 0.5).face('smug', h + 8, 0);
   b.set(up + T, up + T + 2, { h: b.build.hip - 0.18, lean: 0.25 }, 'out');
   guard(b, up + T + 2, up + T + 10);
   return { free: up + T + 5 };
@@ -367,8 +367,8 @@ defineAnswer('catch', { avoids: true, kind: 'block', words: ['catches', 'catches
   b.hand('back', h, h + 1, add(hit.at, mul(d, 0.045))).hand('back', h + 7, h + hold - 2, add(down, mul(d, 0.045)), { ease: 'inOut' });
   a.set(h + 1, h + hold, { lean: 0.4, sway: 0.25, h: a.build.hip - 0.2, neckF: -0.1, hip: -0.1, twist: 0.3, shiftF: 0 });
   for (let i = 0; i < 4; i++) a.pulse('sway', h + 3 + i * 4, i % 2 ? 0.07 : -0.07, 2, 0, 2);
-  a.actor.face('shock', h + 3, 1).face('worried', h + 10, 0);
-  b.actor.face('bored', t, 0.4);
+  a.face('shock', h + 3, 1).face('worried', h + 10, 0);
+  b.face('bored', t, 0.4);
   a.hand(hand, h + hold, h + hold + 6, { right: hand === 'front' ? -0.2 : 0.2, up: 0.3, forward: 0.2 }, { ease: 'out' });
   guard(a, h + hold + 3, h + hold + 14);
   plant(a, h + hold + 3, 11);

@@ -68,7 +68,7 @@ const joints = (p: Pose): Vec3[] => [p.hips, p.torsoTop, p.headCenter, p.armL.mi
   check('whole fights: no jumps', w.jump < 1.05, `fastest joint ${cm(w.jump)} per frame (${where.jump})`);
   check('whole fights: nobody in the ground', w.sunk < 0.01, `worst ${cm(w.sunk)} (${where.sunk})`);
   check('the one who should win stands, the other one lies', ended === total, `${ended} of ${total}`);
-  check('a fight of 10 seconds takes about that', short > 7.5 && long < 14.5, `${short.toFixed(1)} to ${long.toFixed(1)} s`);
+  check('a fight of 10 seconds takes about that', short > 8 && long < 12.5, `${short.toFixed(1)} to ${long.toFixed(1)} s`);
   check('writing a fight is quick', fast < 400, `slowest ${fast.toFixed(0)} ms`);
 }
 // ---- pure
@@ -130,7 +130,7 @@ const joints = (p: Pose): Vec3[] => [p.hips, p.torsoTop, p.headCenter, p.armL.mi
   const [a, b] = pair(1.4);
   const r = fight(a, b, { from: 0, place: { walls: [{ at: [2.6, 0, 0], facing: [-1, 0, 0] }] }, beats: ['a front kick!! > b wall'] });
   let inside = 0;
-  for (let f = 0; f < r.end; f++) inside = Math.max(inside, ...joints(b.pose(f)).map((v) => v[0] - 2.6), b.pose(f).headCenter[0] + b.build.head - 2.68);
+  for (let f = 0; f < r.end; f++) inside = Math.max(inside, ...joints(b.pose(f)).map((v) => v[0] - 2.6), b.pose(f).headCenter[0] + b.build.head - 2.62);
   const crash = r.hits.find((h) => h.kind === 'crash');
   check('thrown against a wall, not into it', !!crash && Math.abs(crash.at[0] - 2.6) < 0.06 && inside < 0.02, `contact ${crash?.at[0].toFixed(2)}, ${cm(inside)} inside`);
   const [c, d] = pair(1.4);

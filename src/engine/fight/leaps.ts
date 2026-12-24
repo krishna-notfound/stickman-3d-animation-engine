@@ -31,7 +31,8 @@ defineMove('sweep', {
   contact: (_a, b, h) => add(legSpot(b, h, 'front', 0.02), [0, 0.05, 0]),
   perform: (a, b, t, c) => {
     const r = b.rootAt(c.hit);
-    const to: [number, number] = [r[0] - c.dir[0] * c.gap, r[2] - c.dir[2] * c.gap];
+    const gap = c.gap * (a.build.leg / 0.345);
+    const to: [number, number] = [r[0] - c.dir[0] * gap, r[2] - c.dir[2] * gap];
     const yaw = near(a.value('yaw', t), yawOf(c.dir));
     const drop = t + 7;
     a.go(t, drop, to).key('alive', t, t + 3, 0);
@@ -142,14 +143,15 @@ defineMove('flying punch', {
 });
 defineMove('tackle', {
   styles: ['street', 'mass'], words: ['spear', 'charges', 'rams'], kind: 'slam', distance: 0.5, start: 1.9, frames: { wind: 17, recover: 34 }, zone: 'body', direction: [0, 0.12, 1], power: 0.7, often: 0.5,
-  answers: { hit: ['taken down'], avoid: ['sidestep', 'hop'] },
+  answers: { hit: ['taken down'], avoid: ['sidestep'] },
   contact: (a, b, h) => bodySpot(b, h, dirTo(a, b, h), 0.3, 0),
   perform: (a, b, t, c) => {
     const r = b.rootAt(c.hit);
     const p = a.rootAt(t);
     const yaw = near(a.value('yaw', t), yawOf(c.dir));
     // Head beside the hip of the other one, the shoulder in the belly.
-    const aside = mul(rightOfDir(c.dir), 0.27 * a.m);
+    const R = rightOfDir(c.dir);
+    const aside = mul(R, 0.27 * (R[2] > 0 ? -1 : 1));
     const gap = c.gap + 0.24;
     const at = add(add(r, mul(c.dir, -gap)), aside);
     a.key('alive', t, t + 3, 0).key('yaw', t, t + 5, yaw).go(t + 2, c.hit, [at[0], at[2]], 'fall');
@@ -205,6 +207,6 @@ defineAct('frontflip', { words: ['flips forward', 'somersault'], perform: (f, _o
 defineAnswer('flips away', { avoids: true, words: ['backflips', 'flips out'], perform: (b, _a, hit) => {
   const t = Math.max(hit.frame - 11, b.start);
   b.cut(t);
-  b.actor.face('smug', t + 20, 0);
+  b.face('smug', t + 20, 0);
   return { free: flip(b, t, -1, { dist: 1.05 }) };
 } });
