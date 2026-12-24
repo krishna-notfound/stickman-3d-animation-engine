@@ -140,6 +140,7 @@ function drawLeg(o: Loft, pose: AnimalPose, d: AnimalDesign, l: AnimalLeg): void
   }
 }
 
+const luma = (hex: string): number => { const v = parseInt(hex.slice(1), 16); return (0.3 * (v >> 16) + 0.59 * ((v >> 8) & 255) + 0.11 * (v & 255)) / 255; };
 function drawFace(o: Loft, pose: AnimalPose, d: AnimalDesign): void {
   const F = d.face;
   const f = pose.face;
@@ -147,9 +148,14 @@ function drawFace(o: Loft, pose: AnimalPose, d: AnimalDesign): void {
   const H = pose.head;
   const S = F.eyeSize * z;
   const ink = { color: 'ink' } as const;
+  const [a0, a1] = [pose.build.head.rings[0][0], pose.build.head.rings[pose.build.head.rings.length - 1][0]];
+  const skin = coatColor(d, 'head', clamp((F.eye[0] - a0) / (a1 - a0), 0, 1), 0.75 - 0.25 * F.eye[1]);
+  const dark = luma(skin) < 0.35;
   const shut = f.blink || f.eyes === 'closed' || f.eyes === 'happy';
   const wide = f.eyes === 'wide' && !f.blink;
   const lidded = !shut && (f.eyes === 'squint' || f.eyes === 'angry');
+  // White eyes without a lid look startled, so at rest a lid covers their top.
+  const calm = !!F.white && !shut && !wide && !lidded;
   for (const k of [1, -1] as const) {
     const wink = f.eyes === 'wink' && k > 0;
     const closed = shut || wink;
@@ -159,23 +165,30 @@ function drawFace(o: Loft, pose: AnimalPose, d: AnimalDesign): void {
     const on = (x: number, y: number, q: number): Bone => ({ ...E, at: onBone(E, x, y, q) });
     const none = 0.0001;
     const ball = closed ? none : 1;
-    const white = wide ? 1 : none;
+    const white = wide || (F.white && !closed) ? 1 : none;
     // `x` of the eye runs to the animal's left; forward is on opposite sides for both eyes.
     const [gx, gy] = [f.gazeX * -1, -f.gazeY];
-    o.ball(on(0, 0, -S * 0.1), S * 1.12 * white, S * 1.32 * white, S * 0.42 * white, { color: '#ffffff', ink: 0.55 }, 10, 5);
-    const pupil = wide ? 0.55 : 1;
-    const [px, py] = [gx * S * (wide ? 0.42 : 0.2), gy * S * (wide ? 0.5 : 0.18)];
-    o.ball(on(px, py, wide ? S * 0.22 : 0), S * 0.74 * ball * pupil, S * ball * pupil, S * 0.3 * ball, { color: F.eyeColor ?? '#1a1216', ink: 0 }, 10, 5);
-    o.ball(on(px + S * 0.2 * pupil, py + S * 0.36 * pupil, S * (wide ? 0.5 : 0.25)), S * 0.2 * ball, S * 0.22 * ball, S * 0.08 * ball, { color: '#ffffff', ink: 0 }, 6, 4);
+    o.ball(on(0, 0, -S * 0.1), S * 1.12 * white, S * 1.32 * white, S * 0.42 * white, { color: '#ffffff', ink: 0.55 }, 14, 6);
+    const pupil = wide ? 0.55 : F.white ? 0.66 : 1;
+    const seen = wide || F.white;
+    const [px, py] = [gx * S * (seen ? 0.42 : 0.2), gy * S * (seen ? 0.46 : 0.18)];
+    o.ball(on(px, py, seen ? S * 0.22 : 0), S * 0.74 * ball * pupil, S * ball * pupil, S * 0.3 * ball, { color: F.eyeColor ?? '#1a1216', ink: 0 }, 10, 5);
+    o.ball(on(px + S * 0.2 * pupil, py + S * 0.36 * pupil, S * (seen ? 0.5 : 0.25)), S * 0.2 * ball, S * 0.22 * ball, S * 0.08 * ball, { color: '#ffffff', ink: 0 }, 6, 4);
     // Closed eyes are one line, round upward when happy.
     const bow = f.eyes === 'happy' && !f.blink ? 1 : -0.7;
     const lash = closed ? 1 : none;
     o.tube([-1, -0.5, 0, 0.5, 1].map((x) => ({ c: onBone(E, x * S * 0.95, bow * S * 0.55 * (0.6 - x * x), S * 0.1), x: mul(E.y, S * 0.17 * lash), u: mul(E.z, S * 0.17 * lash) })), 5, ink);
+    // On a dark coat a closed eye is a lighter lid under that line, or it would not be seen.
+    const cover = closed && dark ? 1 : none;
+    o.ball(on(0, 0, -S * 0.12), S * 1.05 * cover, S * 1.15 * cover, S * 0.3 * cover, { color: tone(skin, 0.28), ink: 0 }, 12, 5);
     // A heavy lid for sleepy, sly and angry looks.
-    const lid = lidded ? 1 : none;
-    const slope = f.eyes === 'angry' ? 0.42 * k : 0;
-    o.tube([-1, 0, 1].map((x) => ({ c: onBone(E, x * S * 1.02, S * (0.36 + slope * -x), S * 0.24), x: mul(E.y, S * 0.14 * lid), u: mul(E.z, S * 0.14 * lid) })), 5, ink);
-    o.ball({ ...on(0, S * 0.86, S * 0.02), x: norm(add(E.x, mul(E.y, -slope))), y: norm(add(E.y, mul(E.x, slope))) }, S * 0.98 * lid, S * 0.5 * lid, S * 0.36 * lid, { color: d.coat.color, ink: 0 }, 8, 5);
+    const lid = lidded || (calm && !wink) ? 1 : none;
+    const rest = calm ? 0.4 : 0;
+    // The outer end is at +x on the left eye and at -x on the right. Angry lids fall toward the nose, tired ones toward the cheek;
+    // a head that hangs down tips the whole eye, so lids are turned back a little.
+    const slope = k * ((f.eyes === 'angry' ? -0.55 : f.eyes === 'squint' ? 0.12 : 0.05) + 0.35 * clamp(-H.z[1], -0.3, 0.9));
+    o.tube([-1, 0, 1].map((x) => ({ c: onBone(E, x * S * 1.02, S * (0.36 + rest * (1 - 0.35 * x * x) + slope * -x), S * (seen ? 0.42 : 0.24)), x: mul(E.y, S * 0.14 * lid), u: mul(E.z, S * 0.14 * lid) })), 5, ink);
+    o.ball({ ...on(0, S * (0.86 + rest * 1.15), S * 0.02), x: norm(add(E.x, mul(E.y, -slope))), y: norm(add(E.y, mul(E.x, slope))) }, S * (seen ? 1.2 : 0.98) * lid, S * (seen ? 0.62 : 0.5) * lid, S * (seen ? 0.5 : 0.36) * lid, { color: dark ? tone(skin, 0.14) : tone(skin, -0.05), ink: 0 }, 8, 5);
     // Brows carry most of the mood.
     const brow = F.brows === false ? none : 1;
     const up = 1.62 + f.brow * 0.42;

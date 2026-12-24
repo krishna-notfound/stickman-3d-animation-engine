@@ -36,7 +36,7 @@ function flatMaterial(map: THREE.Texture) {
         float lit = dot(normalize(vFacing), uLight);
         // Shade in the violet of the drawn figures, and a light side.
         outgoingLight *= mix(vec3(1.0), vec3(0.73, 0.69, 0.79), uShade * (1.0 - smoothstep(-0.32, -0.02, lit)));
-        outgoingLight += (vec3(1.0) - outgoingLight) * 0.1 * uShade * smoothstep(0.6, 0.86, lit);
+        outgoingLight += (vec3(1.0) - outgoingLight) * (0.02 + 0.1 * dot(outgoingLight, vec3(0.33))) * uShade * smoothstep(0.6, 0.86, lit);
         #include <opaque_fragment>`);
   };
   return { material, light, shade };
@@ -63,7 +63,7 @@ export const Beast: React.FC<BeastProps> = ({ animal, frame, style, tint, shadow
   // Far animals need fewer sides. Three steps, so that a slow camera does not rebuild them.
   const away = Math.max(0.5, Math.hypot(camera[0] - pose.root[0], camera[1] - pose.root[1] - pose.size, camera[2] - pose.root[2]));
   const px = (pose.size * high) / (away * Math.tan((cam.fov * Math.PI) / 360));
-  const detail = px > 420 ? 1 : px > 130 ? 0.72 : 0.5;
+  const detail = px > 240 ? 1 : px > 100 ? 0.72 : 0.5;
 
   const own = useMemo(() => {
     const map = coatTexture(animal.look);

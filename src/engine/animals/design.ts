@@ -70,6 +70,8 @@ export interface AnimalGear { style: string; color?: string; accent?: string; [o
 export interface AnimalFace {
   /** Place of the eyes along the face and up its side (0 at the side, 1 on top), and their half height in metres. */
   eye: readonly [place: number, up: number]; eyeSize: number; eyeColor?: string;
+  /** Eyes with white round the pupil, which can be read on a dark coat. */
+  white?: boolean;
   brows?: boolean;
   /** Nostrils along the face, and their size. */
   nose?: readonly [place: number, size: number]; noseColor?: string;

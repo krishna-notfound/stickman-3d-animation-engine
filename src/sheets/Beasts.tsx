@@ -1,6 +1,6 @@
 /** Sheets for judging the looks of animals: every side of several kinds, a true-size row beside a person, and faces. */
 import React from 'react';
-import { useCurrentFrame } from 'remotion';
+import { useCurrentFrame, useVideoConfig } from 'remotion';
 import { animal, Beast, Figure, FigureSettings, role, StageContext, useStage, type AnimalOptions, type Creature, type FigureStyle, type Vec3 } from '../engine';
 import { Stage, usePlay } from '../demo/Stage';
 
@@ -22,7 +22,7 @@ export const BeastGrid: React.FC<BeastGridProps> = ({ kinds = ['cow'], style = '
     return a;
   })));
   const H = 1.5 * kinds.length;
-  const W = 8 / views.length;
+  const W = 9.6 / views.length;
   return (
     <FigureSettings style={style}>
       <Stage shots={[{ f: 0, pos: [0, H / 2 + 2.2, 30], look: [0, H / 2, 0] }]} fov={(2 * Math.atan(H / 2 / 30) * 180) / Math.PI} span={9} wall="#efe6d6" floor="#efe6d6" fog={[90, 100]}>
@@ -31,7 +31,7 @@ export const BeastGrid: React.FC<BeastGridProps> = ({ kinds = ['cow'], style = '
           return (
             <React.Fragment key={`${j}-${i}`}>
               <mesh position={[(i - (views.length - 1) / 2) * W, y - 0.012, 0]}><boxGeometry args={[W * 0.97, 0.02, 0.9]} /><meshBasicMaterial color="#cdb691" /></mesh>
-              <Window from={a.rootAt(f)} to={[(i - (views.length - 1) / 2) * W, y, 0]} scale={1.55 / span(a)}><Beast animal={a} frame={f} style={style} /></Window>
+              <Window from={a.rootAt(f)} to={[(i - (views.length - 1) / 2) * W, y, 0]} scale={1.55 / span(a)}><Beast animal={a} frame={f} style={style} shadow={false} /></Window>
             </React.Fragment>
           );
         }))}
@@ -68,22 +68,25 @@ export const BeastRow: React.FC<{ kinds?: string[]; style?: FigureStyle; facing?
 };
 
 /** Heads close up: one kind in many moods, or many kinds. */
-export const BeastFaces: React.FC<{ kinds?: string[]; moods?: string[]; style?: FigureStyle; facing?: number; options?: AnimalOptions; at?: number; cols?: number }> = ({ kinds = ['cow'], moods = ['calm'], style = '2d', facing = 0.65, options = {}, at = 20, cols = 5 }) => {
+export const BeastFaces: React.FC<{ kinds?: string[]; moods?: string[]; style?: FigureStyle; facing?: number; options?: AnimalOptions; at?: number; cols?: number; zoom?: number }> = ({ kinds = ['cow'], moods = ['calm'], style = '2d', facing = 0.65, options = {}, at = 20, cols = 5, zoom = 10 }) => {
   const f = useCurrentFrame() + at;
   const cells = usePlay(() => kinds.flatMap((k) => moods.map((mood) => animal(k, { facing, mood, ...options }))));
-  const rows = Math.ceil(cells.length / cols);
-  const H = rows * 1.5;
-  const W = (H * 2) / cols;
+  const video = useVideoConfig();
+  const [w, h] = [video.width / cols, video.height / Math.ceil(cells.length / cols)];
   return (
     <FigureSettings style={style}>
-      <Stage shots={[{ f: 0, pos: [0, H / 2 + 1.5, 30], look: [0, H / 2, 0] }]} fov={(2 * Math.atan(H / 2 / 30) * 180) / Math.PI} span={9} wall="#efe6d6" floor="#efe6d6" fog={[90, 100]}>
-        {cells.map((a, i) => {
-          const p = a.pose(f);
-          const L = p.build.head.length * p.size;
-          const from = [0, 1, 2].map((k) => p.head.at[k] + p.head.z[k] * L * 0.4) as Vec3;
-          return <Window key={i} from={from} to={[((i % cols) - (cols - 1) / 2) * W, H - (Math.floor(i / cols) + 0.5) * 1.5, i * 0.001]} scale={0.62 / Math.max(L, 0.001)}><Beast animal={a} frame={f} style={style} /></Window>;
-        })}
-      </Stage>
+      {cells.map((a, i) => {
+        const p = a.pose(f);
+        const L = p.build.head.length * p.size;
+        const c = [0, 1, 2].map((k) => p.head.at[k] + p.head.z[k] * L * 0.4) as Vec3;
+        return (
+          <div key={i} style={{ position: 'absolute', left: (i % cols) * w, top: Math.floor(i / cols) * h, width: w - 4, height: h - 4, overflow: 'hidden' }}>
+            <Stage shots={[{ f: 0, pos: [c[0], c[1] + L * 0.5, c[2] + L * 12], look: c }]} width={Math.round(w)} height={Math.round(h)} fov={zoom} span={L * 4} focus={c} wall="#efe6d6" floor="#e6cfae" fog={[L * 40, L * 60]}>
+              <Beast animal={a} frame={f} style={style} />
+            </Stage>
+          </div>
+        );
+      })}
     </FigureSettings>
   );
 };

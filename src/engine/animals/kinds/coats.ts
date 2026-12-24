@@ -38,12 +38,12 @@ export const whole = (color: string, on: readonly CoatPlace[]): CoatLayer => (pl
 
 /** Light underside. `wide` is how far it reaches up the sides, 0 to 1. */
 export const belly = (color: string, o: { wide?: number } & Places = {}): CoatLayer => (place, u, v) =>
-  has(o, ['trunk', 'neck'], place) && down(v) > 1 - (o.wide ?? 0.3) + 0.05 * wave(u * 7, 1) ? color : null;
+  has(o, ['trunk', 'neck'], place) && down(v) > 1 - (o.wide ?? 0.3) + 0.022 * wave(u * 2.6, 1) ? color : null;
 
 /** Dark back, like a blanket. `deep` is how far it hangs down the sides, 0 to 1. */
 export const back = (color: string, o: { deep?: number; from?: number; to?: number } & Places = {}): CoatLayer => (place, u, v) => {
   if (!has(o, ['trunk'], place) || u < (o.from ?? 0) || u > (o.to ?? 1)) return null;
-  return down(v) < (o.deep ?? 0.5) + 0.05 * wave(u * 8, 2) ? color : null;
+  return down(v) < (o.deep ?? 0.5) + 0.025 * wave(u * 3, 2) ? color : null;
 };
 
 /** Feet and lower legs in another colour. `from` is where they begin: 0 at the top of the leg, 1 at the ground. */

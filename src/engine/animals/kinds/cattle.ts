@@ -3,8 +3,8 @@
  * All grow out of COW; each lists only what makes it different.
  */
 import { mergeAnimal, young, type AnimalPart } from '../design.ts';
-import { belly, layers, patches, tip } from './coats.ts';
-import { horns, locks } from './bits.ts';
+import { belly, layers, patches, whole } from './coats.ts';
+import { horns, locks, through } from './bits.ts';
 import type { Vec3 } from '../../math.ts';
 
 /** Horns from the top of the skull. The path is that of the left horn, in metres from the poll. */
@@ -29,14 +29,15 @@ export const udder = (color = '#f0b3a6', size = 1): AnimalPart => ({
 export const hump = (color: string, size = 1): AnimalPart => ({
   on: 'withers', color,
   sculpt: (s, i) => {
-    s.ball([0, 0.3, -0.05], [0.115 * size, 0.2 * size, 0.19 * size], { color: i.color }, { pitch: -0.25 });
+    // Steep behind, sloping into the neck, and rooted deep in the back.
+    s.lathe([[0.001, 0.31], [0.07, 0.295], [0.125, 0.24], [0.165, 0.15], [0.2, 0.04], [0.23, -0.06], [0.1, -0.1], [0.001, -0.1]].map(([r, y]): [number, number] => [r * size, y * size]), { color: i.color }, { sides: 20, warp: ([x, y, z]) => [x * 0.62, 0.2 + y, z * 1.25 - 0.02 - 0.16 * Math.max(0, y)] });
   },
 });
 /** Loose skin that hangs from throat to chest. */
 export const dewlap = (color: string, size = 1): AnimalPart => ({
   on: 'neck', color,
   sculpt: (s, i) => {
-    s.tube([[0, -0.2, -0.02], [0, -0.27 * size, 0.1], [0, -0.25 * size, 0.24], [0, -0.16, 0.38]], (t) => 0.055 + 0.03 * Math.sin(t * Math.PI), { color: i.color, ink: 0.8 }, { sides: 8 });
+    s.tube(through([[0, -0.2, -0.22], [0, -0.25 * size, -0.1], [0, -0.21 * size, 0.03], [0, -0.13, 0.16]], 12), (t) => 0.03 + 0.045 * Math.sin(t * Math.PI), { color: i.color, ink: 0.8 }, { sides: 9 });
   },
 });
 
@@ -48,10 +49,10 @@ export const COW = mergeAnimal({
       [-0.32, 0.1, 0.1, 0.1, 0.16], [-0.25, 0.05, 0.22, 0.23, 0.26], [-0.04, 0.02, 0.285, 0.28, 0.33], [0.25, -0.02, 0.33, 0.29, 0.4],
       [0.55, -0.02, 0.345, 0.29, 0.41], [0.85, 0, 0.29, 0.29, 0.37], [1.08, 0.01, 0.23, 0.25, 0.32], [1.24, 0.0, 0.13, 0.15, 0.2],
     ],
-    fore: { blade: 0.26, arm: 0.36, cannon: 0.23 }, hind: { thigh: 0.38, shin: 0.36, cannon: 0.31 },
+    fore: { blade: 0.26, arm: 0.35, cannon: 0.23 }, hind: { thigh: 0.35, shin: 0.31, cannon: 0.26 },
     foreThick: [0.115, 0.062, 0.046, 0.05], hindThick: [0.15, 0.072, 0.05, 0.052],
     foot: { kind: 'cloven', size: 0.075, high: 0.12, color: '#4b3d38' },
-    neck: { at: [0.08, 0.05], length: 0.5, angle: 0.42, arch: -0.12, rings: [[0, 0, 0.2, 0.22, 0.27], [0.4, 0, 0.145, 0.16, 0.19], [0.8, 0, 0.115, 0.12, 0.135], [1, 0, 0.1, 0.1, 0.11]] },
+    neck: { at: [0.08, 0.05], length: 0.48, angle: 0.62, arch: -0.05, rings: [[0, 0, 0.2, 0.22, 0.27], [0.4, 0, 0.145, 0.16, 0.19], [0.8, 0, 0.115, 0.12, 0.135], [1, 0, 0.1, 0.1, 0.11]] },
     head: {
       length: 0.52, angle: 0.55,
       rings: [[-0.06, 0, 0.06, 0.05, 0.06], [0.06, 0.02, 0.125, 0.085, 0.12], [0.32, 0.01, 0.135, 0.095, 0.135], [0.6, 0, 0.1, 0.08, 0.105], [0.82, 0, 0.115, 0.08, 0.09], [0.97, 0, 0.105, 0.065, 0.07], [1.03, 0, 0.055, 0.035, 0.04]],
@@ -62,20 +63,20 @@ export const COW = mergeAnimal({
     reach: 0.32,
   },
   coat: {
-    color: '#fbf6ee', muzzle: '#f0b3a6', tail: '#fbf6ee',
-    paint: layers(tip('#2f282c', 'tail', 0.78), patches('#2f282c', { seed: 4, amount: 0.5, size: 0.17, on: ['trunk', 'neck'] }), (place, u, v) => (place === 'head' && u < 0.6 && Math.abs(v - 0.5) > 0.07 && v > 0.12 && v < 0.88 ? '#2f282c' : null)),
+    color: '#fbf6ee', muzzle: '#f0b3a6', tail: '#2f282c',
+    paint: layers(whole('#fbf6ee', ['tail']), patches('#2f282c', { seed: 4, amount: 0.5, size: 0.17, on: ['trunk', 'neck'] }), (place, u, v) => (place === 'head' && u < 0.6 && Math.abs(v - 0.5) > 0.07 && v > 0.12 && v < 0.88 ? '#2f282c' : null)),
   },
-  face: { eye: [0.34, 0.42], eyeSize: 0.042, nose: [0.95, 0.017], noseColor: '#8a4c48' },
+  face: { eye: [0.34, 0.42], eyeSize: 0.05, white: true, nose: [0.95, 0.017], noseColor: '#8a4c48' },
   parts: { horns: cattleHorns([[0.075, 0.07, 0.02], [0.16, 0.1, 0.02], [0.2, 0.19, 0.04]], 0.03), udder: udder() },
 });
 
 /** The white cow of India: hump, dewlap, long hanging ears and lyre horns. */
 export const ZEBU = COW.extend({
   kind: 'zebu',
-  build: { ears: { length: 0.26, wide: 0.07, up: -0.55, out: 1.15, shape: 'hang' }, neck: { angle: 0.52 }, trunk: COW.build.trunk.map(([p, m, h, u, d]) => [p, m, h * 0.9, u, d * 0.92] as const) },
-  coat: { color: '#f3ead9', muzzle: '#5a4a48', tail: '#f3ead9', paint: layers(tip('#3a2f30', 'tail', 0.78), belly('#fffaf0', { wide: 0.28 }), (place, u) => (place === 'neck' && u < 0.25 ? '#dccfba' : null)) },
+  build: { ears: { length: 0.26, wide: 0.07, up: -0.55, out: 1.15, shape: 'hang' }, neck: { angle: 0.68 }, trunk: COW.build.trunk.map(([p, m, h, u, d]) => [p, m, h * 0.9, u, d * 0.92] as const) },
+  coat: { color: '#f3ead9', muzzle: '#5a4a48', tail: '#3a2f30', paint: layers(whole('#f3ead9', ['tail']), belly('#fffaf0', { wide: 0.28 })) },
   face: { noseColor: '#2b2226' },
-  parts: { horns: cattleHorns([[0.065, 0.075, 0.0], [0.13, 0.2, -0.02], [0.14, 0.33, 0.0], [0.09, 0.44, 0.03]], 0.034, '#8d7c70', '#3a2f30'), hump: hump('#dccfba'), dewlap: dewlap('#efe4d0'), udder: udder('#eec3b4', 0.85) },
+  parts: { horns: cattleHorns([[0.065, 0.075, 0.0], [0.13, 0.2, -0.02], [0.14, 0.33, 0.0], [0.09, 0.44, 0.03]], 0.034, '#8d7c70', '#3a2f30'), hump: hump('#f3ead9'), dewlap: dewlap('#efe4d0'), udder: udder('#eec3b4', 0.85) },
 });
 
 /** Heavy in front, small eyes under a curly forelock, wide horns. */
@@ -86,11 +87,11 @@ export const BULL = COW.extend({
       [-0.3, 0.08, 0.1, 0.1, 0.16], [-0.23, 0.04, 0.21, 0.2, 0.25], [-0.02, 0, 0.27, 0.27, 0.3], [0.25, -0.01, 0.31, 0.29, 0.35],
       [0.55, 0.01, 0.35, 0.33, 0.4], [0.85, 0.04, 0.36, 0.38, 0.42], [1.1, 0.03, 0.29, 0.33, 0.38], [1.28, 0.0, 0.16, 0.2, 0.24],
     ],
-    neck: { angle: 0.3, length: 0.46, rings: [[0, 0.03, 0.26, 0.3, 0.32], [0.4, 0.03, 0.21, 0.24, 0.25], [0.8, 0.01, 0.15, 0.17, 0.18], [1, 0, 0.12, 0.12, 0.13]] },
+    neck: { angle: 0.42, length: 0.44, rings: [[0, 0.03, 0.26, 0.3, 0.32], [0.4, 0.03, 0.21, 0.24, 0.25], [0.8, 0.01, 0.15, 0.17, 0.18], [1, 0, 0.12, 0.12, 0.13]] },
     foreThick: [0.14, 0.075, 0.053, 0.057], hindThick: [0.17, 0.08, 0.054, 0.056], track: [0.17, 0.19],
   },
-  coat: { color: '#5b3327', muzzle: '#caa48c', tail: '#5b3327', paint: layers(tip('#2b1a18', 'tail', 0.78), (place, u) => (place === 'neck' || (place === 'trunk' && u > 0.72) ? '#47261f' : null)) },
-  face: { eyeSize: 0.036, brows: true },
+  coat: { color: '#5b3327', muzzle: '#caa48c', tail: '#2b1a18', paint: whole('#5b3327', ['tail']) },
+  face: { eyeSize: 0.042, brows: true },
   parts: { udder: null, horns: cattleHorns([[0.09, 0.06, 0.02], [0.24, 0.07, 0.03], [0.34, 0.15, 0.08], [0.36, 0.27, 0.12]], 0.043), forelock: forelock('#2b1a18', 0.055, 0.12) },
 });
 
@@ -108,12 +109,12 @@ export const BUFFALO = COW.extend({
       [-0.32, 0.06, 0.1, 0.1, 0.16], [-0.25, 0.02, 0.24, 0.23, 0.26], [-0.03, 0, 0.32, 0.29, 0.34], [0.25, -0.03, 0.39, 0.31, 0.44],
       [0.55, -0.03, 0.4, 0.31, 0.45], [0.85, 0, 0.33, 0.3, 0.41], [1.08, 0, 0.25, 0.26, 0.34], [1.24, 0, 0.14, 0.15, 0.2],
     ],
-    neck: { angle: 0.16, length: 0.5 }, head: { angle: 0.35 },
+    neck: { angle: 0.3, length: 0.46 }, head: { angle: 0.45 },
     ears: { at: [0.13, 0.12], length: 0.21, wide: 0.07, up: -0.3, out: 1.3, shape: 'hang' },
     foreThick: [0.125, 0.072, 0.056, 0.06], hindThick: [0.165, 0.082, 0.06, 0.062], track: [0.19, 0.18],
   },
-  coat: { color: '#4a4650', muzzle: '#2f2b34', tail: '#4a4650', socks: '#6b6570', paint: layers(tip('#221e25', 'tail', 0.78), belly('#5d5763', { wide: 0.25 })) },
-  face: { eyeSize: 0.04, noseColor: '#151217' },
+  coat: { color: '#4a4650', muzzle: '#2f2b34', tail: '#221e25', socks: '#6b6570', belly: '#5a5561', paint: whole('#4a4650', ['tail']) },
+  face: { eyeSize: 0.046, noseColor: '#151217' },
   parts: { horns: cattleHorns([[0.085, 0.065, 0.02], [0.24, 0.07, -0.07], [0.33, 0.13, -0.24], [0.26, 0.24, -0.36]], 0.052, '#6d6468', '#2b262b'), udder: udder('#6f6169', 0.9), forelock: forelock('#2b262b', 0.045, 0.08) },
 });
 
