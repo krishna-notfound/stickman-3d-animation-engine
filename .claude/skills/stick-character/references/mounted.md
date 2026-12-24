@@ -27,7 +27,7 @@ A rider is `{ who, on, weapon }`: `'sword' 'sword and shield' 'spear' 'lance' 'm
 
 Camels work like horses. Elephant with `wear: ['howdah']`: `{ who: archer, on: e, weapon: 'bow', drives: false }`, and in front `{ who: driver, on: e, seat: -1, weapon: null }`.
 
-All return the same as `fight()`: `hits`, `best`, `beats`, `end`. Another `seed`: another fight.
+All return the same as `fight()`: `hits`, `best`, `beats`, `end`.
 
 ## Single acts
 
@@ -44,3 +44,4 @@ blow(r, 60, [4, 1.4, 1], { way: 'down' });              // meets the point on fr
 |---|---|
 | "stand ... m apart" | Use the distance of the table |
 | Archer's face hidden | Let them ride to the left |
+| People seem to lie under horses | Raise the camera |

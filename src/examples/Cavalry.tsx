@@ -39,10 +39,12 @@ const Play: React.FC = () => {
   const look = o.at ?? watch(now.m, f);
   const wide = Math.max(...now.m.riders.map((r) => Math.hypot(r.actor.rootAt(f)[0] - look[0], (r.actor.rootAt(f)[2] - look[2]) * 0.5)));
   const far = o.far ?? Math.min(17, 7.5 + wide * 1.5);
+  // From above one sees that those who lie are between the horses, not under them.
+  const high = now.name === 'charge' ? 0.34 : 0.12;
   const v = o.angle ?? (now.name === 'charge' ? 0.45 : 0.15);
   return (
     <FigureSettings style={o.style ?? '3d'}>
-      <Stage key={now.name} shots={[{ f: 0, pos: [look[0] + Math.sin(v) * far, look[1] + 0.12 * far, look[2] + Math.cos(v) * far], look }]} fov={28} fog={[26, 60]} span={9} focus={[look[0], 0.8, look[2]]} floor="#cfc58f" wall="#cfe3ea">
+      <Stage key={now.name} shots={[{ f: 0, pos: [look[0] + Math.sin(v) * far, look[1] + high * far, look[2] + Math.cos(v) * far], look }]} fov={28} fog={[26, 60]} span={9} focus={[look[0], 0.8, look[2]]} floor="#cfc58f" wall="#cfe3ea">
         <Mounted of={now.m} frame={f} />
       </Stage>
     </FigureSettings>
