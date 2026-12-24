@@ -849,4 +849,12 @@ const insideOf = (P: ArrayLike<number>, tris: number[], p: Vec3): boolean => {
   const held = Array.from({ length: 44 }, (_, k) => gap(22 + k));
   check('folded hands stay together, then part', Math.max(...held) < 0.09 && gap(95) > 0.2 && gap(0) > 0.2, `together ${(Math.max(...held) * 100).toFixed(1)} cm, after ${(gap(95) * 100).toFixed(0)} cm`);
 }
+{
+  // A push is written down in the log of the one who pushes, like every other act: from when to when, and what.
+  const a = actor({ at: [0, 0] });
+  const place = (t: number): Vec3 => [0, 0.8, 0.5 + t * 0.01];
+  a.push(place, 12, 60, 'cart').push(place, 80, 100);
+  const l = a.log.filter((e) => e.kind === 'push');
+  check('a push stands in the log', l.length === 2 && l[0].t === 12 && l[0].until === 60 && l[0].what === 'cart' && l[0].at?.(20)[2] === place(20)[2] && l[1].what === undefined, JSON.stringify(l));
+}
 process.exit(failed ? 1 : 0);

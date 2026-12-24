@@ -263,7 +263,7 @@ export class Actor implements Personality {
   readonly look: Look;
   readonly style?: '2d' | '3d';
   /** What this actor does and when. The scene checker reads it. */
-  readonly log: { t: number; kind: string; until: number }[] = [];
+  readonly log: { t: number; kind: string; until: number; /** Of a push: the name of the thing, and where the hands are on it. */ what?: string; at?: (t: number) => Vec3 }[] = [];
   /** Mistakes noticed while directing, in plain words. */
   readonly problems: string[] = [];
   /** Set for crowd members, which the scene checker treats as scenery. */
@@ -916,8 +916,9 @@ export class Actor implements Personality {
     return this.pulse('crouch', t, drop, 12, h, 12).pulse('shiftF', t, -(o.back ?? 0.3), 12, h, 12).pulse('lean', t, 0.3, 7, 0, 8);
   }
 
-  /** Lean into an object and push it with both hands. Combine with `walkTo`. */
-  push(target: (t: number) => Vec3, t: number, until: number): this {
+  /** Lean into an object and push it with both hands. Combine with `walkTo`. `what` names the thing in the log: 'cart'. */
+  push(target: (t: number) => Vec3, t: number, until: number, what?: string): this {
+    this.log.push({ t, kind: 'push', until, what, at: target });
     const at = (s: number) => (f: number): Vec3 => add(target(f), mul(rightOf(this.channel('yaw', f)), 0.13 * s));
     this.hand('L', t, at(-1), { frames: 7, until }).hand('R', t, at(1), { frames: 7, until });
     return this.pulse('lean', t, 0.34, 8, until - t - 8, 10).pulse('crouch', t, 0.05, 8, until - t - 8, 10);
