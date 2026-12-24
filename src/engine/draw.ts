@@ -1091,7 +1091,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
         const size = w.on === 'head' ? b.head : 1;
         const spin = w.def.move?.({ frame: pose.frame, lag: pose.hairLag, pose });
         const c = spin && mul(w.def.pivot?.(w.info) ?? [0, 0, 0], size);
-        sketch(ctx, s, { half, eps: 0.02 * M, near: half === 'front', hang, solid: o.shadow, line, ink: INK, lit, flat: shading < 0.05, project: spin && c ? (p) => project(add(c, turn3(sub(p, c), spin))) : project });
+        sketch(ctx, s, { half, eps: 0.02 * M, near: half === 'front', around: w.on === 'head' ? b.head * M * scale * 0.4 : 0.12 * M, hang, solid: o.shadow, line, ink: INK, lit, flat: shading < 0.05, project: spin && c ? (p) => project(add(c, turn3(sub(p, c), spin))) : project });
       }
     }
     ctx.restore();

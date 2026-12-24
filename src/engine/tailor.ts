@@ -229,7 +229,8 @@ export function tailor(w: Work) {
         const out = r + flare * v ** 1.15 + fold + 0.002;
         return [p[0] * (1 + out / d), y, p[2] * (1 + out / d)];
       };
-      s.hang = to < 0;
+      // Ponchos and shawls too: they fall round a body that leans or lies.
+      s.hang = true;
       const cuts = o.stripes ? [0, 0.3, 0.45, 0.72, 0.87, 1] : o.hem ? [0, 0.88, 1] : [0, 1];
       for (let i = 0; i < cuts.length - 1; i++) {
         const [a, b] = [cuts[i], cuts[i + 1]];
@@ -387,5 +388,8 @@ export type Tailor = ReturnType<typeof tailor>;
 export const sway = (amount = 1) => ({ frame, lag, pose }: { frame: number; lag: number; pose: { torsoTop: Vec3; hips: Vec3; yaw: number; footL: { planted: boolean }; footR: { planted: boolean } } }): Vec3 => {
   const d = sub(pose.torsoTop, pose.hips);
   const lean = Math.atan2(d[0] * Math.sin(pose.yaw) + d[2] * Math.cos(pose.yaw), d[1]);
-  return [amount * (Math.max(0, lag) * 1.1 + Math.max(0, -lean) * 0.8 + Math.max(0, lean) * 0.12 + 0.02 * Math.sin(frame * 0.13)), 0, amount * 0.025 * Math.sin(frame * 0.09 + 1)];
+  // On somebody who lies on it, it lies under the back.
+  const back = Math.max(0, -lean);
+  const off = back < 0.6 ? back * 0.8 : 0.48 * Math.max(0, 1 - (back - 0.6) / 0.6);
+  return [amount * (Math.max(0, lag) * 1.1 + off + Math.max(0, lean) * 0.12 + 0.02 * Math.sin(frame * 0.13)), 0, amount * 0.025 * Math.sin(frame * 0.09 + 1)];
 };

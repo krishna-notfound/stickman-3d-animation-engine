@@ -58,7 +58,12 @@ export function kneelDown(a: Actor, t: number): Actor {
 const tiptoe = (a: Actor): Actor => a.override(0, 1e9, (p) => {
   const L = p.build.foot;
   const up = (q: { ankle: Vec3; toe: Vec3 }) => { const d = [q.toe[0] - q.ankle[0], 0, q.toe[2] - q.ankle[2]] as Vec3; return { ankle: add(q.ankle, [d[0] * 0.5, L * 0.85, d[2] * 0.5]) as Vec3, toe: q.toe }; };
-  for (const j of [p.hips, p.torsoTop, p.headCenter, p.armL.a, p.armL.mid, p.armL.end, p.armR.a, p.armR.mid, p.armR.end, p.legL.a, p.legR.a]) j[1] += L * 0.8;
+  const high = (v: Vec3): Vec3 => [v[0], v[1] + L * 0.8, v[2]];
+  p.hips = high(p.hips);
+  p.torsoTop = high(p.torsoTop);
+  p.headCenter = high(p.headCenter);
+  for (const l of [p.armL, p.armR]) [l.a, l.mid, l.end] = [high(l.a), high(l.mid), high(l.end)];
+  for (const l of [p.legL, p.legR]) l.a = high(l.a);
   feet(p, { L: up(p.footL), R: up(p.footR) });
 });
 

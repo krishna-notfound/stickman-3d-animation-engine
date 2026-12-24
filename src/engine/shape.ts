@@ -109,7 +109,7 @@ export function drape(p: Pose, F: Frame): (q: Vec3) => { at: Vec3; core: Vec3 } 
   }) as Vec3;
   const [L, R] = [curve(p.legL), curve(p.legR)];
   const floor = Math.min(p.footL.floor ?? p.root[1], p.footR.floor ?? p.root[1]) + 0.012;
-  const levels = new Map<number, { c: Vec3; x: Vec3; z: Vec3; half: Vec3; w: number }>();
+  const levels = new Map<number, { c: Vec3; x: Vec3; z: Vec3; half: Vec3; w: number; level: number }>();
   const level = (y: number) => {
     const key = Math.round(y * 2000);
     let v = levels.get(key);
@@ -125,17 +125,27 @@ export function drape(p: Pose, F: Frame): (q: Vec3) => { at: Vec3; core: Vec3 } 
     const z: Vec3 = [x[1] * up[2] - x[2] * up[1], x[2] * up[0] - x[0] * up[2], x[0] * up[1] - x[1] * up[0]];
     const rigid: Vec3 = [0, 1, 2].map((i) => F.at[i] + F.y[i] * y * F.tall) as Vec3;
     const m = mid(t);
-    v = { c: [0, 1, 2].map((i) => lerp(rigid[i], m[i], w)) as Vec3, x, z, half: [(l[0] - r[0]) / 2, (l[1] - r[1]) / 2, (l[2] - r[2]) / 2], w };
+    v = { c: [0, 1, 2].map((i) => lerp(rigid[i], m[i], w)) as Vec3, x, z, half: [(l[0] - r[0]) / 2, (l[1] - r[1]) / 2, (l[2] - r[2]) / 2], w, level: clamp((0.8 - Math.abs(up[1])) / 0.5, 0, 1) };
     levels.set(key, v);
     return v;
   };
+  const B = beanOf(p.build);
+  const lies = clamp((0.75 - Math.abs(F.y[1])) / 0.45, 0, 1);
   return (q) => {
     const v = level(Math.min(0, q[1]));
     const d = Math.hypot(q[0], q[2]);
     const [ux, uz] = d > 1e-5 ? [q[0] / d, q[2] / d] : [0, 0];
     const dir: Vec3 = [0, 1, 2].map((i) => v.x[i] * ux + v.z[i] * uz) as Vec3;
     // Reach round whichever leg is on this side.
-    const reach = Math.max(d * F.fat, (Math.abs(dot(v.half, dir)) + 0.05) * v.w);
+    const tight = (Math.abs(dot(v.half, dir)) + 0.05) * v.w;
+    const full = Math.max(d * F.fat, tight);
+    // Over level thighs the cloth lies down: it rests on the legs and does not stand open like a bell.
+    let reach = lerp(full, Math.max(tight, full * 0.3), q[1] < 0 ? v.level * Math.abs(dir[1]) * (dir[1] > 0 ? 1 : 0.55) : 0);
+    if (q[1] >= 0 && lies > 0 && dir[1] > 0) {
+      // Cloth round a chest that lies down rests on it.
+      const [bw, bd] = B.at(q[1]);
+      reach = lerp(reach, Math.min(reach, Math.hypot(bw * ux, bd * uz) * F.fat + 0.014), lies * Math.min(1, dir[1] * 1.6));
+    }
     const at: Vec3 = [v.c[0] + dir[0] * reach, v.c[1] + dir[1] * reach, v.c[2] + dir[2] * reach];
     if (q[1] > 0) for (let i = 0; i < 3; i++) at[i] += F.y[i] * q[1] * F.tall;
     at[1] = Math.max(at[1], floor);
@@ -233,7 +243,7 @@ export function turn3(p: Vec3, r: Vec3): Vec3 {
  * Draw a sculpted part as ink art: soft flat colour with an outline round every piece.
  * This is how one 3D definition also appears on the 2D figure.
  */
-export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; /** For cloth that hangs: `z` measured from the middle of the skirt. */ hang?: (p: Vec3) => { x: number; y: number; z: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; eps?: number; /** Leave out faces on the far side: the inside of a belt or skirt behind the body. */ near?: boolean; flat?: boolean; /** For shadows: the outline shape only. */ solid?: boolean }): void {
+export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; /** For cloth that hangs: `z` measured from the middle of the skirt. */ hang?: (p: Vec3) => { x: number; y: number; z: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; eps?: number; /** Pieces deeper than this, in pixels, that go round the wearer are split into a far and a near side. */ around?: number; /** Leave out faces on the far side: the inside of a belt or skirt behind the body. */ near?: boolean; flat?: boolean; /** For shadows: the outline shape only. */ solid?: boolean }): void {
   const { pos, idx, pieces, edges } = s.mesh();
   const n = pos.length / 3;
   const q = new Float32Array(n * 3);
@@ -249,12 +259,21 @@ export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (
   const front = new Uint8Array(idx.length);
   const order = pieces.map((p, at) => {
     let z = 0;
-    for (let i = p.from; i < p.to; i++) z += q[idx[i] * 3 + 2];
+    let [low, high] = [Infinity, -Infinity];
+    for (let i = p.from; i < p.to; i++) { const v = q[idx[i] * 3 + 2]; z += v; low = Math.min(low, v); high = Math.max(high, v); }
+    const hangs = !!(p.hang && o.hang);
+    // Something that goes all the way round, such as a poncho, a belt or a brim: its far side lies behind the wearer, its near side in front.
+const round = !hangs && !!o.around && s.round[at] && high - low > o.around;
     // A skirt always goes in front of the legs inside it.
-    return { p, at, z: p.hang && o.hang ? 0 : z / Math.max(1, p.to - p.from) };
-  }).filter((e) => (o.half === 'behind' ? e.z < -(o.eps ?? 0) : e.z >= -(o.eps ?? 0))).sort((a, b) => a.z - b.z);
+    return { p, at, round, span: high - low, z: hangs ? 0 : z / Math.max(1, p.to - p.from) };
+  }).filter((e) => e.round || (o.half === 'behind' ? e.z < -(o.eps ?? 0) : e.z >= -(o.eps ?? 0))).sort((a, b) => a.z - b.z);
+  // Two rounds of nearly the same depth keep the order in which they were put on, or a ribbon would come and go on its hat.
+  for (let n = 0; n < order.length; n++) for (let i = 1; i < order.length; i++) {
+    const [a, b] = [order[i - 1], order[i]];
+    if (o.around && s.round[a.at] && s.round[b.at] && a.at > b.at && b.z - a.z < Math.min(0.3 * Math.min(a.span, b.span), 0.16 * Math.max(a.span, b.span))) [order[i - 1], order[i]] = [b, a];
+  }
   ctx.lineJoin = 'round';
-  for (const { p, at } of order) {
+  for (const { p, at, round } of order) {
     const tri: { i: number; z: number; tone: number }[] = [];
     ctx.beginPath();
     for (let i = p.from; i < p.to; i += 3) {
@@ -268,6 +287,9 @@ export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (
       // Canvas y runs down, so the sign is flipped for faces that look at us.
       const nz = -(ux * vy - uy * vx);
       if (nz <= 0) continue;
+      // What the other half draws is no edge.
+      if (round) front[i] = 2;
+      if (round && o.half === 'behind' && q[a + 2] + q[b + 2] + q[c + 2] >= -3 * (o.eps ?? 0)) continue;
       if (o.near && q[a + 2] + q[b + 2] + q[c + 2] < -3 * (o.eps ?? 0)) continue;
       const nx = -(uy * vz - uz * vy);
       const ny = -(uz * vx - ux * vz);
@@ -289,7 +311,9 @@ export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (
       ctx.beginPath();
       for (let e = 0; e < E.length; e += 4) {
         const [a, b] = [E[e] * 3, E[e + 1] * 3];
-        if (front[E[e + 2]] === (E[e + 3] < 0 ? 0 : front[E[e + 3]])) continue;
+        const [f1, f2] = [front[E[e + 2]], E[e + 3] < 0 ? 0 : front[E[e + 3]]];
+        if (f1 === f2 || (f1 && f2)) continue;
+        if (f1 + f2 === 2) continue;
         ctx.moveTo(q[a], q[a + 1]);
         ctx.lineTo(q[b], q[b + 1]);
       }

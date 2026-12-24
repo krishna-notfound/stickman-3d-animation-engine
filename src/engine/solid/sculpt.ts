@@ -240,6 +240,16 @@ export class Sculpt {
     return new Int32Array(out);
   }
 
+  private rounds: boolean[] | null = null;
+  /** Which pieces go all the way round the wearer, such as a brim, a belt or a poncho. */
+  get round(): boolean[] {
+    return (this.rounds ??= this.pieces.map((p) => {
+      const [x, z] = [[Infinity, -Infinity], [Infinity, -Infinity]];
+      for (let i = p.v0; i < p.v1; i++) for (const [m, k] of [[x, 0], [z, 2]] as const) { m[0] = Math.min(m[0], this.pos[i * 3 + k]); m[1] = Math.max(m[1], this.pos[i * 3 + k]); }
+      return [x, z].every(([a, b]) => a < 0 && b > 0 && Math.min(-a, b) > 0.45 * Math.max(-a, b));
+    }));
+  }
+
   private size: { low: number; high: number; wide: number; skirt: number } | null = null;
   get hangs(): boolean {
     return this.pieces.some((p) => p.hang);

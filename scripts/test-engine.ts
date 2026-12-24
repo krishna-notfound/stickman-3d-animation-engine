@@ -12,7 +12,7 @@ import { dressedArt } from '../src/engine/wear.ts';
 import { wardrobeList } from '../src/engine/wardrobe.ts';
 import { Animal, fur, Person, Robot } from '../src/engine/person.ts';
 import { canFly, carriesBag } from '../src/engine/traits.ts';
-import { beanOf, drape, limbFrame, partSculpt, torsoFrame, wornParts } from '../src/engine/shape.ts';
+import { beanOf, drape, limbFrame, partSculpt, sketch, turn3, torsoFrame, wornParts } from '../src/engine/shape.ts';
 import { buildGear, buildSkull, buildTail } from '../src/engine/solid/head.ts';
 import { makeLimbs, poseLimbs, solidHand } from '../src/engine/solid/limbs.ts';
 import { buildOutfit, buildTorso } from '../src/engine/solid/torso.ts';
@@ -821,5 +821,25 @@ const insideOf = (P: ArrayLike<number>, tris: number[], p: Vec3): boolean => {
     }
   }
   check('fingers and thumb close round what a hand holds', !bad.length && deepest < 0.02, bad.join(', ') || `from both sides, at most ${mm(deepest)} into it`);
+}
+{
+  // Seen from any side, a ribbon stays on its hat and a poncho or belt on its wearer: nothing comes and goes in 2D.
+  const b = actor({}).build;
+  const lost: string[] = [];
+  for (const [id, color, size] of [['straw hat', '#ff0001', b.head], ['party hat', '#ff0001', b.head], ['poncho', '#ff0001', 1], ['belt', '#ff0001', 1]] as const) {
+    const wear = id === 'belt' ? { style: id, color } : { style: id, accent: color };
+    const part = wornParts(character({ wear: [wear] }), b).find((w) => w.name === id)!;
+    const s = partSculpt(part, b, true)!;
+    for (let yaw = 0; yaw < 6.2; yaw += 0.26) for (const pitch of [-0.25, 0, 0.25]) {
+      const seen: string[] = [];
+      let style = '';
+      const ctx = new Proxy({}, { get: (_, k) => (k === 'fill' ? () => seen.push(style) : () => {}), set: (_, k, v) => { if (k === 'fillStyle') style = String(v); return true; } }) as CanvasRenderingContext2D;
+      sketch(ctx, s, { half: 'front', near: true, eps: 2, around: size < 1 ? 40 : 12, line: 2, ink: '#000000', lit: 1, flat: true, project: (p) => { const q = turn3(turn3(p, [pitch, 0, 0]), [0, yaw, 0]); return { x: q[0] * (100 / size), y: -q[1] * (100 / size), z: q[2] * (100 / size) }; } });
+      const at = seen.lastIndexOf(color);
+      const under = seen.indexOf(part.info.color);
+      if (at < 0 || (id !== 'belt' && at < under)) { lost.push(`${id} at ${yaw.toFixed(1)}`); break; }
+    }
+  }
+  check('ribbons, belts and ponchos never vanish as the wearer turns (2D)', !lost.length, lost.slice(0, 4).join(', ') || 'four kinds from 72 sides');
 }
 process.exit(failed ? 1 : 0);

@@ -137,7 +137,7 @@ defineWearable('school bag', { slot: 'back', color: '#3f7fd0', accent: '#ffd23f'
   s.ball(c, [0.12, 0.155, 0.072], { color: t.color, ink: 0.9 }, { square: 0.5, detail: 26 });
   s.ball([c[0], c[1] - 0.05, c[2] - 0.062], [0.08, 0.06, 0.03], { color: t.accent, ink: 0.7 }, { square: 0.45, detail: 18 });
   s.ball([c[0], c[1] + 0.095, c[2] - 0.016], [0.125, 0.055, 0.072], { color: t.tone(t.color, -0.18), ink: 0.8 }, { square: 0.4, detail: 22 });
-  for (const k of [-1, 1]) t.cord([[k * 0.66, 0.42, 0.006], [k * 0.7, 0.8, 0.008], [k * 1.1, 0.97, 0.01], [k * 2.3, 0.95, 0.012], [k * 2.7, 0.7, 0.012]], 0.013, t.tone(t.color, -0.18), { ink: 0.5 });
+  for (const k of [-1, 1]) t.cord([[k * 2.75, 0.24, 0.012], [k * 2.1, 0.27, 0.01], [k * 1.25, 0.33, 0.008], [k * 0.78, 0.46, 0.006], [k * 0.7, 0.8, 0.008], [k * 1.1, 0.97, 0.01], [k * 2.3, 0.95, 0.012], [k * 2.7, 0.7, 0.012]], 0.013, t.tone(t.color, -0.18), { ink: 0.5 });
 } });
 defineWearable('quiver', { slot: 'back', color: '#8a5a34', accent: '#d8324a', tags: ['fantasy', 'forest', 'history', 'warrior'], about: 'Quiver of arrows with a chest strap', make: (t) => {
   const s = t.solid;
@@ -157,7 +157,7 @@ defineWearable('jetpack', { slot: 'back', color: '#c9ccd6', accent: '#e4573f', t
     const x = k * 0.062;
     s.lathe([[0.004, 0.18], [0.03, 0.14], [0.05, 0.07], [0.052, -0.1], [0.036, -0.13], [0.046, -0.17], [0.02, -0.165]], { color: t.color, shine: 0.8 }, { sides: 20, warp: (q) => [q[0] + x, q[1] + p[1], q[2] + p[2]] });
     s.lathe([[0.051, 0.04], [0.056, 0.03], [0.056, 0.0], [0.051, -0.01]], { color: t.accent, ink: 0.4 }, { sides: 20, loop: true, warp: (q) => [q[0] + x, q[1] + p[1], q[2] + p[2]] });
-    t.cord([[k * 0.66, 0.4, 0.006], [k * 0.75, 0.82, 0.008], [k * 1.3, 0.97, 0.01], [k * 2.4, 0.9, 0.012]], 0.012, '#3c4660', { ink: 0.5 });
+    t.cord([[k * 2.7, 0.26, 0.012], [k * 2.1, 0.28, 0.01], [k * 1.25, 0.33, 0.008], [k * 0.78, 0.45, 0.006], [k * 0.75, 0.82, 0.008], [k * 1.3, 0.97, 0.01], [k * 2.4, 0.9, 0.012]], 0.012, '#3c4660', { ink: 0.5 });
   }
 } });
 
