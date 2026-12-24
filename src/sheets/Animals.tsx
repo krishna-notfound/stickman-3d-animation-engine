@@ -1,0 +1,55 @@
+/** Sheets for animals: every side of a kind, and strips of neighbouring frames for judging movement. */
+import React from 'react';
+import { useCurrentFrame } from 'remotion';
+import { Beast, FACE, FigureSettings, Horse, StageContext, useStage, type Creature, type FigureStyle, type Vec3 } from '../engine';
+import { Stage, usePlay } from '../demo/Stage';
+
+export const KIND_CLASSES: Record<string, new (o?: object) => Creature> = { horse: Horse as never };
+
+/** One kind from four sides. */
+export const Turn: React.FC<{ kind?: string; style?: FigureStyle; options?: object; at?: number }> = ({ kind = 'horse', style = '3d', options = {}, at = 0 }) => {
+  const f = useCurrentFrame() + at;
+  const list = usePlay(() => [Math.PI / 2, 0.7, 0, Math.PI, -2.2].map((facing, i) => new KIND_CLASSES[kind]({ at: [(i - 2) * 2.05 + (i === 0 ? -0.15 : 0), 0], facing, ...options })));
+  return (
+    <FigureSettings style={style}>
+      <Stage shots={[{ f: 0, pos: [0, 1.5, 12.5], look: [0, 0.78, 0] }]} fov={26} span={7} wall="#efe6d6" floor="#e6cfae">
+        {list.map((a, i) => <Beast key={i} animal={a} frame={f} style={style} />)}
+      </Stage>
+    </FigureSettings>
+  );
+};
+
+/** Moves what is inside from its own place in the world to a cell of the picture. */
+export const Cell: React.FC<{ at: Vec3; root: Vec3; children: React.ReactNode }> = ({ at, root, children }) => {
+  const stage = useStage();
+  const d: Vec3 = [at[0] - root[0], at[1] - root[1], at[2] - root[2]];
+  const value = { ...stage, camera: [stage.camera[0] - d[0], stage.camera[1] - d[1], stage.camera[2] - d[2]] as Vec3 };
+  return <StageContext.Provider value={value}><group position={d}>{children}</group></StageContext.Provider>;
+};
+
+export interface StripProps { kind?: string; style?: FigureStyle; gait?: string; from?: number; step?: number; count?: number; cols?: number; facing?: number; options?: object; wide?: number; tall?: number }
+/** Neighbouring frames of one gait, side by side. */
+export const Strip: React.FC<StripProps> = ({ kind = 'horse', style = '2d', gait = 'walk', from = 60, step = 2, count = 14, cols = 7, facing = FACE.right, options = {}, wide = 1.95, tall = 1.75 }) => {
+  const a = usePlay(() => {
+    const x = new KIND_CLASSES[kind]({ facing, ...options });
+    x.walkTo([Math.sin(facing) * 60, Math.cos(facing) * 60], 0, { gait });
+    return x;
+  });
+  const rows = Math.ceil(count / cols);
+  return (
+    <FigureSettings style={style}>
+      <Stage shots={[{ f: 0, pos: [0, (rows * tall) / 2, 30], look: [0, (rows * tall) / 2 - 0.1, 0] }]} fov={2 * Math.atan((rows * tall) / 2 / 30) * (180 / Math.PI)} span={9} wall="#efe6d6" floor="#efe6d6">
+        {Array.from({ length: count }, (_, i) => {
+          const at: Vec3 = [((i % cols) - (cols - 1) / 2) * wide, (rows - 1 - Math.floor(i / cols)) * tall, 0];
+          const f = from + i * step;
+          return (
+            <React.Fragment key={i}>
+              <mesh position={[at[0], at[1] - 0.012, 0]}><boxGeometry args={[wide * 0.97, 0.02, 0.5]} /><meshBasicMaterial color="#cdb691" /></mesh>
+              <Cell at={at} root={a.rootAt(f)}><Beast animal={a} frame={f} style={style} /></Cell>
+            </React.Fragment>
+          );
+        })}
+      </Stage>
+    </FigureSettings>
+  );
+};

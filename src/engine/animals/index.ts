@@ -1,0 +1,12 @@
+/** Animals: classes, gaits, looks, gear and everything between them and people. */
+export { Creature, ANIMAL_CHANNELS, ANIMAL_MOODS, defineAnimalMood, animalDesign, type AnimalChannel, type AnimalClass, type AnimalMood, type AnimalOptions, type AnimalSound, type Footfall, type Point } from './creature';
+export { Quadruped } from './quadruped';
+export { Hoofed, Pawed } from './families';
+export { ANIMAL_GAITS, defineGait, type AnimalGait, type AnimalGaitName, type LegName } from './gaits';
+export { coatColor, mergeAnimal, mixAnimals, ringAt, young, type AnimalBuild, type AnimalChanges, type AnimalDesign, type AnimalGear, type AnimalPart, type AnimalPartInfo, type BoneName, type Coat, type CoatPaint, type CoatPattern, type CoatPlace, type FinishedAnimal, type Ring } from './design';
+export { defineGear, drawPoint, gearNames, sheetOn, strapOn, trunkAt, type GearDef, type GearInfo } from './gear';
+export { boneAt, onBone, skinAt, stationAt, turnBone, type AnimalLeg, type AnimalPose, type Bone, type Station } from './pose';
+export { Loft, type Hoop, type LoftPaint } from './loft';
+export { boneOf, drawAnimal, onHead, smoothLine } from './skin';
+export { Beast, type BeastProps } from './Beast';
+export * from './kinds/horse';
