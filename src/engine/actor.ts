@@ -490,14 +490,18 @@ export class Actor implements Personality {
     this.pathZ.push({ t: before, v: now.z }, z);
     this.key('yaw', before, now.yaw).key('yaw', t, yaw);
     const turn = this.keys.yaw!.find((k) => k.t === t)!;
-    const feet = (['L', 'R'] as const).map((s) => {
-      this.step(s, before, t, this.stancePoint([at[0], 0, at[1]], yaw, s), this.toeOut(yaw, s), 0, 0);
-      return [s, this.feet[s].find((f) => f.land === t)!] as const;
-    });
+    for (const s of ['L', 'R'] as const) this.step(s, before, t, this.stancePoint([at[0], 0, at[1]], yaw, s), this.toeOut(yaw, s), 0, 0);
     this.busyUntil = Math.max(this.busyUntil, t);
     return (p, y) => {
+      // The steps of the landing itself, such as those of a fall, go along.
+      const turned = y - turn.v;
+      const [c, n] = [Math.cos(turned), Math.sin(turned)];
+      for (const s of ['L', 'R'] as const) for (const f of this.feet[s]) if (f.land >= t && f.land < t + 40) {
+        const [dx, dz] = [f.pos[0] - x.v, f.pos[2] - z.v];
+        const [nx, nz] = [p[0] + dx * c + dz * n, p[1] + dz * c - dx * n];
+        [f.pos, f.yaw] = [[nx, this.ground(nx, nz), nz], f.yaw + turned];
+      }
       [x.v, z.v, turn.v] = [p[0], p[1], y];
-      for (const [s, f] of feet) [f.pos, f.yaw] = [this.stancePoint([p[0], 0, p[1]], y, s), this.toeOut(y, s)];
       this.touch();
     };
   }

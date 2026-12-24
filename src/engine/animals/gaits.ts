@@ -43,9 +43,9 @@ export const ANIMAL_GAITS: Record<string, AnimalGait> = {
   // Both legs of one side together: camels.
   pace: { lands: [0, 0.5, 0.05, 0.55], down: 0.46, frames: 23, liftF: 0.15, liftH: 0.12, bob: [2, 0.024, 0.48], rock: [2, 0.012, 0.2], flex: [2, 0.01, 0.4], nod: [2, 0.05, 0.4], roll: 0.07, neck: -0.1, face: 0.05, start: 14, begin: 0.47 },
   // Three beats, right fore leading: left hind; right hind with left fore; right fore; air.
-  canter: { lands: [0, 0.3, 0.3, 0.57], down: 0.33, frames: 18, liftF: 0.3, liftH: 0.2, bob: [1, 0.06, 0.92], rock: [1, 0.12, 0.02], flex: [1, 0.09, 0.95], nod: [1, 0.12, 0.5], roll: 0.015, neck: -0.12, face: -0.04, start: 18, sweep: 0.08, far: 1.05 },
+  canter: { lands: [0, 0.3, 0.3, 0.57], down: 0.33, frames: 18, liftF: 0.3, liftH: 0.2, bob: [1, 0.04, 0.92], rock: [1, 0.12, 0.02], flex: [1, 0.09, 0.95], nod: [1, 0.12, 0.5], roll: 0.015, neck: -0.12, face: -0.04, start: 18, sweep: 0.08 },
   // Four quick beats, right fore leading: left hind, right hind, left fore, right fore; then air with the legs gathered.
-  gallop: { lands: [0, 0.11, 0.36, 0.49], down: 0.235, frames: 13, liftF: 0.36, liftH: 0.27, bob: [1, 0.06, 0.88], rock: [1, 0.1, 0.06], flex: [1, 0.17, 0.92], nod: [1, 0.14, 0.52], roll: 0.01, neck: -0.5, face: -0.12, start: 22, sweep: 0.11, far: 1.14 },
+  gallop: { lands: [0, 0.11, 0.36, 0.49], down: 0.235, frames: 13, liftF: 0.36, liftH: 0.27, bob: [1, 0.042, 0.88], rock: [1, 0.085, 0.06], flex: [1, 0.17, 0.92], nod: [1, 0.14, 0.52], roll: 0.01, neck: -0.5, face: -0.12, start: 22, sweep: 0.11, far: 1.14 },
   // The gallop of dogs and cats: hind and fore turn round, with air twice in every stride.
   sprint: { lands: [0, 0.09, 0.56, 0.47], down: 0.2, frames: 12, liftF: 0.3, liftH: 0.27, bob: [2, 0.05, 0.84], rock: [1, 0.12, 0.1], flex: [1, 0.36, 0.9], nod: [1, 0.12, 0.55], roll: 0.008, neck: -0.4, face: -0.05, start: 14, sweep: 0.12, far: 1.2 },
   // Hind feet together, fore feet nearly together: rabbits, squirrels, deer in flight.

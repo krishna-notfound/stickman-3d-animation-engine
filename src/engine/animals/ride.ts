@@ -158,7 +158,7 @@ export class Riding implements Carrier {
     const cl = Math.cos(lean);
     const axis: Vec3 = way === 'fall' ? norm(lerp3(S.axis, own.axis, ramp(1 - u, 0.15, 1))) : add(mul(fwd, Math.sin(lean)), [0, cl, 0]);
     const torsoTop = add(hips, mul(axis, b.torso * S.squash));
-    return { ...S, root: [hips[0], lerp(own.root[1], S.root[1], u), hips[2]], yaw, torsoYaw: yaw, front: fwd, side, hips, axis, lean: lean * 0.3, torsoTop, headBase: add(torsoTop, mul(norm(add(axis, [0, 0.5, 0])), b.head * 0.84)) };
+    return { ...S, root: lerp3(own.root, [hips[0], S.root[1], hips[2]], ramp(u, 0, 0.6)), yaw, torsoYaw: yaw, front: fwd, side, hips, axis, lean: lean * 0.3, torsoTop, headBase: add(torsoTop, mul(norm(add(axis, [0, 0.5, 0])), b.head * 0.84)) };
   }
 
   /** The way of a hanging leg over the skin: `down` metres from the seat, at the same place of the trunk or further forward. */
@@ -186,7 +186,7 @@ export class Riding implements Carrier {
     const stirrup = this.o.seat === 0 && this.animal.stirrups;
     const run = riderAt(this.animal, t, this.o.rise);
     let ankle: Vec3;
-    if (stirrup) ankle = add(stirrupAt(p, k as 1 | -1), add([0, 0.012, 0], mul(z, -b.foot * 0.72)));
+    if (stirrup) ankle = add(stirrupAt(p, k as 1 | -1), add([0, 0.012, 0], mul(norm([z[0], 0, z[2]]), -b.foot * 0.72)));
     else ankle = add(this.overSkin(p, seat + 0.14, s, b.leg * 1.86, 0.035).at, mul(z, -0.02 - run.lean * 0.05));
     ankle[1] = Math.max(ankle[1], this.animal.floor(ankle[0], ankle[2]) + 0.04);
     const flat = norm([z[0], 0, z[2]]);
@@ -214,7 +214,7 @@ export class Riding implements Carrier {
     const rump = trunkAt(p, way === 'jump' ? 0.3 : 0.12);
     const above = onBone(rump, 0, rump.up + 0.13, 0);
     const beside = onBone(rump, k * (rump.half + 0.2), rump.up * 0.2, 0);
-    const a = way === 'jump' ? [0.06, 0.3, 0.6, 0.95] : [0.3, 0.52, 0.7, 0.96];
+    const a = way === 'jump' ? [0.02, 0.36, 0.62, 1] : [0.26, 0.5, 0.72, 1];
     let ankle = lerp3(own.ankle, beside, ramp(u, a[0], a[1]));
     ankle = lerp3(ankle, above, ramp(u, a[1] - 0.06, a[2]));
     ankle = lerp3(ankle, S.ankle, ramp(u, a[2], a[3]));
@@ -235,7 +235,7 @@ export class Riding implements Carrier {
     const foot = this.footSeated(t, s).ankle;
     const at = this.overSkin(p, seat + 0.36, s, b.leg * 0.86, 0.045).at;
     const pole = norm(sub(at, lerp3(hip, foot, 0.5)));
-    const seatedPole = add(pole, mul(p.hips.x, k * 0.12));
+    const seatedPole = add(pole, mul(p.hips.x, k * 0.3));
     if (u >= 1) return seatedPole;
     const own = add(forwardOf(S.yaw), mul(p.hips.x, 0.3 * k));
     return lerp3(own, seatedPole, ramp(u, 0.3, 1));
@@ -264,12 +264,12 @@ export class Riding implements Carrier {
     const g = this.grip(t, s);
     const { u, way } = this.on(t);
     if (u >= 1) return g ?? own;
-    if (way === 'fall') return g ? lerp3(own, g, 1 - ramp(1 - u, 0, 0.25)) : own;
+    if (way === 'fall') return g ? lerp3(own, g, 1 - ramp(1 - u, 0, 0.55)) : own;
     // Getting on: one hand on the neck, the other on the back.
     const p = this.animal.pose(t);
     const near = s === this.o.side;
     const top = near ? this.animal.grip(t, s, 0) : skinAt(trunkAt(p, this.animal.seatPlace(0) - 0.2), 0.5, 0.05 + this.animal.seatHigh * 0.9).at;
-    const held = lerp3(own, top, ramp(u, 0, 0.16));
+    const held = lerp3(own, top, ramp(u, 0, way === 'jump' ? 0.46 : 0.18));
     return g ? lerp3(held, g, ramp(u, near ? 0.86 : 0.56, near ? 1 : 0.84)) : lerp3(held, own, ramp(u, 0.8, 1));
   }
 }
@@ -310,15 +310,15 @@ export function rideOn(animal: Creature, who: Actor, from: number, until: number
       on = who.turnTo(p.yaw, on + 1) + 1;
     } else if (!moving) on = who.turnTo(p.yaw, from);
   }
-  const seated = mount === 'none' ? from : on + (mount === 'jump' ? 18 : 40);
+  const seated = mount === 'none' ? from : on + (mount === 'jump' ? 21 : 44);
   if (until <= seated) throw new Error(`ride: from frame ${from} until ${until} is too short. Getting on alone takes until frame ${Math.ceil(seated)}.`);
-  const end = Number.isFinite(until) ? until + (dismount === 'none' ? 0.01 : dismount === 'jump' ? 17 : dismount === 'fall' ? 15 : 36) : until;
+  const end = Number.isFinite(until) ? until + (dismount === 'none' ? 0.01 : dismount === 'jump' ? 21 : dismount === 'fall' ? 15 : 42) : until;
   const r = new Riding(animal, who, { on: still ? -1e6 : on, seated: still ? -1e6 : seated, off: until, end }, { ...o, side, seat, rise, mount: mount === 'none' ? 'none' : mount, dismount });
   animal.riders.push({ who, from: still ? -1e6 : seated, until, seat, hands: (o.hands ?? (seat ? 'waist' : animal.has('bridle') ? 'reins' : 'mane')) === 'reins' });
   r.wide = animal.look.build.trunk[4]?.[2] ?? 0.25;
   who.carriedBy(r);
   if (dismount === 'fall' && Number.isFinite(until)) who.fallOver(until + 1);
-  else if (dismount === 'jump' && Number.isFinite(until)) who.pulse('crouch', until + 14, 0.17, 4, 2, 10).pulse('lean', until + 14, 0.2, 4, 2, 10);
+  else if (dismount === 'jump' && Number.isFinite(until)) who.pulse('crouch', until + 18, 0.17, 4, 2, 10).pulse('lean', until + 18, 0.2, 4, 2, 10);
   animal.changed();
   return { seated: still ? 0 : seated, off: until, end };
 }

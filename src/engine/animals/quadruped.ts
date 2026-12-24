@@ -180,22 +180,47 @@ export abstract class Quadruped extends Creature {
       planted = false;
     }
 
-    const joint = onBone(foot, 0, b.foot.high * z, -s * 0.42);
     const top = onBone(J, k * track * 0.92, 0, 0);
     const floor = this.ground(foot.at[0], foot.at[2]);
-    let joints: Vec3[];
+    const jointOf = (f: Bone): Vec3 => onBone(f, 0, b.foot.high * z, -s * 0.42);
+    let joints = this.legTo(top, jointOf(foot), J, fore);
+    const miss = (q: Vec3[], f: Bone) => Math.hypot(...sub(jointOf(f), q[3]));
+    if (miss(joints, foot) > 0.0005) {
+      if (planted) {
+        // Out of reach: the heel comes up as far as it must, and the toe stays where it is.
+        let [lo, hi] = [0, 1.25];
+        const tryIt = (a: number): Bone => { const f = turnBone(foot, a); return { ...f, at: sub(toe, mul(f.z, s)) }; };
+        for (let q = 0; q < 9; q++) {
+          const mid = (lo + hi) / 2;
+          const f = tryIt(mid);
+          if (miss(this.legTo(top, jointOf(f), J, fore), f) > 0.0005) lo = mid;
+          else hi = mid;
+        }
+        const up = tryIt(hi);
+        const with_ = this.legTo(top, jointOf(up), J, fore);
+        if (miss(with_, up) < miss(joints, foot)) [foot, joints] = [up, with_];
+      }
+      // In the air the foot is simply where the leg ends.
+      if (!planted) foot = { ...foot, at: add(foot.at, sub(joints[3], jointOf(foot))) };
+    }
+    return { name, joints, foot, planted, floor };
+  }
+  /** The joints of a leg from the body to the joint above the foot. */
+  private legTo(top: Vec3, joint: Vec3, J: Bone, fore: boolean): Vec3[] {
+    const b = this.look.build;
+    const z = this.size;
     if (fore) {
       const { blade, arm, cannon } = b.fore;
       // The shoulder blade glides on the ribs and swings with the leg.
       const d = sub(joint, top);
       const ahead = dot(d, J.z);
-      const T = add(top, mul(J.z, clamp(ahead * 0.22, -0.07 * z, 0.07 * z)));
+      const T = add(top, mul(J.z, clamp(ahead * 0.3, -0.1 * z, 0.11 * z)));
       const swing = clamp(Math.atan2(ahead, Math.max(0.1 * z, -dot(d, J.y))) * 0.55 - 0.12, -0.75, 0.6);
       const elbow = add(T, mul(spin(mul(J.y, -1), J.x, -swing), blade * z));
-      const ik = twoBone(elbow, joint, arm * z, cannon * z, add(J.z, mul(J.y, 0.15)), 1.12);
-      joints = [T, elbow, ik.mid, ik.end];
-    } else joints = hindLeg(top, joint, [b.hind.thigh * z, b.hind.shin * z, b.hind.cannon * z], J.z);
-    return { name, joints, foot, planted, floor };
+      const ik = twoBone(elbow, joint, arm * z, cannon * z, add(J.z, mul(J.y, 0.15)), 1.15);
+      return [T, elbow, ik.mid, ik.end];
+    }
+    return hindLeg(top, joint, [b.hind.thigh * z, b.hind.shin * z, b.hind.cannon * z], J.z);
   }
 
   protected computePose(t: number): AnimalPose {

@@ -1,7 +1,7 @@
 /** Sheets for animals: every side of a kind, and strips of neighbouring frames for judging movement. */
 import React from 'react';
 import { useCurrentFrame } from 'remotion';
-import { add, Beast, FACE, Figure, FigureSettings, Horse, role, StageContext, useStage, type Creature, type FigureStyle, type RoleName, type Vec3 } from '../engine';
+import { add, type Actor, type AnimalOptions, Beast, FACE, Figure, FigureSettings, Horse, type Quadruped, role, StageContext, useStage, type Creature, type FigureStyle, type RoleName, standBeside, type Vec3 } from '../engine';
 import { Stage, usePlay } from '../demo/Stage';
 
 export const KIND_CLASSES: Record<string, new (o?: object) => Creature> = { horse: Horse as never };
@@ -54,25 +54,74 @@ export const Strip: React.FC<StripProps> = ({ kind = 'horse', style = '2d', gait
   );
 };
 
-export interface RideCamProps { kind?: string; style?: FigureStyle; gait?: string; who?: string; options?: object; /** Direction of the camera: 0 is from the front, 1.57 from its left side. */ view?: number; far?: number; look?: number; high?: number; ride?: object; facing?: number }
+type Act = (kind: string, o: AnimalOptions, who: RoleName, ride: object) => (Actor | Creature)[];
+const beast = (kind: string, o: AnimalOptions) => new KIND_CLASSES[kind](o) as Quadruped;
+/** Short performances for looking at one thing. The animal comes first. */
+export const ACTS: Record<string, Act> = {
+  mount: (kind, o, who, ride) => {
+    const a = beast(kind, { wear: ['saddle', 'bridle'], ...o });
+    const h = role(who, { at: standBeside(a, 0, 'L'), facing: a.yawAt(0) });
+    h.ride(a, 1, 90, { side: 'L', ...ride });
+    return [a, h];
+  },
+  thrown: (kind, o, who) => {
+    const a = beast(kind, { wear: ['saddle', 'bridle'], ...o });
+    a.rear(20, 16);
+    const h = role(who, {});
+    h.ride(a, 0, 44, { dismount: 'fall' });
+    h.face('shock', 28);
+    return [a, h];
+  },
+  fence: (kind, o, who) => {
+    const a = beast(kind, { wear: ['saddle', 'bridle'], ...o });
+    a.jumpOver([15, 0], 0, [{ at: [8, 0], high: 0.6 }]);
+    const h = role(who, {});
+    h.ride(a, 0);
+    return [a, h];
+  },
+  two: (kind, o, who) => {
+    const a = beast(kind, { wear: ['blanket', 'halter'], ...o });
+    a.trotTo([40, 0], 0);
+    const h = role(who, {});
+    const k = role('child', {});
+    h.ride(a, 0);
+    k.ride(a, 0, Infinity, { seat: 1 });
+    h.wave(40, 4);
+    return [a, h, k];
+  },
+  moves: (kind, o) => {
+    const a = beast(kind, o);
+    let t = a.graze(4, 70);
+    t = a.rear(t + 6, 14);
+    t = a.kick(t + 6).end;
+    t = a.paw(t + 6);
+    t = a.shakeOff(t + 4);
+    t = a.lieDown(t + 6, { until: t + 90 }).end;
+    a.fall(t + 10);
+    return [a];
+  },
+};
+
+export interface RideCamProps { kind?: string; style?: FigureStyle; gait?: string; who?: string; options?: object; /** Direction of the camera: 0 is from the front, 1.57 from its left side. */ view?: number; far?: number; look?: number; high?: number; ride?: object; facing?: number; /** One of ACTS instead of a gait. */ act?: string; /** The camera stays where it is. */ fixed?: boolean }
 /** One rider on one animal, with a camera that goes along. */
-export const RideCam: React.FC<RideCamProps> = ({ kind = 'horse', style = '3d', gait = 'trot', who = 'warrior', options = {}, view = -Math.PI / 2, far = 7, look = 1.05, high = 1.25, ride = {}, facing = FACE.right }) => {
+export const RideCam: React.FC<RideCamProps> = ({ kind = 'horse', style = '3d', gait = 'trot', who = 'warrior', options = {}, view = -Math.PI / 2, far = 7, look = 1.05, high = 1.25, ride = {}, facing = FACE.right, act, fixed = false }) => {
   const f = useCurrentFrame();
-  const [a, hero] = usePlay(() => {
+  const cast = usePlay((): (Actor | Creature)[] => {
+    if (act) return ACTS[act](kind, { facing, ...options }, who as RoleName, ride);
     const x = new KIND_CLASSES[kind]({ facing, wear: ['saddle', 'bridle'], ...options });
     if (gait !== 'stand') x.go([Math.sin(facing) * 70, Math.cos(facing) * 70], 0, { gait });
     const h = role(who as RoleName, {});
     h.ride(x, 0, Infinity, ride);
-    return [x, h] as const;
+    return [x, h];
   });
-  const p = a.rootAt(f);
-  const dir = a.yawAt(f) + view;
+  const a = cast[0] as Creature;
+  const p = a.rootAt(fixed ? 0 : f);
+  const dir = a.yawAt(fixed ? 0 : f) + view;
   const at: Vec3 = [p[0], look + p[1], p[2]];
   return (
     <FigureSettings style={style}>
       <Stage shots={[{ f: 0, pos: add(at, [Math.sin(dir) * far, high - look, Math.cos(dir) * far]), look: at }]} fov={20} span={4} fog={[14, 34]} wall="#efe6d6" floor="#e3c9a2">
-        <Figure actor={a} frame={f} />
-        <Figure actor={hero} frame={f} />
+        {cast.map((c, i) => <Figure key={i} actor={c} frame={f} />)}
       </Stage>
     </FigureSettings>
   );

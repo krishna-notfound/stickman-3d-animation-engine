@@ -93,6 +93,8 @@ export function animalDesign(type: { name: string; design?: AnimalChanges }): Fi
 }
 
 const G = (9.8 / 900) * 0.8;
+/** Places round a point, evenly spread, for feeling the ground below a part of the body. */
+const AROUND = Array.from({ length: 22 }, (_, i) => [Math.sin(i * 2.399963) * 0.46 * Math.sqrt((i + 1) / 22), Math.cos(i * 2.399963) * 0.46 * Math.sqrt((i + 1) / 22)] as const);
 
 export abstract class Creature {
   static design: AnimalChanges | undefined = undefined;
@@ -535,9 +537,17 @@ export abstract class Creature {
       let first = true;
       let lift = 0;
       let hold = false;
+      let forced = false;
+      const far = 1.32 * this.look.build.reach * this.size;
+      /** How far the body has gone beyond a foot on the ground. */
+      const behind = (t: number, g: AnimalGait) => {
+        const p = this.placeAt(t, (leg[1] === 'F' ? 0.5 : -0.5) * this.look.build.length * this.size);
+        const e = list[list.length - 1].at;
+        return ((p.x - e[0]) * Math.sin(p.yaw) + (p.z - e[2]) * Math.cos(p.yaw)) / (g.far ?? 1);
+      };
       const land = (t: number, g: AnimalGait) => {
-        // The middle of the time on the ground is when the body stands right over the foot.
-        const mid = Math.min(t + (g.down * this.tempo(g).frames) / 2, T1);
+        // The body stands right over the foot a little before the middle of its time on the ground: it reaches further back than forward.
+        const mid = Math.min(t + g.down * this.tempo(g).frames * 0.44, T1);
         list.push({ leg, lift, land: t, ...this.homeOf(leg, mid), high: 0 });
         down = true;
         first = false;
@@ -548,8 +558,17 @@ export abstract class Creature {
         const g = gaitOf(Math.min(t, T1));
         const c = phase[s] - g.lands[i];
         const share = c - Math.floor(c);
+        if (forced && share >= g.down) forced = false;
         if (down) {
-          if (share < g.down) hold = false;
+          if (share < g.down) {
+            hold = false;
+            // When the rhythm changes, a foot may be left behind: then it lifts early.
+            if (s % 2 === 0 && share > g.down * 0.5 && t < T1 - 3 && t - list[list.length - 1].land > 2 && behind(t, g) > far) {
+              lift = t;
+              down = false;
+              forced = true;
+            }
+          }
           else if (t < T1 - 3 && !hold) {
             const rest = ((1 - share) / Math.max(1e-6, rateOf(t))) ;
             if (first && s === 0 && rest < 5) hold = true;
@@ -558,7 +577,7 @@ export abstract class Creature {
               down = false;
             }
           }
-        } else if (share < g.down * 0.9 && t - lift > 2.5) land(t, g);
+        } else if (!forced && share < g.down * 0.9 && t - lift > 2.5) land(t, g);
         else if (t >= until - 1) land(until - 1, g);
         if (down && t > T1 + 1) break;
       }
@@ -638,14 +657,13 @@ export abstract class Creature {
   /** Height of the ground under a part of the body, softened so that steps do not make it jump. */
   protected level(x: number, z: number): number {
     if (this.flat) return 0;
-    const r = 0.16 * this.size;
     const here = this.ground(x, z);
-    let sum = here * 2;
-    for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r], [r * 2, 0], [-r * 2, 0], [0, r * 2], [0, -r * 2]]) {
-      const h = this.ground(x + a, z + b);
-      sum += Math.abs(h - here) > 0.45 ? here : h;
+    let sum = here;
+    for (const [a, b] of AROUND) {
+      const h = this.ground(x + a * this.size, z + b * this.size);
+      sum += Math.abs(h - here) > 0.6 ? here : h;
     }
-    return sum / 10;
+    return sum / (AROUND.length + 1);
   }
 
   // ---------------------------------------------------------------- attention, mood, voice
