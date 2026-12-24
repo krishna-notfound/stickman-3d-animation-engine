@@ -53,7 +53,7 @@ export function against(R: Mount, F: Actor, o: AgainstOptions): MountedFight {
     const go = send(r.horse, [on(-D * 0.5), on(0), on(last ? 6.5 : 4.4)], Math.max(t + 1, ready - 24), o.gait ?? paceFor(D * 0.8));
     const start = Math.max(t + 1, ready - 24);
     const pass = nearestTo(r.horse, on(0) as [number, number], start, go).frame;
-    const hit = spear ? thrustAt(r, f, pass) : beatNear(r.horse, pass, 1);
+    const hit = spear ? thrustAt(r, f, pass, dir) : beatNear(r.horse, pass, 1);
     const out = mul(right, r.m);
     r.carry(Math.max(start, r.busy) + 2, Math.max(start, r.busy) + 16, spear ? 'couched' : 'high');
     end = go;

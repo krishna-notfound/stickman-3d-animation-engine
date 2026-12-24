@@ -36,10 +36,11 @@ export function takePlace(f: Fighter, t: number, to: [number, number], yaw: numb
   return (f.free = end + 4);
 }
 /** The frame before `pass` at which somebody is as far as arm and spear reach. */
-export function thrustAt(by: Rider, f: Fighter, pass: number): number {
-  const want = by.weapon!.long + 0.27;
+export function thrustAt(by: Rider, f: Fighter, pass: number, dir: Vec3): number {
+  // The shoulder comes forward with the thrust.
+  const want = by.weapon!.long + 0.45;
   let [best, least] = [pass - 4, Infinity];
-  for (let t = pass - 12; t <= pass; t++) { const d = Math.abs(dist(by.shoulder(t, 'back'), f.bodyAt(t, 0.7)) - 0.25 - want); if (d < least) [best, least] = [t, d]; }
+  for (let t = pass - 12; t <= pass; t++) { const d = Math.abs(dist(by.shoulder(t, 'back'), add(f.shoulder(t, 'front'), mul(dir, -0.42))) - want); if (d < least) [best, least] = [t, d]; }
   return best;
 }
 /** The middle of the front of a shield in somebody's hand, and the way it looks. */

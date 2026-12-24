@@ -126,7 +126,7 @@ export function charge(riders: Mount[], foes: Actor[], o: ChargeOptions): Mounte
     const out = mul(right, s);
     const name = f.name;
     if (how === 'blocks') {
-      const hit = spear ? thrustAt(by, f, pass) : beatNear(by.horse, pass, 1);
+      const hit = spear ? thrustAt(by, f, pass, dir) : beatNear(by.horse, pass, 1);
       by.others = [...by.others, f];
       const P = braces(f, by, hit, dir, out);
       blow(by, hit, P, { then: 'high', wind: 15, way: spear ? 'thrust' : 'down', stops: spear ? 0 : 1 });
@@ -149,5 +149,7 @@ export function charge(riders: Mount[], foes: Actor[], o: ChargeOptions): Mounte
     }
     end = Math.max(end, endOnFoot(f, gone, o.rise ?? true));
   });
+  // Neighbours are solid for the arms and sticks of each other.
+  for (const f of book.foes) f.others = book.foes.filter((x) => x !== f);
   return book.finish(end + 6);
 }

@@ -81,8 +81,8 @@ export function blow(r: Rider, hit: number, P: Vec3, o: BlowOptions = {}): Mount
   const lean = () => { r.key('twist', tw, hit, twist, 'in').key('sway', tw, hit, sway, 'in').key('lean', tw, hit, fwd, 'in').key('shiftR', tw, hit, -0.05 * sway); };
   for (let i = 0; i <= 10; i++) {
     const k = i / 10;
-    sway = Math.sign(side) * Math.min(Math.abs(side) * 0.35 + k * 0.75, 0.85);
-    fwd = behind ? -0.15 - 0.35 * k : 0.12 + 0.5 * k * clamp(first[2], 0, 1);
+    sway = Math.sign(side) * Math.min(Math.abs(side) * (way === 'thrust' ? 0.08 : 0.35) + k * 0.75, 0.85);
+    fwd = behind ? -0.15 - 0.35 * k : (way === 'thrust' ? 0.04 : 0.12) + 0.5 * k * clamp(first[2], 0, 1);
     start();
     lean();
     if (dist(r.shoulder(hit, 'back'), P) < most * (way === 'thrust' ? 0.95 : 0.93)) break;

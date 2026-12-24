@@ -99,7 +99,7 @@ export function measureMounted(s: MountedFight, from: number, to: number, step =
         const y = -t.weapon.end + ((t.weapon.long + t.weapon.end) * i) / 14;
         const at = add(q.at, mul(q.y, y));
         if (!shield) for (const { h, p } of beasts) note('inHorse', depthInAnimal(p, at), f, `${t.weapon.name} of ${t.owner.name} in the ${name(h)}`);
-        if (!shield && Math.abs(y) > 0.12) for (const a of s.actors) if (a !== t.owner.actor && Math.hypot(poses.get(a)!.hips[0] - at[0], poses.get(a)!.hips[2] - at[2]) < 1.6) note('inBody', depthIn(poses.get(a)!, { a: at, b: at, r: 0, name: 'w' } as never), f, `${t.weapon.name} of ${t.owner.name}`);
+        if (!shield && Math.abs(y) > 0.12) for (const a of s.actors) if (a !== t.owner.actor && Math.hypot(poses.get(a)!.hips[0] - at[0], poses.get(a)!.hips[2] - at[2]) < 1.6) note('inBody', depthIn(poses.get(a)!, { a: at, b: at, r: 0, name: 'w' } as never), f, `${t.weapon.name} of ${t.owner.name} in ${nameOf.get(a)}, ${t.whereAt(f).kind}`);
       }
     }
     for (let i = 0; i < beasts.length; i++) for (let j = i + 1; j < beasts.length; j++) if (Math.hypot(beasts[i].p.root[0] - beasts[j].p.root[0], beasts[i].p.root[2] - beasts[j].p.root[2]) < 3 * beasts[i].p.size) for (const [x, y] of [[beasts[i], beasts[j]], [beasts[j], beasts[i]]]) for (const n of [...x.p.trunk, ...x.p.neck]) note('horses', depthInAnimal(y.p, n.at, n.half * 0.85), f, `${name(x.h)} in the ${name(y.h)}`);
@@ -117,7 +117,7 @@ export function measureMounted(s: MountedFight, from: number, to: number, step =
       last.set(a, now);
     }
   }
-  for (const h of s.hits) if (!h.missed && h.by && ['block', 'blade', 'clash', 'slam'].includes(h.kind)) {
+  for (const h of s.hits) if (!h.missed && ['block', 'blade', 'clash', 'slam'].includes(h.kind) && s.riders.some((r) => r.name === h.by && r.sits(h.frame))) {
     const own = s.arms.filter((t) => t.owner.name === h.by && t.weapon.as !== 'arrow' && s.shown(t, h.frame));
     let near = Infinity;
     for (const t of own) {
