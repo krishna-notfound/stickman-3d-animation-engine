@@ -13,13 +13,13 @@ const step = (f: Fighter, o: Fighter, t: number, k: number, F: number) => { cons
 
 defineAct('waits', { words: ['pause', 'pauses', 'wait', 'stares', 'sizes up'], perform: (f, _o, t, n) => { f.pulse('lean', t, 0.04, 8, 4, 10, 'inOut'); return t + (n ? n * 30 : 18); } });
 defineAct('circles', { words: ['circle', 'circles round', 'walks round'], perform: (f, o, t, n) => {
-  let a = (n ? (n * Math.PI) / 180 : 0.55) * (f.m > 0 ? 1 : -1);
+  let a = (n ? (n * Math.PI) / 180 : 0.4) * (f.m > 0 ? 1 : -1);
   if (!n) {
     // Round the other one, but never so far that one of them stands with the back to the viewer.
     const p = f.rootAt(t);
     const c = o.rootAt(t);
     const depth = (x: number) => { const q = Math.atan2(p[0] - c[0], p[2] - c[2]) + x; return Math.abs(Math.sin(q) * f.view[0] + Math.cos(q) * f.view[2]); };
-    if (depth(a) > 0.45) a = depth(-a) < depth(a) ? -a : a * 0.4;
+    if (depth(a) > 0.3) a = depth(-a) < depth(a) ? -a : a * 0.4;
   }
   return circle(f, t, a, { frames: n ? undefined : 26 });
 } });

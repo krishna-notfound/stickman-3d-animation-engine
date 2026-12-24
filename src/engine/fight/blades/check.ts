@@ -28,6 +28,8 @@ export interface BladesMeasured {
   ground: Worst;
 }
 const seg = (t: Tool, s: Spot, from = -t.weapon.end): [Vec3, Vec3] => [add(s.at, mul(s.y, from)), add(s.at, mul(s.y, t.weapon.long))];
+/** Two who lie on each other after a fall, or get up from there: a weapon under them touches both, and nobody is hit by it. */
+const lies = (p: Pose): boolean => p.hips[1] - Math.min(p.footL.floor ?? 0, p.footR.floor ?? 0) < p.build.hip * 0.6;
 /** On which side of the other one a weapon is, where they are close: positive, negative, or 0 when they do not cross. */
 export function sideOf(a: Tool, b: Tool, f: number): { v: number; n: Vec3 } | null {
   const [p, q] = [a.at(f), b.at(f)];
@@ -111,7 +113,7 @@ export function measureBlades(people: Fighter[], tools: Tool[], hits: Hit[], fro
         const floor = t.owner.actor.groundAt(s.at[0], s.at[2]);
         up(m.ground, floor - Math.min(e[0][1], e[1][1]), f, `${t.owner.name} ${t.weapon.name}`);
         const into = (p: Pose, a: number): number => depthIn(p, { name: 'blade', a: add(s.at, mul(s.y, a)), b: e[1], r: 0 });
-        for (const [p, q] of poses) if (p === t.owner) up(m.self, into(q, 0.16), f, `${p.name} ${t.weapon.name}`); else up(t.weapon.blunt ? m.blunt : m.cut, into(q, 0), f, `${t.owner.name} ${t.weapon.name} in ${p.name}`);
+        for (const [p, q] of poses) if (p === t.owner) up(m.self, into(q, 0.16), f, `${p.name} ${t.weapon.name}`); else if (lies(q) && lies(own)) continue; else up(t.weapon.blunt ? m.blunt : m.cut, into(q, 0), f, `${t.owner.name} ${t.weapon.name} in ${p.name}`);
       }
       last.set(t, s);
     }
