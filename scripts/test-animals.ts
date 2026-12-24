@@ -359,6 +359,19 @@ for (const [kind, make] of Object.entries(KINDS)) {
   const beat = new Set(Array.from({ length: 26 }, (_, k) => Math.round(bend(at[mid - 13 + k]) * 4e5))).size;
   check('fish: swims to its goal without a jump, and its body beats', dist([last[0], 0, last[2]], [1.5, 0, 2]) < 0.05 && jump < 0.12 && beat > 3, `fastest ${(jump * 1000).toFixed(0)} mm a frame, ${beat} different bends`);
 }
+// A charge at somebody who stands still ends before the body: no part of the head or the trunk is in the person, even without a gap.
+for (const kind of ['bull', 'buffalo', 'ox', 'cow', 'goat', 'horse', 'elephant', 'pig', 'dog', 'lion']) {
+  const room = (gap?: number): number => {
+    const a = animal(kind, { at: [-7, 0], facing: Math.PI / 2 }) as Walker;
+    const who = actor({ at: [0, 0], facing: -Math.PI / 2 });
+    const end = a.charge(who, 10, gap);
+    let least = Infinity;
+    for (let f = 10; f < end + 40; f++) { const p = a.pose(f); for (const u of [0.1, 0.5, 0.95]) for (const v of [0, 0.25, 0.5, 0.75]) least = Math.min(least, -onHead(p, u, v).at[0]); for (const s of p.trunk) least = Math.min(least, -s.at[0]); }
+    return least;
+  };
+  const [touch, usual] = [room(0), room()];
+  check(`${kind}: a charge stops at the body`, touch > 0.14 && usual > touch + 0.2 && touch < 0.55, `nose to the middle of the person ${(touch * 100).toFixed(0)} cm with gap 0, ${(usual * 100).toFixed(0)} cm without a wish`);
+}
 /** Without feet. The snake is measured in test-beasts.ts, the fish above. */
 const NO_FEET = ['slither', 'swim'];
 // A gait that is not in ORDER would be used by an animal and tested by nobody.

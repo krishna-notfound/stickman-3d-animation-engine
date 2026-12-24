@@ -1,6 +1,6 @@
 /** Four-legged animals: how the spine, the legs, the neck and the tail hang together, and what every one of them can do. */
 import { add, clamp, dot, forwardOf, lerp, lerp3, mul, norm, ramp, sub, twoBone, wrapPi, type Vec3 } from '../math.ts';
-import type { Actor } from '../actor.ts';
+import { isSomebody, type Actor } from '../actor.ts';
 import { Creature, type Point } from './creature.ts';
 import { ringAt } from './design.ts';
 import { waveAt, type LegName } from './gaits.ts';
@@ -600,7 +600,7 @@ export abstract class Quadruped extends Walker {
     this.note('fall', t, t + 17);
     return { hit: t + 16, end: Number.isFinite(until) ? until + 26 : t + 17 };
   }
-  /** Lower the head and run at somebody or something, stopping `gap` metres before it. */
+  /** Lower the head and run at somebody or something. The nose stops `gap` metres before it: before the body of a person, not in it. With 0 it touches. */
   charge(at: Point, t: number, gap = 0.4): number {
     const p = this.pointOf(at)(t);
     this.mood('angry', t);
@@ -608,7 +608,10 @@ export abstract class Quadruped extends Walker {
     const go = this.paw(t + 6, 2);
     const now = this.placeAt(go);
     const d = Math.hypot(p[0] - now.x, p[2] - now.z);
-    const long = Math.max(0.1, d - gap - this.look.build.length * this.size);
+    const b = this.look.build;
+    const nose = (b.length * 0.5 + b.neck.at[0] + b.neck.length * 0.8 + b.head.length) * this.size;
+    const room = isSomebody(at) ? at.roomFor?.([now.x, 0, now.z], t) ?? 0.2 : 0;
+    const long = Math.max(0.1, d - gap - nose - room);
     const end = this.gallopTo([now.x + ((p[0] - now.x) / d) * long, now.z + ((p[2] - now.z) / d) * long], go);
     this.pulse('neck', go, -0.55, 12, end - go - 14, 10).pulse('face', go, 0.35, 12, end - go - 14, 10);
     return end;
