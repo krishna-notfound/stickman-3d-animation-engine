@@ -281,7 +281,7 @@ defineAnswer('disarmed', { avoids: true, kind: 'clash', words: ['loses the sword
   b.set(h + 18, h + 26, { lean: 0.04, twist: 0, sway: 0, h: b.build.hip - 0.05, hip: -0.2 });
   b.hand(main === 'L' ? 'R' : 'L', h + 16, h + 25, { right: -0.22 * tool.k * b.m, up: 0.3, forward: 0.28 });
   b.hand(main, h + 26, h + 34, { right: 0.22 * tool.k * b.m, up: 0.3, forward: 0.28 });
-  return { free: h + 32, open: h + 14, hits: tool.weapon.blunt ? [] : [{ frame: land, at: tool.tip(land + 0.01), dir: [0, -1, 0], power: 0.35, kind: 'block', by: a.name, on: b.name }] };
+  return { free: h + 32, open: h + 14, hits: tool.weapon.blunt ? [] : [{ frame: land, at: add(tool.tip(land + 0.01), [0, 0.1, 0]), dir: [0, -1, 0], power: 0.35, kind: 'block', by: a.name, on: b.name }] };
 } });
 
 // ---------------------------------------------------------------- blade against blade, faces close

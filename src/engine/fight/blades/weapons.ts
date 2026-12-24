@@ -71,7 +71,7 @@ const ink = (color: string, i = 1, shine = 0): Paint => ({ color, ink: i, shine 
  */
 export function blade(s: Sculpt, o: { from: number; to: number; wide: (t: number) => number; thick?: number; bend?: (t: number) => number; color?: string; dark?: string; ridge?: number }): void {
   const n = 18;
-  const th = (o.thick ?? 0.013) / 2;
+  const th = (o.thick ?? 0.016) / 2;
   const ridge = o.ridge ?? 0;
   for (const side of [1, -1]) {
     const rings: Vec3[][] = [];
@@ -97,9 +97,9 @@ const pole = (s: Sculpt, y0: number, y1: number, r: number, color: string) => s.
 
 // ---------------------------------------------------------------- blades
 defineWeapon('sword', {
-  as: 'sword', long: 0.76, end: 0.13, words: ['straight sword', 'longsword', 'tegha', 'khanda'], metal: [0.09, 0.7], wide: 0.024, color: '#7c3b2a', accent: GOLD, sheath: { color: '#6e2f26', accent: GOLD },
+  as: 'sword', long: 0.76, end: 0.13, words: ['straight sword', 'longsword', 'tegha', 'khanda'], metal: [0.09, 0.7], wide: 0.034, color: '#7c3b2a', accent: GOLD, sheath: { color: '#6e2f26', accent: GOLD },
   sculpt: (s, c) => {
-    blade(s, { from: 0.05, to: 0.76, wide: pointed(0.054, 0.84) });
+    blade(s, { from: 0.05, to: 0.76, wide: pointed(0.074, 0.84) });
     s.tube([[-0.085, 0.052, 0], [0, 0.044, 0], [0.085, 0.052, 0]], 0.0135, ink(c.accent, 1, 0.8));
     for (const k of [-1, 1]) s.ball([k * 0.09, 0.054, 0], 0.018, ink(c.accent, 1, 0.8));
     grip(s, -0.09, 0.035, c.color);
@@ -107,9 +107,9 @@ defineWeapon('sword', {
   },
 });
 defineWeapon('talwar', {
-  as: 'sword', long: 0.74, end: 0.1, words: ['tulwar', 'sabre', 'saber', 'scimitar', 'curved sword', 'talvar'], metal: [0.08, 0.64], wide: 0.026, bend: (y) => 0.15 * Math.max(0, (y - 0.06) / 0.68) ** 2, color: '#8e2f2b', accent: GOLD, sheath: { color: '#8e2f2b', accent: GOLD },
+  as: 'sword', long: 0.74, end: 0.1, words: ['tulwar', 'sabre', 'saber', 'scimitar', 'curved sword', 'talvar'], metal: [0.08, 0.64], wide: 0.034, bend: (y) => 0.15 * Math.max(0, (y - 0.06) / 0.68) ** 2, color: '#8e2f2b', accent: GOLD, sheath: { color: '#8e2f2b', accent: GOLD },
   sculpt: (s, c) => {
-    blade(s, { from: 0.045, to: 0.74, wide: (t) => pointed(0.055, 0.78)(t) * (1 + 0.22 * Math.max(0, Math.sin((t - 0.45) * 3.2))), bend: (t) => 0.15 * t * t, ridge: -0.25 });
+    blade(s, { from: 0.045, to: 0.74, wide: (t) => pointed(0.07, 0.78)(t) * (1 + 0.22 * Math.max(0, Math.sin((t - 0.45) * 3.2))), bend: (t) => 0.15 * t * t, ridge: -0.25 });
     // The old hilt: a cross, a bow over the knuckles, and a disc at the end.
     s.tube([[-0.065, 0.045, 0], [0, 0.036, 0], [0.065, 0.045, 0]], 0.013, ink(c.accent, 1, 0.8));
     s.tube(curve(10, (t) => [0.065 + 0.012 * Math.sin(t * Math.PI), lerp(0.04, -0.075, t), 0]), 0.0075, ink(c.accent, 0.9, 0.8), { sides: 8 });
@@ -119,9 +119,9 @@ defineWeapon('talwar', {
   },
 });
 defineWeapon('katana', {
-  as: 'sword', long: 0.8, end: 0.2, grip2: -0.125, words: ['samurai sword', 'two-handed sword'], metal: [0.09, 0.72], wide: 0.017, bend: (y) => 0.06 * Math.max(0, (y - 0.05) / 0.75) ** 2, color: '#2c3550', accent: '#c9a24a', sheath: { color: '#1f2438', accent: '#a8443a', wide: 0.8 },
+  as: 'sword', long: 0.8, end: 0.2, grip2: -0.125, words: ['samurai sword', 'two-handed sword'], metal: [0.09, 0.72], wide: 0.023, bend: (y) => 0.06 * Math.max(0, (y - 0.05) / 0.75) ** 2, color: '#2c3550', accent: '#c9a24a', sheath: { color: '#1f2438', accent: '#a8443a', wide: 0.8 },
   sculpt: (s, c) => {
-    blade(s, { from: 0.045, to: 0.8, wide: (t) => (t < 0.93 ? 0.037 : 0.037 * Math.sqrt(Math.max(0, 1 - ((t - 0.93) / 0.07) ** 2))), bend: (t) => 0.06 * t * t - (t > 0.93 ? (t - 0.93) * 0.1 : 0), ridge: -0.3 });
+    blade(s, { from: 0.045, to: 0.8, wide: (t) => (t < 0.93 ? 0.05 : 0.05 * Math.sqrt(Math.max(0, 1 - ((t - 0.93) / 0.07) ** 2))), bend: (t) => 0.06 * t * t - (t > 0.93 ? (t - 0.93) * 0.1 : 0), ridge: -0.3 });
     s.lathe([[0.001, 0.034], [0.04, 0.034], [0.043, 0.039], [0.04, 0.045], [0.001, 0.045]], ink(c.accent, 1, 0.7), { sides: 22 });
     grip(s, -0.185, 0.028, c.color, 0.0155, 8);
     s.ball([0, -0.19, 0], [0.017, 0.013, 0.017], ink(c.accent, 0.9, 0.7));
@@ -130,7 +130,7 @@ defineWeapon('katana', {
 defineWeapon('dagger', {
   as: 'dagger', long: 0.33, end: 0.09, words: ['knife', 'katar', 'dirk'], metal: [0.06, 0.29], wide: 0.02, color: '#4a3527', accent: GOLD, sheath: { color: '#4a3527', accent: GOLD },
   sculpt: (s, c) => {
-    blade(s, { from: 0.035, to: 0.33, wide: (t) => 0.052 * (1 - t) ** 0.55 + 0.002 });
+    blade(s, { from: 0.035, to: 0.33, wide: (t) => 0.064 * (1 - t) ** 0.55 + 0.002 });
     s.tube([[-0.045, 0.036, 0], [0, 0.03, 0], [0.045, 0.036, 0]], 0.011, ink(c.accent, 1, 0.8));
     grip(s, -0.065, 0.025, c.color, 0.0145, 3);
     s.ball([0, -0.077, 0], 0.018, ink(c.accent, 1, 0.8));

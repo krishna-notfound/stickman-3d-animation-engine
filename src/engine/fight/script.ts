@@ -68,11 +68,12 @@ export function answerFor(m: Move, power: number, avoid = false): AnswerName {
   if (!l.length) return avoid ? 'back' : 'flinch';
   return l[clamp(Math.floor(power * l.length * 0.999), 0, l.length - 1)];
 }
+const windOf = (m: Move, quick = 1): number => (quick >= 1 ? m.frames.wind : Math.max(8, Math.round(m.frames.wind * quick)));
 export interface Blow { hit: Hit; hits: Hit[]; end: number; free: number; start: number }
 /** One move and its answer. `t` is the first frame of the anticipation. */
-export function exchange(a: Fighter, b: Fighter, m: Move, t: number, o: { answer?: AnswerName; power?: number } = {}): Blow {
+export function exchange(a: Fighter, b: Fighter, m: Move, t: number, o: { answer?: AnswerName; power?: number; /** Less anticipation, for a blow that grows out of the last one: 0.7 is quick. */ quick?: number } = {}): Blow {
   const power = clamp(o.power ?? m.power, 0.05, 1);
-  const hit = Math.round(t + m.frames.wind);
+  const hit = Math.round(t + windOf(m, o.quick));
   const name = o.answer ?? answerFor(m, power);
   const answer = answerOf(name);
   a.foe = b;
@@ -184,16 +185,19 @@ export class Ring {
     return t + 9;
   }
   /** One attack with its answer. */
-  strike(who: Fighter, m: Move, o: { answer?: AnswerName; power?: number; text?: string } = {}): Blow {
+  strike(who: Fighter, m: Move, o: { answer?: AnswerName; power?: number; text?: string; quick?: number } = {}): Blow {
+    const wind = windOf(m, o.quick);
     const on = this.other(who);
     // The same one again: the next blow grows out of the last one, before the guard is back.
     const flows = this.last && this.last.who === who && !on.down;
     let t = flows ? this.last!.next : Math.max(this.t, who.free);
+    // Cuts that follow each other are quick, also when nobody asked for it.
+    if (flows && m.with && o.quick === undefined) return this.strike(who, m, { ...o, quick: 0.72 });
     if (who.down) t = getUp(who, t, 'quick');
     if (on.down) { on.free = getUp(on, Math.max(on.free, this.t), 'normal'); t = Math.max(t, on.free); }
     // Nobody is hit twice in the same instant: the last blow has to be seen first.
-    t = Math.max(t, (flows ? on.open : on.free - 4) - m.frames.wind);
-    const D = flatDist(who.rootAt(t), on.rootAt(t + m.frames.wind));
+    t = Math.max(t, (flows ? on.open : on.free - 4) - wind);
+    const D = flatDist(who.rootAt(t), on.rootAt(t + wind));
     if (m.start) { if (Math.abs(D - m.start) > 0.35) t = this.settle(who, t, m.start); }
     else if (D > m.distance + 0.5 || Math.abs(near(facing(who, t) - who.value('yaw', t))) > 0.6 || D < 0.4) t = Math.max(t, this.settle(who, t, clamp(D, m.distance, m.distance + 0.3)));
     if (Math.abs(near(facing(on, t) - on.value('yaw', t))) > 0.6 && on.free < t + 4) this.settle(on, Math.max(t - 2, on.free));
@@ -208,13 +212,23 @@ export class Ring {
     const why = m.kind === 'throw' ? 'throw' : answer === 'catch' ? 'catch' : r.hit.kind === 'clash' && P > 0.6 ? 'clash' : r.hit.missed ? (P > 0.55 ? 'dodge' : null) : on.down ? 'finish' : P >= 0.7 && r.hit.kind !== 'block' ? 'heavy' : null;
     if (why) this.best.push({ frame: r.hit.frame, from: r.hit.frame - 5, to: r.hit.frame + (why === 'finish' ? 16 : 9), at: r.hit.at, why, by: who.name, on: on.name });
     // After a blow that is stopped or misses, the other one may answer at once.
-    this.last = m.holds || on.down || answer === 'catch' ? null : { who, next: m.kind === 'punch' ? r.hit.frame + 3 : r.end - 2 };
+    this.last = m.holds || on.down || answer === 'catch' ? null : { who, next: m.kind === 'punch' ? r.hit.frame + 3 : m.with ? r.hit.frame + (r.hit.missed ? 9 : 5) : r.end - 2 };
     this.t = answerOf(answer).avoids ? Math.min(r.end, r.hit.frame + 6) : r.end;
     return r;
   }
   private say(who: Fighter, move: string, answer: string, power: number, m: Move): string {
     const mark = power >= 0.88 ? '!!' : power > m.power + 0.12 ? '!' : power < m.power - 0.12 ? '?' : '';
     return `${who.name} ${move}${mark} > ${this.other(who).name} ${answer}`;
+  }
+  /** The end without a blow: one of them gives up, and the other one is good enough to stop. */
+  surrender(f: Fighter, to: Fighter): void {
+    const t = Math.round(Math.max(this.t, f.free)) + 2;
+    const r = answerOf('giveup').perform(f, to, { frame: t, at: f.bodyAt(t, 0.6), dir: dirTo(to, f, t), power: 0.3, kind: 'fall', by: to.name, on: f.name }, movesOf('street')[0]);
+    f.free = r.free ?? t + 24;
+    this.best.push({ frame: t, from: t - 12, to: t + 24, at: f.bodyAt(t, 0.7), why: 'finish', by: to.name, on: f.name });
+    this.beats.push({ text: `${f.name} giveup`, frame: t, end: f.free, by: f.name, answer: 'giveup' });
+    to.free = Math.max(to.free, f.free);
+    this.t = f.free;
   }
   /** Something one of them does alone. */
   act(who: Fighter, name: string, amount?: number, together = false): number {

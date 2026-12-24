@@ -20,6 +20,7 @@ type Where =
   | { kind: 'hand'; side: Side }
   | { kind: 'worn'; on: 'belt' | 'back' }
   | { kind: 'air'; from: number; to: (t: number) => Spot; until: number; turns: number; lift: number }
+  | { kind: 'follows'; at: (t: number) => Spot }
   | { kind: 'lies'; spot: Spot; stuck: boolean; since: number };
 /** While two weapons touch: this one stays on the side `n` of the other one. */
 export interface Latch { t0: number; t1: number; foe: Tool; n: Vec3 }
@@ -45,6 +46,9 @@ export class Tool implements Along {
   private ways: { t0: number; t1: number; to: Turn; ease: Ease }[] = [];
   /** How much the second hand holds on, 0 to 1. */
   private two: Track<number>;
+  /** How far a bow is drawn, 0 to 1, and the way of a lash from the handle to its end. */
+  pull: (t: number) => number = () => 0;
+  lash?: (t: number) => Vec3[];
   latches: Latch[] = [];
   /** The last cut, for whoever parries it. */
   cutting?: { hit: number; at: Vec3; y: Vec3; v: Vec3 };
@@ -126,6 +130,8 @@ export class Tool implements Along {
   }
   /** Lies or stands somewhere from a frame on. */
   lay(t: number, spot: Spot, stuck = false): this { return this.put(t, { kind: 'lies', spot, stuck, since: -1e6 }); }
+  /** Goes where a function says: an arrow on the string, or in somebody's shield. */
+  follow(t: number, at: (t: number) => Spot): this { return this.put(t, { kind: 'follows', at }); }
   /** From `t0` to `t1` this one stays on the side `n` of the other weapon. */
   latch(l: Latch): this {
     // Only one of two yields to the other, or nobody could be placed.
@@ -264,6 +270,7 @@ export class Tool implements Along {
     const w = this.whereAt(t);
     if (w.kind === 'hand') return this.solve(this.owner.body(t), t);
     if (w.kind === 'worn') return this.sheathAt(t);
+    if (w.kind === 'follows') return w.at(t);
     if (w.kind === 'lies') {
       if (!w.stuck || t - w.since > 40) return w.spot;
       // It trembles after it has stuck.
