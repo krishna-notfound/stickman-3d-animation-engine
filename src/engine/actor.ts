@@ -59,6 +59,8 @@ export interface Pose {
   face: { eyes: Eyes; mouth: Mouth; brow: number; browTilt: number; gazeX: number; gazeY: number; mouthOpen: number; /** True while a line is being spoken. */ talking?: boolean; /** Shape of the mouth while speaking, and the mood it keeps. */ lips?: MouthShape; lipMood?: MouthMood; blink: boolean; sweat: number; tears?: number };
   /** The head is tipped over, because its owner lies on the back. */
   tipped?: boolean;
+  /** Carried by an animal or a cart: each leg on its own side of it. */
+  carried?: { wide: number };
   /** On a bed: how far they have come to lie there, 0 to 1, and the bed. */
   rest?: { w: number; on: Lying };
   /** The bed they lie on, will lie on or have left: its sling, cushion and blanket stay there. */
@@ -85,6 +87,26 @@ export function stairs(o: { at: [number, number]; facing?: number; count?: numbe
     treads: Array.from({ length: count }, (_, i) => [o.at[0] + f[0] * (i + 0.5) * depth, (i + 1) * rise, o.at[1] + f[2] * (i + 0.5) * depth]),
   };
 }
+/** The middle of a body: what every limb hangs on. */
+export interface Core { root: Vec3; yaw: number; front: Vec3; side: Vec3; rest: { w: number; on: Lying } | null; hips: Vec3; torsoTop: Vec3; torsoYaw: number; squash: number; lean: number; sway: number; axis: Vec3; air: number; relL: number; relR: number; headBase: Vec3 }
+/**
+ * Something that carries an actor for a while: a horse, a cart. It changes the actor's own standing pose and is asked on every frame
+ * between `from` and `until`. Hands that were given something to do keep doing it.
+ */
+export interface Carrier {
+  from: number; until: number;
+  /** Called before anything is read, so that a carrier that was moved later can correct where the actor is set down. */
+  settle?: () => void;
+  body: (t: number, own: Core) => Core;
+  foot: (t: number, side: Side, own: FootPose) => FootPose;
+  /** Direction in which the knee points, or null for the usual one. */
+  knee: (t: number, side: Side) => Vec3 | null;
+  hand: (t: number, side: Side, own: Vec3) => Vec3;
+  /** How far the near leg stands out from the middle, in metres. The ink style draws each leg on its own side. */
+  wide: number;
+}
+/** Anything an actor can ride. */
+export interface Rideable<O, R> { carry: (who: Actor, from: number, until: number, o?: O) => R }
 export type Dance = 'bounce' | 'disco' | 'twist' | 'bhangra';
 export interface Strike { start: number; hit: number; end: number; side: Side; tool: number }
 /** How far a tool leans forward from upright when it lands. */
@@ -235,6 +257,7 @@ export class Actor implements Personality {
   private seats: { t0: number; t1: number }[] = [];
   /** Jumps from one height to another: the body flies on its own arc, whatever is below. */
   private leaps: { t0: number; t1: number; y0: number; y1: number; top: number; peak: number }[] = [];
+  private carriers: Carrier[] = [];
   private covers: { t: number; in: number; to: number; color?: string }[] = [];
   protected seed: number;
   private flat: boolean;
@@ -444,6 +467,39 @@ export class Actor implements Personality {
     if (!l) return null;
     const [from, k] = t < l.peak ? [l.y0, (l.peak - t) / (l.peak - l.t0)] : [l.y1, (t - l.peak) / Math.max(1, l.t1 - l.peak)];
     return l.top - (l.top - from) * k * k;
+  }
+
+  /** Ride an animal, or sit on whatever carries people: `hero.ride(horse, 0, 200)`. Give the animal its moves first. */
+  ride<O, R>(animal: Rideable<O, R>, from: number, until = Infinity, o?: O): R {
+    return animal.carry(this, from, until, o);
+  }
+  /** For whatever carries people: take over the body between two frames. */
+  carriedBy(c: Carrier): this {
+    this.carriers.push(c);
+    return this.touch();
+  }
+  private carrierAt(t: number): Carrier | undefined {
+    return this.carriers.find((c) => t >= c.from && t <= c.until);
+  }
+  /** Be somewhere else from a frame on, without walking there: after a ride, or out of a car. Returns a function that corrects the place later. */
+  placeFrom(t: number, at: [number, number], yaw: number): (at: [number, number], yaw: number) => void {
+    const before = t - 0.01;
+    const now = { x: monotone(this.pathX, before), z: monotone(this.pathZ, before), yaw: this.channel('yaw', before) };
+    const [x, z] = [{ t, v: at[0] }, { t, v: at[1] }];
+    this.pathX.push({ t: before, v: now.x }, x);
+    this.pathZ.push({ t: before, v: now.z }, z);
+    this.key('yaw', before, now.yaw).key('yaw', t, yaw);
+    const turn = this.keys.yaw!.find((k) => k.t === t)!;
+    const feet = (['L', 'R'] as const).map((s) => {
+      this.step(s, before, t, this.stancePoint([at[0], 0, at[1]], yaw, s), this.toeOut(yaw, s), 0, 0);
+      return [s, this.feet[s].find((f) => f.land === t)!] as const;
+    });
+    this.busyUntil = Math.max(this.busyUntil, t);
+    return (p, y) => {
+      [x.v, z.v, turn.v] = [p[0], p[1], y];
+      for (const [s, f] of feet) [f.pos, f.yaw] = [this.stancePoint([p[0], 0, p[1]], y, s), this.toeOut(y, s)];
+      this.touch();
+    };
   }
 
   /** Turn on the spot with real steps. The head leads and the feet follow. Returns the end frame. */
@@ -1318,6 +1374,7 @@ export class Actor implements Personality {
       const foot = this.foot(t, s, c.air);
       const hip = add(c.hips, mul(right, (s === 'R' ? 1 : -1) * b.waist * 0.45));
       let k = add(mul(fwd, 1), mul(right, (s === 'R' ? 1 : -1) * 0.22));
+      k = this.carrierAt(t)?.knee(t, s) ?? k;
       if (c.rest) k = lerp3(k, add(up, mul(right, (s === 'R' ? 1 : -1) * 0.2)), Math.min(1, c.rest.w * 1.6));
       const ik = twoBone(hip, foot.ankle, b.leg, b.leg, k, 1.2);
       return { limb: { a: hip, mid: ik.mid, end: ik.end }, foot };
@@ -1370,6 +1427,8 @@ export class Actor implements Personality {
     }
     if (c.rest || flat) pose.tipped = true;
     if (c.rest) pose.rest = { w: c.rest.w, on: c.rest.on };
+    const carrier = this.carrierAt(t);
+    if (carrier) pose.carried = { wide: carrier.wide };
     for (const o of this.overrides) if (t >= o.t0 && t <= o.t1) o.fn(pose, t);
     const near = c.rest?.on ?? this.beds.find((b) => t < b.t0)?.on ?? [...this.beds].reverse().find((b) => t > b.out)?.on;
     if (near) pose.bed = near;
@@ -1512,16 +1571,21 @@ export class Actor implements Personality {
       out.toe = add(out.toe, [0, air - Math.min(0.05, air * 0.3), 0]);
       out.planted = false;
     }
-    return out;
+    return this.carrierAt(t)?.foot(t, s, out) ?? out;
   }
 
-  protected core(t: number) {
+  protected core(t: number): Core {
     const k = Math.round(t * 100);
+    for (const c of this.carriers) c.settle?.();
     let c = this.coreCache.get(k);
-    if (!c) this.coreCache.set(k, (c = this.computeCore(t)));
+    if (!c) {
+      c = this.computeCore(t);
+      c = this.carrierAt(t)?.body(t, c) ?? c;
+      this.coreCache.set(k, c);
+    }
     return c;
   }
-  private computeCore(t: number) {
+  private computeCore(t: number): Core {
     const b = this.build;
     const bed = this.restAt(t);
     const yaw = bed ? bedYaw(bed.on, bed.p) : this.channel('yaw', t);
@@ -1644,6 +1708,7 @@ export class Actor implements Personality {
       if (!near) lies[1] = c.rest.on.top + 0.05;
       p = lerp3(p, lies, c.rest.w);
     }
+    p = this.carrierAt(t)?.hand(t, s, p) ?? p;
     for (const h of this.hands[s]) {
       if (t <= h.t) continue;
       const w = ramp(t, h.t, h.t + h.in, h.ease);
