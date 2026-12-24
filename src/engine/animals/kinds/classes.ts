@@ -52,9 +52,28 @@ export class Camel extends Hoofed {
 }
 export class BactrianCamel extends Camel { static design: AnimalChanges = BACTRIAN; }
 
-export class Bear extends Pawed { static design: AnimalChanges = BEAR; voice = 'growl'; energy = 0.7; }
+/** Animals that can stand on their hind legs as long as they like. */
+export class Upright extends Pawed {
+  /** Stand up on two legs until a frame. Returns the frame when it is down again. */
+  standUp(t: number, until: number): number {
+    const b = this.look.build;
+    const from = t <= 0 ? -1000 : t;
+    const [hold, out] = [until - from - 14, 14];
+    const up = -b.length * 0.955;
+    this.pulse('front', from, up, 14, hold, out).pulse('anchor', from, -0.5, 8, hold + 4, out).pulse('hind', from, -0.02 * b.hip, 12, hold, out);
+    // The head looks ahead again, and the arms hang before the belly.
+    this.pulse('neck', from, 0.1, 12, hold, out).pulse('face', from, -0.1, 12, hold, out);
+    const hands = b.fore.blade + b.fore.arm + b.fore.cannon;
+    for (const [leg, d] of [['LF', 0], ['RF', 1.7]] as const) {
+      this.foot(leg, from + 1, (f) => [b.track[1] * 1.25, b.hip + b.length * 0.94 - hands * 0.82 + 0.03 * hands * Math.sin(f * 0.07 + d), hands * 0.42 + 0.04 * hands * Math.sin(f * 0.05 + d)], { in: 12, until, out, pitch: 1.25 });
+    }
+    this.note('standUp', t, until + out);
+    return until + out;
+  }
+}
+export class Bear extends Upright { static design: AnimalChanges = BEAR; voice = 'growl'; energy = 0.7; }
 export class SlothBear extends Bear { static design: AnimalChanges = BLACK_BEAR; }
-export class Monkey extends Pawed { static design: AnimalChanges = MONKEY; voice = 'chatter'; energy = 1.4; }
+export class Monkey extends Upright { static design: AnimalChanges = MONKEY; voice = 'chatter'; energy = 1.4; }
 export class Langur extends Monkey { static design: AnimalChanges = LANGUR; }
 export class Rabbit extends Pawed {
   static design: AnimalChanges = RABBIT;
