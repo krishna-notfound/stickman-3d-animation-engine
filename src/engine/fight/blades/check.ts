@@ -83,8 +83,9 @@ export function measureBlades(people: Fighter[], tools: Tool[], hits: Hit[], fro
     for (const a of A) for (const b of B) {
       const [p, q] = [a.at(h.frame), b.at(h.frame)];
       if (b.weapon.face || a.weapon.face) { const [s, o] = b.weapon.face ? [b, a] : [a, b]; const c = s.at(h.frame); const z = cross(c.x, c.y); const e = seg(o, o.at(h.frame)); const k = between(e[0], e[1], add(c.at, mul(z, 0.05)), add(c.at, mul(z, 0.12))); best = Math.min(best, Math.max(0, k.d - Math.min(...s.weapon.face!))); continue; }
-      const k = between(...seg(a, p, 0), ...seg(b, q, 0));
-      const on = dist(add(p.at, mul(p.y, k.s * a.weapon.long)), h.at);
+      const [u, v] = [seg(a, p), seg(b, q)];
+      const k = between(...u, ...v);
+      const on = dist(add(u[0], mul(sub(u[1], u[0]), k.s)), h.at);
       best = Math.min(best, Math.max(k.d - a.thick - b.thick, on - 0.045));
     }
     if (A.length && B.length) up(m.meet, best, h.frame, `${h.by} on ${h.on}`);
@@ -98,7 +99,7 @@ export function measureBlades(people: Fighter[], tools: Tool[], hits: Hit[], fro
       const own = t.owner.actor.pose(f);
       const arm = t.hand === 'L' ? own.armL : own.armR;
       up(m.grip, dist(arm.end, s.at), f, `${t.owner.name} ${t.weapon.name}`);
-      if (t.heldByBoth(f) > 0.99 && (!t.owner.held || f <= t.owner.held.until)) up(m.second, dist((t.hand === 'L' ? own.armR : own.armL).end, add(s.at, mul(s.y, t.weapon.grip2!))), f, `${t.owner.name} ${t.weapon.name}`);
+      if (t.heldByBoth(f) > 0.99 && (!t.owner.held || f <= t.owner.held.until)) up(m.second, dist((t.hand === 'L' ? own.armR : own.armL).end, add(s.at, mul(s.y, t.secondAt(own, s)))), f, `${t.owner.name} ${t.weapon.name}`);
       if (t.weapon.as !== 'shield') {
         up(m.wrist, (Math.acos(clamp(dot(norm(sub(arm.end, arm.mid)), s.y), -1, 1)) * 180) / Math.PI, f, `${t.owner.name} ${t.weapon.name}`);
         const o = last.get(t);

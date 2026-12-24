@@ -6,12 +6,12 @@
 import { add, clamp, dot, len, mul, norm, sub, type Vec3 } from '../../math.ts';
 import { defineAnswer, defineMove, answerOf, type Hit, type MoveCall, type MoveDef, type Performed } from '../moves.ts';
 import type { Fighter, Part } from '../rig.ts';
-import { cross, turnAbout } from '../space.ts';
+import { between, cross, turnAbout } from '../space.ts';
 import { guard } from '../stances.ts';
 import { shuffle } from '../steps.ts';
 import { bodySpot, dirTo, headSpot, lunge, rightOfDir } from '../strikes.ts';
 import { inHand, shieldOf } from './arm.ts';
-import { square } from './space.ts';
+import { lines, square } from './space.ts';
 import type { Tool } from './tool.ts';
 import type { WeaponKind } from './weapons.ts';
 
@@ -32,6 +32,8 @@ export interface CutDef {
   spot: Vec3;
   /** Lifts the hand on its way. */
   arc?: number;
+  /** Which part of its length arrives, 0 to 1, when the usual one does not fit. */
+  at?: number;
   /** Goes straight along the blade. */
   thrust?: boolean;
   /** Whole turns of the body before it arrives. */
@@ -68,9 +70,12 @@ const swing = (m: CutDef) => (a: Fighter, b: Fighter, t: number, c: MoveCall): P
   const v = m.thrust ? y : norm(square(V(m.v), y));
   const N = m.thrust ? norm(cross(y, UP)) : cross(y, v);
   const P = c.at;
+  const long = tool.weapon.as === 'staff' || tool.weapon.as === 'spear';
   const g2 = tool.weapon.grip2 !== undefined && !a.gear.oneHand ? tool.weapon.grip2 : undefined;
+  if (g2 !== undefined) tool.both(t, t + 3, 1);
   // Blades meet in their stronger half, a miss is measured at the tip.
-  const s = tool.long * (m.thrust ? (c.missed ? 0.92 : 0.7) : c.missed ? 0.86 : tool.weapon.blunt ? 0.8 : 0.62);
+  const lands = !!tool.weapon.blunt && !c.missed && !answerOf(c.answer).avoids;
+  const s = tool.long * (m.at ?? (m.thrust ? (c.missed ? 0.92 : lands ? 1 : long ? 0.86 : 0.7) : c.missed ? 0.86 : lands ? 0.86 : long ? 0.8 : 0.62));
   const H = sub(P, mul(y, s));
   const size = a.build.arm / 0.265;
   const back = a.mark();
@@ -84,7 +89,7 @@ const swing = (m: CutDef) => (a: Fighter, b: Fighter, t: number, c: MoveCall): P
     a.set(go - 0.6, c.hit, upper, 'in');
     const reach = (from: Vec3, to: Vec3) => len(sub(to, from));
     const far = reach(a.shoulder(c.hit, tool.hand), H) - 0.465 * size;
-    const far2 = g2 === undefined ? -9 : reach(a.shoulder(c.hit, tool.hand === 'L' ? 'R' : 'L'), add(H, mul(y, g2))) - 0.5 * size;
+    const far2 = g2 === undefined ? -9 : reach(a.shoulder(c.hit, tool.hand === 'L' ? 'R' : 'L'), add(H, mul(y, long ? 0.14 : g2))) - 0.5 * size;
     const miss = Math.max(far, far2);
     if (Math.abs(miss) < 0.012 || i === 8) break;
     gap = clamp(gap - miss * 0.95, 0.75, 3);
@@ -138,8 +143,29 @@ const swing = (m: CutDef) => (a: Fighter, b: Fighter, t: number, c: MoveCall): P
 };
 
 // ---------------------------------------------------------------- meeting a weapon with a weapon
+const pole0 = (t: Tool) => t.weapon.as === 'staff' || t.weapon.as === 'spear';
 /** Put the own blade in the way of the other one, so that they cross exactly at `hit.at`. Returns false when there is nothing to do it with. */
 export function meet(b: Fighter, a: Fighter, hit: Hit, o: { from?: number; give?: number; ahead?: number } = {}): boolean {
+  const h = hit.frame;
+  for (let i = 0; ; i++) {
+    const back = b.mark();
+    const his = inHand(a, h);
+    const latches = his ? [...his.latches] : [];
+    if (!cross1(b, a, hit, o)) { back(); return false; }
+    // Moving into the way changes where both bodies are, and a blade goes round bodies: look again where it really is.
+    const [p, q] = [his!.at(h), inHand(b, h)!.at(h)];
+    const l = lines(p.at, p.y, q.at, q.y);
+    const X = add(p.at, mul(p.y, l.s));
+    const off = Math.max(len(sub(X, hit.at)), Math.abs(len(sub(X, add(q.at, mul(q.y, l.t)))) - inHand(b, h)!.thick - his!.thick));
+    if (off < 0.02 || i >= 4) return true;
+    const cut = his!.cutting!;
+    const s = clamp(dot(sub(cut.at, p.at), p.y), 0.3 * his!.long, 0.92 * his!.long);
+    back();
+    his!.latches = latches;
+    his!.cutting = { ...cut, at: add(p.at, mul(p.y, s)), y: p.y, v: norm(square(cut.v, p.y)) };
+  }
+}
+function cross1(b: Fighter, a: Fighter, hit: Hit, o: { from?: number; give?: number }): boolean {
   const h = hit.frame;
   const t = Math.max(h - (o.from ?? 7), b.start);
   const mine = inHand(b, h);
@@ -154,11 +180,16 @@ export function meet(b: Fighter, a: Fighter, hit: Hit, o: { from?: number; give?
   const c = b.bones(h);
   const low = cut.at[1] < c.hips[1] + 0.02;
   const ways: Vec3[] = low ? [[-0.12 * q, -0.75, 0.62], [0.35, -0.72, 0.6]] : cut.v[1] < -0.8 ? [[-0.92, 0.22, 0.36], [-0.8, 0.5, 0.35]] : cut.v[1] > 0.5 ? [[-0.2, -0.55, 0.8], [-0.5, 0.05, 0.86]] : [[0.12 * q, 0.86, 0.48], [-0.35, 0.8, 0.5]];
+  // A pole stops what comes low with its other end.
+  if (low && pole0(mine)) ways.unshift([0.1, 0.92, 0.3]);
+  if (pole0(mine)) ways.push([-0.75, 0.6, 0.28], [-0.3, 0.95, 0.1], [0.45, 0.88, 0.15], [-0.95, 0.2, 0.25]);
+  const foe = a.bones(h);
   b.cut(t);
   b.key('alive', t, t + 2, 0);
   b.set(t, h - 1, { hip: -0.1, twist: 0.1 * q, lean: low ? 0.24 : 0.08, h: b.build.hip - (low ? 0.16 : 0.11), sway: 0 }, 'out');
   const size = b.build.arm / 0.265;
-  const g2 = mine.weapon.grip2 !== undefined && !b.gear.oneHand ? mine.weapon.grip2 : undefined;
+  const pole = mine.weapon.as === 'staff' || mine.weapon.as === 'spear';
+  const g2 = mine.weapon.grip2 !== undefined && !b.gear.oneHand ? (pole ? 0.14 : mine.weapon.grip2) : undefined;
   const root = b.rootAt(t);
   let best: { cost: number; y: Vec3; H: Vec3; n: Vec3; move: Vec3 } | null = null;
   for (const [i, w] of ways.entries()) {
@@ -168,13 +199,18 @@ export function meet(b: Fighter, a: Fighter, hit: Hit, o: { from?: number; give?
     n = norm(n);
     if (dot(n, cut.v) > 0) n = mul(n, -1);
     const X = sub(cut.at, mul(n, mine.thick + his.thick));
-    for (let s = 0.24; s <= 0.72; s += 0.04) {
+    const end = low && pole && w[1] > 0;
+    for (let s = end ? -0.46 : 0.24; s <= (end ? -0.2 : 0.72); s += 0.04) {
       const H = sub(X, mul(y, s * mine.long));
       const d = sub(H, b.shoulder(h, mine.hand));
       const l = len(d);
       const d2 = g2 === undefined ? 0 : len(sub(add(H, mul(y, g2)), b.shoulder(h, mine.hand === 'L' ? 'R' : 'L')));
       const short = Math.max(0, l - 0.5 * size, d2 - 0.51 * size) + Math.max(0, 0.2 * size - l);
-      const cost = short * 12 + Math.abs(l - 0.38 * size) + Math.abs(s - 0.46) * 0.5 + i * 0.05;
+      const under = Math.max(0, b.actor.groundAt(H[0], H[2]) + 0.03 - Math.min(H[1] + y[1] * mine.long, H[1] - y[1] * mine.weapon.end));
+      // Not into the one who strikes.
+      const tip = add(H, mul(y, mine.long));
+      const near = Math.max(0, a.build.head + 0.06 - between(H, tip, foe.headBase, foe.headBase).d) + Math.max(0, 0.2 - between(H, tip, foe.hips, foe.top).d);
+      const cost = short * 12 + near * 12 + under * 12 + Math.abs(l - 0.38 * size) + (end ? 0 : Math.abs(s - 0.46) * 0.5) + i * 0.05;
       if (!best || cost < best.cost) best = { cost, y, H, n, move: short > 0 ? mul(norm([d[0], 0, d[2]]), l > 0.4 * size ? short * 1.1 : -short) : [0, 0, 0] };
     }
   }
@@ -194,6 +230,46 @@ export function meet(b: Fighter, a: Fighter, hit: Hit, o: { from?: number; give?
   return true;
 }
 
+/** The shield takes it: its face turned square against the way of the blade. */
+export function shieldUp(b: Fighter, a: Fighter, hit: Hit): boolean {
+  const h = hit.frame;
+  const sh = shieldOf(b, h);
+  const cut = inHand(a, h)?.cutting;
+  if (!sh || !cut) return false;
+  const t = Math.max(h - 7, b.start);
+  const back = norm(mul(dirTo(a, b, h), -1));
+  const n = mul(cut.v, -1);
+  const low = cut.at[1] < b.bones(h).hips[1];
+  b.cut(t);
+  b.key('alive', t, t + 2, 0);
+  b.set(t, h - 1, { hip: -0.45, twist: 0, lean: low ? 0.3 : 0.14, h: b.build.hip - (low ? 0.2 : 0.13), sway: 0 }, 'out');
+  // The face of the shield is a hand's width before the fist.
+  const H = sub(cut.at, mul(n, 0.118 + inHand(a, h)!.thick));
+  const root = b.rootAt(t);
+  for (let i = 0; i < 3; i++) {
+    const d = sub(H, b.shoulder(h, sh.hand));
+    const over = len(d) - 0.5 * (b.build.arm / 0.265);
+    if (over < 0.01) break;
+    const p = b.rootAt(h);
+    const f = norm([d[0], 0, d[2]]);
+    shuffle(b, t, [p[0] + f[0] * over * 1.15, p[2] + f[2] * over * 1.15], h - t, { yaw: b.value('yaw', t), ease: 'out' });
+  }
+  void root;
+  const up: Vec3 = Math.abs(n[1]) > 0.8 ? back : UP;
+  const y = norm(square(up, n));
+  const z = n;
+  const x = cross(y, z);
+  b.hand(sh.hand, t, h - 0.5, H, { ease: 'out', elbow: [0.7, -0.8, -0.1] });
+  sh.turn(t, h - 0.5, () => ({ y, x }), 'out');
+  const m = inHand(b, h);
+  if (m) { b.hand(m.hand, t, h, { right: 0.3 * m.k * b.m, up: 0.24, forward: 0.02 }); m.turn(t, h, { y: [0.35, 0.75, 0.3] }); }
+  const k = 0.5 + hit.power;
+  b.hand(sh.hand, h, h + 3, add(H, add(mul(cut.v, 0.05 * k), mul(back, -0.05 * k))), { ease: 'out', elbow: [0.7, -0.8, -0.1] });
+  hit.at = cut.at;
+  hit.kind = 'block';
+  return true;
+}
+
 const old = { parry: answerOf('parry'), block: answerOf('block'), catch: answerOf('catch') };
 const armed = (b: Fighter, a: Fighter, h: number) => !!inHand(b, h) && !!inHand(a, h)?.cutting;
 for (const name of ['parry', 'block'] as const) defineAnswer(name, {
@@ -201,9 +277,10 @@ for (const name of ['parry', 'block'] as const) defineAnswer(name, {
   words: [...(old[name].words ?? []), ...(name === 'parry' ? ['parries', 'meets it', 'stops it'] : [])],
   meet: (b, a, at, d) => (a.gear.arms ? at : old[name].meet!(b, a, at, d)),
   perform: (b, a, hit, m) => {
-    if (!armed(b, a, hit.frame)) return old[name].perform(b, a, hit, m);
     const h = hit.frame;
-    meet(b, a, hit);
+    const shield = !!shieldOf(b, h) && !!inHand(a, h)?.cutting && (name === 'block' || !inHand(b, h) || h % 2 === 0);
+    if (!shield && !armed(b, a, h)) return old[name].perform(b, a, hit, m);
+    if (shield) shieldUp(b, a, hit); else meet(b, a, hit);
     b.face('effort', h - 5, 0.3);
     b.pulse('lean', h, -0.1 * hit.power, 2, 1, 7).pulse('h', h, -0.03, 2, 1, 7);
     const p = b.rootAt(h);
@@ -215,15 +292,15 @@ for (const name of ['parry', 'block'] as const) defineAnswer(name, {
 
 // ---------------------------------------------------------------- the moves
 const EDGE = { hit: ['stagger', 'spin', 'down', 'fly'], avoid: ['parry', 'parry', 'duck', 'back'] };
-const NEEDS: WeaponKind[] = ['sword', 'mace', 'dagger', 'staff', 'whip'];
+const NEEDS: WeaponKind[] = ['sword', 'mace', 'dagger'];
 export const BLADE_MOVES: string[] = [];
 export function defineCut(name: string, cut: CutDef, d: Partial<MoveDef> & Pick<MoveDef, 'power' | 'direction'>): string {
   BLADE_MOVES.push(name);
   return defineMove(name, {
     styles: ['sword'], distance: 1.3, frames: { wind: 13, recover: 11 }, zone: 'weapon', kind: 'blade', answers: EDGE, with: NEEDS,
-    contact: (a, b, h) => meetingPoint(a, b, h, cut.spot, !!inHand(a, h)?.weapon.blunt && !inHand(b, h)),
-    before: (a, b, hit) => { if (!meet(b, a, hit, { give: 2 }) && !inHand(a, hit.frame)?.weapon.blunt) hit.missed = true; },
-    misses: (a, b, h, answer) => (answer.avoids ? !inHand(b, h) || !answer.kind : !inHand(b, h) && !inHand(a, h)?.weapon.blunt),
+    contact: (a, b, h, ans) => meetingPoint(a, b, h, cut.spot, !!inHand(a, h)?.weapon.blunt && !ans?.avoids),
+    before: (a, b, hit) => { if (inHand(a, hit.frame)?.weapon.blunt) { hit.kind = 'slam'; return; } if (!meet(b, a, hit, { give: 2 })) hit.missed = true; },
+    misses: (a, b, h, answer) => (answer.avoids ? (!inHand(b, h) && !shieldOf(b, h)) || !answer.kind : !inHand(b, h) && !inHand(a, h)?.weapon.blunt),
     perform: swing(cut), ...d,
   });
 }

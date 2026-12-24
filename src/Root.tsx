@@ -25,7 +25,7 @@ export const RemotionRoot: React.FC = () => (
       )))}
     </Folder>
     <Folder name="Fights">
-      {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Fight-${style}`} component={FightView} width={960} height={640} fps={30} durationInFrames={400} defaultProps={{ style }} />)}
+      {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Fight-${style}`} component={FightView} width={960} height={640} fps={30} durationInFrames={900} defaultProps={{ style }} />)}
       {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Mob-${style}`} component={MobView} width={960} height={540} fps={30} durationInFrames={500} defaultProps={{ style }} />)}
       {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Weapons-${style}`} component={WeaponSheet} width={1600} height={1200} fps={30} durationInFrames={60} defaultProps={{ style }} />)}
     </Folder>

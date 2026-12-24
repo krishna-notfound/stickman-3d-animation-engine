@@ -57,8 +57,8 @@ export interface FightOptions {
 }
 
 /** Where a move would land. */
-function target(a: Fighter, b: Fighter, m: Move, hit: number): Vec3 {
-  if (m.contact) return m.contact(a, b, hit);
+function target(a: Fighter, b: Fighter, m: Move, hit: number, answer?: ReturnType<typeof answerOf>): Vec3 {
+  if (m.contact) return m.contact(a, b, hit, answer);
   const d = dirTo(a, b, hit);
   const by: Record<Zone, () => Vec3> = { head: () => headSpot(b, hit, d), chin: () => headSpot(b, hit, d, 0, 0.9), body: () => bodySpot(b, hit, d), legs: () => legSpot(b, hit), weapon: () => add(b.bodyAt(hit, 0.7), mul(d, -0.45)), none: () => b.bodyAt(hit) };
   return by[m.zone]();
@@ -83,7 +83,7 @@ export function exchange(a: Fighter, b: Fighter, m: Move, t: number, o: { answer
   const dir = dirTo(a, b, hit);
   const [r, u, f] = m.direction;
   const force = norm(add(mul(rightOfDir(dir), r * a.m), add([0, u, 0], mul(dir, f))));
-  let at = target(a, b, m, hit);
+  let at = target(a, b, m, hit, answer);
   if (answer.meet) at = answer.meet(b, a, at, dir);
   const missed = m.misses ? m.misses(a, b, hit, answer) : !!answer.avoids && !answer.kind;
   const done = m.perform(a, b, t, { hit, at, dir, gap: m.distance, power, answer: name, missed }) || {};
