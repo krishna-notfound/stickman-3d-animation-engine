@@ -6,3 +6,4 @@ import './leaps.ts';
 import './throws.ts';
 import './hero.ts';
 import './blades/all.ts';
+import './mounted/all.ts';

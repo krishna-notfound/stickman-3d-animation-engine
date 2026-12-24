@@ -19,6 +19,7 @@ Run commands from the folder with `package.json`. If `node_modules` is missing, 
 | Clothes or an accessory that do not exist | `defineWearable` | `references/wearables.md` |
 | Characters who do something, or put on, take off or carry clothes | `npm run new -- Greeting scene`, then edit the acting | `references/acting.md` |
 | A fight: two people, a hero, one against many | `fight(a, b, ...)` or `mob(hero, foes, ...)` | `references/fights.md` |
+| Fights on horses, camels, elephants: joust, charge, archers | `joust(...)`, `charge(...)` | `references/mounted.md` |
 | Swords, sticks, bows, shields, whips; sparks, dust, fire | `weapons: [...]`, `<Weapons>`, `<FightEffects>` | `references/weapons.md` |
 | Several related characters, or a type with its own habits | A class | `references/classes.md` |
 | A horse, cow, dog, bird or any other animal; riding, leading, a herd | `horse()`, `animal('cow')`, `hero.ride(h, 0)` | `references/animals.md` |

@@ -16,3 +16,4 @@ export { boltsOf, dash, flyTo, groundPunch, heroLanding, hover, motionOf, stopHe
 export * from './blades';
 export { fist, Weapons } from './blades/DrawWeapons';
 export * from './effects';
+export * from './mounted';
