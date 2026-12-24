@@ -59,12 +59,28 @@ export interface Pose {
   face: { eyes: Eyes; mouth: Mouth; brow: number; browTilt: number; gazeX: number; gazeY: number; mouthOpen: number; /** True while a line is being spoken. */ talking?: boolean; /** Shape of the mouth while speaking, and the mood it keeps. */ lips?: MouthShape; lipMood?: MouthMood; blink: boolean; sweat: number; tears?: number };
   /** The head is tipped over, because its owner lies on the back. */
   tipped?: boolean;
+  /** The whole body is tipped over: somebody flies, rolls or falls. */
+  tumbling?: boolean;
   /** On a bed: how far they have come to lie there, 0 to 1, and the bed. */
   rest?: { w: number; on: Lying };
   /** The bed they lie on, will lie on or have left: its sling, cushion and blanket stay there. */
   bed?: Lying;
   /** The blanket over them, drawn with the figure. */
   blanket?: Blanket;
+}
+
+/** The middle of the body on one frame. */
+export type Core = ReturnType<Actor['computeCore']>;
+/**
+ * A time in which the whole body is moved by something else, such as a fight. It blends in over `in` frames, and after `until` the
+ * actor goes on from `end`: where the middle of the body, both heels and the direction are then.
+ */
+export interface Performance {
+  from: number; in: number; until: number; out: number;
+  core: (t: number) => Partial<Core>;
+  /** Writes arms, legs, feet and head. `w` is how far it has blended in, 0 to 1. */
+  pose: (pose: Pose, t: number, w: number) => void;
+  end: { at: [number, number]; yaw: number; L: { heel: Vec3; yaw: number }; R: { heel: Vec3; yaw: number } };
 }
 
 export interface Give { start: number; take: number; end: number; from: Side; side: Side }
@@ -240,6 +256,7 @@ export class Actor implements Personality {
   private flat: boolean;
   private busyUntil = -Infinity;
   private tips: { t0: number; t1: number; side: Side }[] = [];
+  private performances: Performance[] = [];
   private coreCache = new Map<number, ReturnType<Actor['computeCore']>>();
 
   constructor(o: ActorOptions = {}) {
@@ -302,6 +319,27 @@ export class Actor implements Personality {
   override(t0: number, t1: number, fn: (pose: Pose, t: number) => void): this {
     this.overrides.push({ t0, t1, fn });
     return this;
+  }
+  /** Hand the whole body over for a time. Face, eyes, mouth and voice stay with the actor. See `fight/`. */
+  perform(p: Performance): this {
+    if (p.from < this.busyUntil - 0.5) this.problems.push(`a fight at frame ${Math.round(p.from)} starts before the last walk or turn ends at frame ${Math.round(this.busyUntil)}. Start it later.`);
+    const [x, z] = [monotone(this.pathX, p.from), monotone(this.pathZ, p.from)];
+    this.pathX.push({ t: p.from, v: x }, { t: p.until - 0.02, v: x }, { t: p.until, v: p.end.at[0] });
+    this.pathZ.push({ t: p.from, v: z }, { t: p.until - 0.02, v: z }, { t: p.until, v: p.end.at[1] });
+    const now = this.channel('yaw', p.until);
+    this.move('yaw', p.until - 0.02, p.until, now + wrapPi(p.end.yaw - now));
+    for (const s of ['L', 'R'] as const) this.step(s, p.until - 0.02, p.until - 0.01, p.end[s].heel, p.end[s].yaw, 0, 0);
+    this.performances.push(p);
+    this.busyUntil = Math.max(this.busyUntil, p.until);
+    return this.touch();
+  }
+  private performed(t: number): { p: Performance; w: number } | null {
+    const p = this.performances.find((q) => t > q.from && t < q.until + q.out);
+    return p ? { p, w: ramp(t, p.from, p.from + p.in) * (1 - ramp(t, p.until, p.until + p.out)) } : null;
+  }
+  /** Height of the ground at a place. */
+  groundAt(x: number, z: number): number {
+    return this.flat ? 0 : this.ground(x, z);
   }
   /** Put a hand on a target. It stays until `releaseHand`, or until another hand move replaces it. */
   hand(side: Side, t: number, target: Target, o: { frames?: number; ease?: EaseName; arc?: number; until?: number; out?: number } = {}): this {
@@ -1370,6 +1408,8 @@ export class Actor implements Personality {
     }
     if (c.rest || flat) pose.tipped = true;
     if (c.rest) pose.rest = { w: c.rest.w, on: c.rest.on };
+    const own = this.performed(t);
+    if (own && own.w > 0) own.p.pose(pose, t, own.w);
     for (const o of this.overrides) if (t >= o.t0 && t <= o.t1) o.fn(pose, t);
     const near = c.rest?.on ?? this.beds.find((b) => t < b.t0)?.on ?? [...this.beds].reverse().find((b) => t > b.out)?.on;
     if (near) pose.bed = near;
@@ -1518,7 +1558,12 @@ export class Actor implements Personality {
   protected core(t: number) {
     const k = Math.round(t * 100);
     let c = this.coreCache.get(k);
-    if (!c) this.coreCache.set(k, (c = this.computeCore(t)));
+    if (!c) {
+      c = this.computeCore(t);
+      const own = this.performed(t);
+      if (own) c = mixCore(c, own.p.core(t), own.w);
+      this.coreCache.set(k, c);
+    }
     return c;
   }
   private computeCore(t: number) {
@@ -1728,6 +1773,18 @@ export class Actor implements Personality {
     const period = 83 + ((this.seed * 17) % 31);
     return (t + this.seed * 37) % period < 3;
   }
+}
+
+/** From one body to another: points and numbers between, directions kept at length 1. */
+function mixCore(a: Core, b: Partial<Core>, w: number): Core {
+  if (w >= 1) return { ...a, ...b, rest: null, air: 0 };
+  const out: Record<string, unknown> = { ...a };
+  for (const [k, v] of Object.entries(b)) {
+    const u = a[k as keyof Core];
+    if (typeof v === 'number') out[k] = /yaw/i.test(k) ? (u as number) + wrapPi(v - (u as number)) * w : lerp(u as number, v, w);
+    else if (Array.isArray(v)) out[k] = ['axis', 'front', 'side'].includes(k) ? norm(lerp3(u as Vec3, v as Vec3, w)) : lerp3(u as Vec3, v as Vec3, w);
+  }
+  return out as Core;
 }
 
 export const actor = (o?: ActorOptions): Actor => new Actor(o);
