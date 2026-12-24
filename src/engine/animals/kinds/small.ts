@@ -1,6 +1,7 @@
 /** Bear, monkey, rabbit and mouse. */
 import { mergeAnimal, young } from '../design.ts';
 import { belly, layers } from './coats.ts';
+import { legs } from './bits.ts';
 import { CAT, TIGER } from './cats.ts';
 
 export const BEAR = TIGER.extend({
@@ -31,7 +32,7 @@ export const MONKEY = mergeAnimal({
       [-0.3, 0, 0.035, 0.035, 0.045], [-0.2, 0, 0.075, 0.072, 0.075], [0.08, 0.005, 0.088, 0.08, 0.09], [0.42, 0, 0.092, 0.08, 0.1],
       [0.75, 0, 0.1, 0.085, 0.11], [1, 0.002, 0.092, 0.082, 0.1], [1.18, 0.002, 0.065, 0.065, 0.075], [1.3, 0.002, 0.04, 0.042, 0.046],
     ],
-    fore: { blade: 0.12, arm: 0.18, cannon: 0.12 }, hind: { thigh: 0.17, shin: 0.17, cannon: 0.1 },
+    ...legs({ hip: 0.42, withers: 0.43, foot: 0.04, bendF: 0.03, bendH: 0.06 }),
     foreThick: [0.044, 0.03, 0.025, 0.026], hindThick: [0.06, 0.034, 0.026, 0.028],
     foot: { kind: 'paw', size: 0.036, high: 0.04, color: '#e7b594' },
     neck: { at: [0.035, 0.03], length: 0.09, angle: 0.75, arch: 0, rings: [[0, 0, 0.06, 0.06, 0.062], [0.5, 0, 0.052, 0.052, 0.054], [1, 0, 0.05, 0.048, 0.05]] },
@@ -53,7 +54,7 @@ export const MONKEY = mergeAnimal({
       return u > 0.5 && (Math.hypot((u - 0.62) * 1.3, d - 0.13) < 0.16 || u > 0.68) ? '#f0c3a0' : null;
     }),
   },
-  face: { eye: [0.6, 0.5], eyeSize: 0.0215, nose: [0.9, 0.006], noseColor: '#7b4a38', brows: true },
+  face: { eye: [0.6, 0.5], eyeSize: 0.0215, nose: [0.9, 0.006], noseColor: '#7b4a38', brows: true, front: 1.2 },
 });
 export const LANGUR = MONKEY.extend({
   kind: 'langur', size: 1.2,
@@ -70,7 +71,7 @@ export const RABBIT = CAT.extend({
       [-0.42, 0.01, 0.028, 0.03, 0.035], [-0.28, 0.018, 0.066, 0.062, 0.06], [0.1, 0.024, 0.082, 0.072, 0.07], [0.5, 0.012, 0.075, 0.062, 0.066],
       [0.9, 0.004, 0.058, 0.05, 0.056], [1.15, 0.004, 0.042, 0.042, 0.046], [1.3, 0.004, 0.026, 0.028, 0.03],
     ],
-    fore: { blade: 0.045, arm: 0.045, cannon: 0.025 }, hind: { thigh: 0.06, shin: 0.06, cannon: 0.045 },
+    ...legs({ hip: 0.13, withers: 0.115, foot: 0.022, bendF: 0.05, bendH: 0.16 }),
     foreThick: [0.024, 0.017, 0.014, 0.015], hindThick: [0.05, 0.024, 0.016, 0.017],
     foot: { kind: 'paw', size: 0.02, high: 0.022 },
     neck: { at: [0.02, 0.022], length: 0.055, angle: 0.95, arch: 0, rings: [[0, 0, 0.04, 0.04, 0.045], [0.5, 0, 0.037, 0.037, 0.04], [1, 0, 0.036, 0.035, 0.037]] },
@@ -79,7 +80,7 @@ export const RABBIT = CAT.extend({
     tail: { length: 0.022, angle: -0.5, curl: 0, thick: [0.02, 0.026, 0.022] },
   },
   coat: { color: '#efe7dc', belly: '#ffffff', muzzle: '#ffffff', ears: '#e4d8c8', tail: '#ffffff', paint: null },
-  face: { eye: [0.42, 0.25], eyeSize: 0.0165, tip: 0.0075, noseColor: '#e38a93' },
+  face: { eye: [0.42, 0.25], eyeSize: 0.0165, tip: 0.0075, noseColor: '#e38a93', front: 0.35 },
 });
 
 export const MOUSE = RABBIT.extend({

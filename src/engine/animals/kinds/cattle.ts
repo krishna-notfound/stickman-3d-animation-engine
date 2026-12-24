@@ -4,7 +4,7 @@
  */
 import { mergeAnimal, young, type AnimalPart } from '../design.ts';
 import { belly, layers, patches, whole } from './coats.ts';
-import { horns, locks, through } from './bits.ts';
+import { horns, legs, locks, through } from './bits.ts';
 import type { Vec3 } from '../../math.ts';
 
 /** Horns from the top of the skull. The path is that of the left horn, in metres from the poll. */
@@ -49,7 +49,7 @@ export const COW = mergeAnimal({
       [-0.32, 0.1, 0.1, 0.1, 0.16], [-0.25, 0.05, 0.22, 0.23, 0.26], [-0.04, 0.02, 0.285, 0.28, 0.33], [0.25, -0.02, 0.33, 0.29, 0.4],
       [0.55, -0.02, 0.345, 0.29, 0.41], [0.85, 0, 0.29, 0.29, 0.37], [1.08, 0.01, 0.23, 0.25, 0.32], [1.24, 0.0, 0.13, 0.15, 0.2],
     ],
-    fore: { blade: 0.26, arm: 0.35, cannon: 0.23 }, hind: { thigh: 0.35, shin: 0.31, cannon: 0.26 },
+    ...legs({ hip: 1.0, withers: 0.96, foot: 0.12, bendF: 0.01, bendH: 0.03 }),
     foreThick: [0.115, 0.062, 0.046, 0.05], hindThick: [0.15, 0.072, 0.05, 0.052],
     foot: { kind: 'cloven', size: 0.075, high: 0.12, color: '#4b3d38' },
     neck: { at: [0.08, 0.05], length: 0.48, angle: 0.62, arch: -0.05, rings: [[0, 0, 0.2, 0.22, 0.27], [0.4, 0, 0.145, 0.16, 0.19], [0.8, 0, 0.115, 0.12, 0.135], [1, 0, 0.1, 0.1, 0.11]] },

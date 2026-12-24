@@ -94,3 +94,15 @@ export function beads(s: Sculpt, path: Vec3[], r: number, colors: string[], o: {
     s.ball(lerp3(path[k % path.length], path[(k + 1) % path.length], x - k), r, { color: colors[i % colors.length], ink: o.ink ?? 0.6 }, { detail: 7 });
   }
 }
+
+/**
+ * Lengths of the leg bones for an animal that stands as it should. `bendF` and `bendH` say how much longer the bones are than the
+ * height they fill: 0.002 is the column of an elephant, 0.02 a dog's foreleg, 0.08 the folded hind leg of a cat.
+ */
+export function legs(o: { hip: number; withers: number; foot: number; bendF?: number; bendH?: number; fore?: readonly [number, number, number]; hind?: readonly [number, number, number] }): { fore: { blade: number; arm: number; cannon: number }; hind: { thigh: number; shin: number; cannon: number } } {
+  const [a, b, c] = o.fore ?? [0.3, 0.41, 0.29];
+  const [d, e, f] = o.hind ?? [0.37, 0.35, 0.28];
+  const F = ((o.withers - o.foot) * (1 + (o.bendF ?? 0.012))) / (a + b + c);
+  const H = ((o.hip - o.foot) * (1 + (o.bendH ?? 0.03))) / (d + e + f);
+  return { fore: { blade: a * F, arm: b * F, cannon: c * F }, hind: { thigh: d * H, shin: e * H, cannon: f * H } };
+}

@@ -1,6 +1,7 @@
 /** The cat family: house cat, tiger, lion with a mane, lioness. */
 import { mergeAnimal, young } from '../design.ts';
 import { belly, layers, stripes, tip } from './coats.ts';
+import { legs } from './bits.ts';
 
 /** Marks of a tiger or tabby on the brow: short bars that point to the nose. */
 const browBars = (color: string) => (place: string, u: number, v: number): string | null => {
@@ -20,7 +21,7 @@ export const CAT = mergeAnimal({
       [-0.26, 0, 0.022, 0.022, 0.03], [-0.17, 0, 0.055, 0.05, 0.056], [0.08, 0.004, 0.068, 0.056, 0.066], [0.4, 0, 0.069, 0.056, 0.072],
       [0.7, -0.002, 0.068, 0.054, 0.074], [0.95, 0, 0.06, 0.052, 0.068], [1.15, 0, 0.046, 0.046, 0.054], [1.28, 0.002, 0.028, 0.03, 0.034],
     ],
-    fore: { blade: 0.08, arm: 0.095, cannon: 0.05 }, hind: { thigh: 0.1, shin: 0.1, cannon: 0.065 },
+    ...legs({ hip: 0.25, withers: 0.235, foot: 0.032, bendF: 0.02, bendH: 0.08 }),
     foreThick: [0.034, 0.022, 0.018, 0.02], hindThick: [0.05, 0.026, 0.018, 0.02],
     foot: { kind: 'paw', size: 0.023, high: 0.032 },
     neck: { at: [0.035, 0.018], length: 0.095, angle: 0.75, arch: 0.05, rings: [[0, 0, 0.045, 0.045, 0.05], [0.5, 0, 0.04, 0.04, 0.044], [1, 0, 0.038, 0.036, 0.04]] },
@@ -34,7 +35,7 @@ export const CAT = mergeAnimal({
     reach: 0.085,
   },
   coat: { color: '#e88f3c', belly: '#fff1dc', muzzle: '#fff1dc', socks: '#fff1dc', paint: layers(browBars('#b85f1f'), belly('#fff1dc', { wide: 0.32 }), stripes('#b85f1f', { count: 7, wide: 0.36, reach: 0.6, rings: 4 })) },
-  face: { eye: [0.52, 0.42], eyeSize: 0.0195, tip: 0.0085, noseColor: '#d9707a', brows: false },
+  face: { eye: [0.52, 0.42], eyeSize: 0.0195, tip: 0.0085, noseColor: '#d9707a', brows: false, front: 1 },
 });
 export const KITTEN = young(CAT, 0.1).extend({ kind: 'kitten' });
 
@@ -46,7 +47,7 @@ export const TIGER = CAT.extend({
       [-0.25, 0, 0.07, 0.07, 0.1], [-0.17, 0, 0.17, 0.16, 0.18], [0.05, 0.01, 0.215, 0.185, 0.21], [0.38, -0.01, 0.225, 0.18, 0.24],
       [0.68, 0, 0.24, 0.19, 0.27], [0.92, 0.01, 0.23, 0.2, 0.26], [1.12, 0, 0.18, 0.17, 0.21], [1.24, 0, 0.11, 0.11, 0.13],
     ],
-    fore: { blade: 0.26, arm: 0.31, cannon: 0.17 }, hind: { thigh: 0.31, shin: 0.31, cannon: 0.2 },
+    ...legs({ hip: 0.8, withers: 0.8, foot: 0.1, bendF: 0.015, bendH: 0.05 }),
     foreThick: [0.125, 0.088, 0.075, 0.08], hindThick: [0.16, 0.088, 0.068, 0.074],
     foot: { kind: 'paw', size: 0.085, high: 0.1 },
     neck: { at: [0.1, 0.05], length: 0.34, angle: 0.42, arch: 0.04, rings: [[0, 0, 0.18, 0.18, 0.2], [0.5, 0, 0.16, 0.155, 0.17], [1, 0, 0.145, 0.135, 0.145]] },

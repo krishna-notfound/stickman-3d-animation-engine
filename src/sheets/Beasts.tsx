@@ -11,7 +11,7 @@ const Window: React.FC<{ from: Vec3; to: Vec3; scale: number; children: React.Re
   return <StageContext.Provider value={{ ...stage, camera }}><group position={to}><group scale={k}><group position={[-from[0], -from[1], -from[2]]}>{children}</group></group></group></StageContext.Provider>;
 };
 /** Top of the animal at rest, for fitting it into a cell. */
-const span = (a: Creature) => { const p = a.pose(0); const b = p.build; return p.size * Math.max(b.withers * 1.5, b.length * 1.75 + b.neck.length * 0.6); };
+const span = (a: Creature) => { const p = a.pose(0); const b = p.build; return Math.max((p.head.at[1] + (b.ears.length * Math.max(0, Math.sin(b.ears.up)) + 0.16 * b.withers) * p.size) * 1.2, p.size * (b.length * 1.75 + b.neck.length * 0.6)); };
 
 export interface BeastGridProps { kinds?: string[]; style?: FigureStyle; views?: number[]; options?: AnimalOptions; at?: number; walk?: string }
 export const BeastGrid: React.FC<BeastGridProps> = ({ kinds = ['cow'], style = '2d', views = [Math.PI / 2, 0.75, 0, Math.PI, -2.3], options = {}, at = 0, walk }) => {

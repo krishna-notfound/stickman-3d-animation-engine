@@ -72,6 +72,8 @@ export interface AnimalFace {
   eye: readonly [place: number, up: number]; eyeSize: number; eyeColor?: string;
   /** Eyes with white round the pupil, which can be read on a dark coat. */
   white?: boolean;
+  /** How far the eyes face forward: 0.3 for a cow with eyes at the sides, 1 for a cat or a monkey. */
+  front?: number;
   brows?: boolean;
   /** Nostrils along the face, and their size. */
   nose?: readonly [place: number, size: number]; noseColor?: string;

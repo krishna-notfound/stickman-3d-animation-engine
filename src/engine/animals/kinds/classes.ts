@@ -6,7 +6,7 @@ import './finery.ts';
 import { BUFFALO, BULL, CALF, COW, OX, ZEBU, ZEBU_CALF } from './cattle.ts';
 import { CAT, KITTEN, LION, LIONESS, TIGER } from './cats.ts';
 import { DACHSHUND, DOG, PUPPY, SHEPHERD } from './dogs.ts';
-import { AFRICAN_ELEPHANT, ELEPHANT, ELEPHANT_CALF } from './elephant.ts';
+import { AfricanElephant, Elephant, ElephantCalf } from './elephant.ts';
 import { BACTRIAN, BOAR, CAMEL, DEER, DOE, FAWN, GOAT, KID, PIG, PIGLET, RAM, SHEEP } from './hoofed.ts';
 import { BEAR, BLACK_BEAR, LANGUR, MONKEY, MOUSE, RABBIT } from './small.ts';
 
@@ -17,15 +17,6 @@ export class Bull extends Cow { static design: AnimalChanges = BULL; energy = 1;
 export class Buffalo extends Cow { static design: AnimalChanges = BUFFALO; energy = 0.6; }
 export class Calf extends Cow { static design: AnimalChanges = CALF; energy = 1.3; }
 export class ZebuCalf extends Calf { static design: AnimalChanges = ZEBU_CALF; }
-
-export class Elephant extends Hoofed {
-  static design: AnimalChanges = ELEPHANT;
-  voice = 'trumpet';
-  energy = 0.6;
-  gaits: Hoofed['gaits'] = { walk: 'walk', trot: 'amble', canter: 'amble', run: 'amble' };
-}
-export class AfricanElephant extends Elephant { static design: AnimalChanges = AFRICAN_ELEPHANT; }
-export class ElephantCalf extends Elephant { static design: AnimalChanges = ELEPHANT_CALF; energy = 1.2; }
 
 export class Dog extends Pawed { static design: AnimalChanges = DOG; voice = 'bark'; energy = 1.2; }
 export class Shepherd extends Dog { static design: AnimalChanges = SHEPHERD; }
