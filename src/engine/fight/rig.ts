@@ -6,7 +6,7 @@
  * Words used here: a fighter stands sideways. `lead` is the side in front. `front` and `back` name hands and feet by that, and
  * every `right` coordinate is written for a left lead and mirrored for a right lead.
  */
-import type { Actor, Core, FootPose, LimbPose, Pose, Side } from '../actor.ts';
+import type { Actor, Build, Core, FootPose, LimbPose, Pose, Side } from '../actor.ts';
 import { add, clamp, dist, dot, EASE, forwardOf, lerp, lerp3, len, mul, norm, ramp, rightOf, sub, twoBone, wrapPi, type EaseName, type Vec3 } from '../math.ts';
 import { headAngles, squared, turned, within } from '../rest.ts';
 import { chestYaw, cross, flatFrame, flipped, flatDist, inFrame, spun, swing, tilted, yawOf, type Frame3 } from './space.ts';
@@ -49,9 +49,9 @@ export interface Bones { root: Vec3; yaw: number; body: Frame3; pelvis: Frame3; 
 /** How a movement begins and ends: a name, or a curve of your own from 0 to 1. */
 export type Ease = EaseName | ((u: number) => number);
 const curve = (e: Ease) => (typeof e === 'function' ? e : EASE[e]);
-interface Go<T> { t0: number; t1: number; to: T | ((t: number) => T); ease: Ease; arc: number }
+export interface Go<T> { t0: number; t1: number; to: T | ((t: number) => T); ease: Ease; arc: number }
 /** Moves in time. A later one takes over from the running one. */
-class Track<T> {
+export class Track<T> {
   list: Go<T>[] = [];
   base: (t: number) => T;
   mix: (a: T, b: T, w: number) => T;
@@ -89,7 +89,26 @@ class Track<T> {
 interface Pulse { ch: Part; t: number; v: number; in: number; hold: number; out: number; ease: EaseName; cut?: number }
 const other = (s: Side): Side => (s === 'L' ? 'R' : 'L');
 const mixFeet = (a: FootAt, b: FootAt, w: number): FootAt => ({ p: lerp3(a.p, b.p, w), d: swing(a.d, b.d, clamp(w, 0, 1)), g: lerp(a.g, b.g, clamp(w, 0, 1)) });
+/** Something that is planned together with the body: a sword in the hand, a shield. */
+export interface Along { cut(t: number): void; mark(): () => void; /** The body goes back to its guard. */ guard?(t0: number, t1: number): void }
+/** Any change of any fighter, so that nobody keeps a picture of the others that is not true any more. */
+let version = 0;
 const mirrored: Partial<Record<Part, true>> = { hip: true, twist: true, sway: true, shiftR: true, tilt: true, spin: true, neckR: true, headYaw: true, headRoll: true };
+
+/** A point with a radius, moved out of one body. `k` below 1 moves it only a part of the way. */
+export function pushedOut(q: Vec3, r: number, c: Pick<Bones, 'hips' | 'trunk' | 'chest' | 'headBase' | 'squash'>, b: Build, k = 1): Vec3 {
+  const head = b.head * Math.min(b.headWide ?? 1, b.headTall ?? 1) + r;
+  const away = (n: Vec3, most: number, d: number) => { if (d < most) q = add(q, mul(d < 1e-4 ? c.chest.f : mul(n, 1 / d), (most - d) * k)); };
+  const u = clamp(dot(sub(q, c.hips), c.trunk.u) / (b.torso * c.squash), 0, 1);
+  const n = sub(q, add(c.hips, mul(c.trunk.u, u * b.torso * c.squash)));
+  const l = Math.max(1e-6, len(n));
+  const w = b.waist * (1 - u) + b.chest * u;
+  const h = b.depth * (b.waist / 0.165) * (1.12 - 0.26 * u);
+  away(n, Math.hypot((dot(n, c.chest.r) / l) * w, (dot(n, c.chest.f) / l) * h, (dot(n, c.trunk.u) / l) * 0.05) + r, l);
+  const m = sub(q, c.headBase);
+  away(m, head, len(m));
+  return q;
+}
 
 export class Fighter {
   readonly actor: Actor;
@@ -111,6 +130,10 @@ export class Fighter {
   place: Place = {};
   /** Room for what others hang on a fighter: a sword, a shield, a cape. The fight itself never reads it. */
   gear: Record<string, unknown> = {};
+  /** What is planned together with the body, see `blades/`. */
+  readonly along: Along[] = [];
+  /** Set by `hold`: from when until when the body belongs wholly to the fight. */
+  held?: { from: number; until: number };
   /** Direction to the viewer. */
   view: Vec3 = [0, 0, 1];
   /** Ink drawings are flat cards: who lies before whom during a blow. */
@@ -166,7 +189,11 @@ export class Fighter {
   get build() { return this.actor.build; }
 
   // ---------------------------------------------------------------- writing
-  private touch(): this { this.cache.clear(); return this; }
+  private touch(): this { version++; this.cache.clear(); return this; }
+  /** Counts every change of anybody. */
+  version(): number { return version; }
+  /** Say that something carried by somebody has changed. */
+  changed(): this { version++; return this; }
   /** A number of the body goes to `v` between two frames. `right` numbers are written for a left lead. */
   key(ch: Part, t0: number, t1: number, v: number | ((t: number) => number), ease: Ease = 'inOut'): this {
     const k = mirrored[ch] ? this.m : 1;
@@ -235,6 +262,7 @@ export class Fighter {
     for (const k of Object.values(this.parts)) k.cut(t);
     this.roots.cut(t);
     for (const s of ['L', 'R'] as const) for (const k of [this.hands, this.elbows, this.feet, this.knees]) k[s].cut(t);
+    for (const k of this.along) k.cut(t);
     this.faces = this.faces.filter((q) => q.t < t);
     this.pulses = this.pulses.filter((p) => p.t < t).map((p) => (p.t + p.in + p.hold + p.out > t && p.cut === undefined ? { ...p, cut: t } : p));
     return this.touch();
@@ -243,10 +271,12 @@ export class Fighter {
   mark(): () => void {
     const parts = Object.values(this.parts).map((k) => [k, k.copy()] as const);
     const more = [this.roots, ...(['L', 'R'] as const).flatMap((s) => [this.hands[s], this.elbows[s], this.feet[s], this.knees[s]])].map((k) => [k as Track<unknown>, k.copy() as Go<unknown>[]] as const);
+    const along = this.along.map((k) => k.mark());
     const [pulses, layers, faces, leads, down, free, stance] = [[...this.pulses], [...this.layers], [...this.faces], [...this.leads], this.down, this.free, this.stance];
     return () => {
       for (const [k, l] of parts) k.list = [...l];
       for (const [k, l] of more) k.list = [...l];
+      for (const back of along) back();
       this.pulses = [...pulses];
       this.layers = [...layers];
       this.faces = [...faces];
@@ -366,17 +396,7 @@ export class Fighter {
       if (Math.abs(c.root[0] - p[0]) + Math.abs(c.root[2] - p[2]) > 2.4) continue;
       const k = Math.min(this.value('solid', t), o.value('solid', t));
       if (k <= 0) continue;
-      const b = o.build;
-      const head = b.head * Math.min(b.headWide ?? 1, b.headTall ?? 1) + r;
-      const away = (n: Vec3, most: number, d: number) => { if (d < most) q = add(q, mul(d < 1e-4 ? c.chest.f : mul(n, 1 / d), (most - d) * k)); };
-      const u = clamp(dot(sub(q, c.hips), c.trunk.u) / (b.torso * c.squash), 0, 1);
-      const n = sub(q, add(c.hips, mul(c.trunk.u, u * b.torso * c.squash)));
-      const l = Math.max(1e-6, len(n));
-      const w = b.waist * (1 - u) + b.chest * u;
-      const h = b.depth * (b.waist / 0.165) * (1.12 - 0.26 * u);
-      away(n, Math.hypot((dot(n, c.chest.r) / l) * w, (dot(n, c.chest.f) / l) * h, (dot(n, c.trunk.u) / l) * 0.05) + r, l);
-      const m = sub(q, c.headBase);
-      away(m, head, len(m));
+      q = pushedOut(q, r, c, o.build, k);
     }
     return q;
   }
@@ -448,6 +468,25 @@ export class Fighter {
     if (c.trunk.u[1] < 0.6) p.tumbling = true;
     if (w >= 1) for (const fn of this.after) fn(p, t);
   }
+  private seen = new Map<number, { v: number; p: Pose }>();
+  /** The body alone on a frame, with everything that holds something, before the actor has it. For planning, and for weapons. */
+  look(t: number): Pose {
+    const id = Math.round(t * 1000);
+    const had = this.seen.get(id);
+    if (had && had.v === version) return had.p;
+    const z: Vec3 = [0, 0, 0];
+    const limb = (): LimbPose => ({ a: z, mid: z, end: z });
+    const foot = (): FootPose => ({ ankle: z, toe: z, planted: false });
+    const p = { frame: t, build: this.build, headPop: 0, hairLag: 0, headYaw: 0, headPitch: 0, headRoll: 0, headCenter: z, armL: limb(), armR: limb(), legL: limb(), legR: limb(), footL: foot(), footR: foot() } as unknown as Pose;
+    const c = this.core(t);
+    Object.assign(p, { root: c.root, yaw: c.yaw, hips: c.hips, torsoTop: c.torsoTop, torsoYaw: c.torsoYaw, squash: c.squash });
+    this.pose(p, t, 1);
+    if (this.seen.size > 6000) this.seen.clear();
+    this.seen.set(id, { v: version, p });
+    return p;
+  }
+  /** The body as it is seen on a frame: from the fight while it lasts, and otherwise from the actor. */
+  body(t: number): Pose { return !this.held || (t >= this.held.from && t <= this.held.until) ? this.look(t) : this.actor.pose(t); }
   /** What the actor asks for in the middle of its own work: where the body is. */
   core(t: number): Partial<Core> {
     const c = this.bones(t);
@@ -457,6 +496,7 @@ export class Fighter {
   hold(until: number, o: { in?: number; out?: number } = {}): this {
     for (const q of this.faces) this.actor.face(q.e, q.t, q.accent);
     if (this.foe) this.actor.lookAt(this.foe.actor, this.start - 4);
+    this.held = { from: this.start + (o.in === 0 ? 0 : o.in ?? 7), until };
     const c = this.bones(until);
     // The ball of the foot stays, the heel comes down.
     const foot = (s: Side) => { const f = this.footAt(s, until); const y = yawOf(f.d); return { heel: [f.p[0] - Math.sin(y) * this.build.foot, 0, f.p[2] - Math.cos(y) * this.build.foot] as Vec3, yaw: y }; };
