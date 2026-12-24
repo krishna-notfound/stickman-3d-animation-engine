@@ -17,8 +17,8 @@ Create it **once** (`usePlay`). Animals stand still at `from`, facing the others
 
 | Line | What happens |
 |---|---|
-| `joust(a, b, { from, winner, passes: 2 })` | Lances. 14 to 20 m apart. The last pass decides |
-| `mountedDuel(a, b, { from, blows: 4, winner })` | Swords, circling. 6 to 12 m apart. `how: 'pass'`: at a gallop |
+| `joust(a, b, { from, winner, passes: 2 })` | Lances. 14 to 20 m apart |
+| `mountedDuel(a, b, { from, blows: 4, winner })` | Swords, circling. 6 to 12 m. `how: 'pass'`: at a gallop |
 | `charge(riders, foes, { from })` | 1 to 12 riders against people on foot. Start 8 m or more away |
 | `against(rider, foe, { from, passes, winner: 'foe' })` | One on foot. `'foe'` pulls them down |
 | `archers(riders, foes, { from, arrows: 3 })` | Shoot at a gallop, also backwards. `how: 'stand'` |
