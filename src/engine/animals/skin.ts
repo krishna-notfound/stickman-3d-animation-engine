@@ -178,8 +178,12 @@ function drawFace(o: Loft, pose: AnimalPose, d: AnimalDesign): void {
     o.ball({ ...on(0, S * 0.86, S * 0.02), x: norm(add(E.x, mul(E.y, -slope))), y: norm(add(E.y, mul(E.x, slope))) }, S * 0.98 * lid, S * 0.5 * lid, S * 0.36 * lid, { color: d.coat.color, ink: 0 }, 8, 5);
     // Brows carry most of the mood.
     const brow = F.brows === false ? none : 1;
-    const up = 1.62 + f.brow * 0.42;
-    o.tube([-1, -0.35, 0.35, 1].map((x) => ({ c: onBone(E, x * S * 0.95, S * (up + 0.16 * (1 - x * x) + f.browTilt * 0.5 * x * k), -S * 0.1), x: mul(E.y, S * 0.17 * brow * (1 - 0.35 * Math.abs(x))), u: mul(E.z, S * 0.2 * brow) })), 5, ink);
+    const up = 1.75 + f.brow * 0.42;
+    const h = pose.build.head;
+    const [, , tall] = ringAt(h.rings, F.eye[0]);
+    // Laid on the skull above the eye. `x` runs toward the nose.
+    const line = [-1, -0.35, 0.35, 1].map((x) => onHead(pose, F.eye[0] + (x * S * 0.95) / (h.length * z), 0.5 - k * Math.max(0.03, 0.25 * (1 - F.eye[1]) - (S * (up + 0.18 * (1 - x * x) - f.browTilt * 0.5 * x)) / (tall * z * 2 * Math.PI)), S * 0.12));
+    o.tube(line.map((q, i) => ({ c: q.at, x: mul(cross(q.out, H.z), S * 0.2 * brow * (i === 0 || i === 3 ? 0.62 : 1)), u: mul(q.out, S * 0.2 * brow) })), 5, ink);
     if (F.nose) {
       const n = onHead(pose, F.nose[0], 0.5 - k * 0.14, 0);
       const N = boneAt(n.at, n.out, H.y);
@@ -268,22 +272,20 @@ function drawMane(o: Loft, pose: AnimalPose, d: AnimalDesign): void {
     return { c: onBone(s, 0, s.up * 0.92, 0), x: mul(s.x, high(t) * 0.17), u: mul(s.y, tall + s.up * 0.08), d: mul(s.y, s.up * 0.2) };
   });
   o.tube(crest, 8, { color, ink: 0.8 });
-  const locks = kind === 'stand' ? 0 : 8;
+  // Hair falls to both sides, longer on the left, in locks that lie over each other.
+  const locks = kind === 'stand' ? 0 : 12;
   for (let i = 0; i < locks; i++) {
-    const t = (i + 0.4) / locks;
-    const s = stationAt(N, lerp(0.7, n - 0.25, t));
-    // Most of the hair falls to one side, now and then a lock to the other.
-    const k = i % 3 === 1 ? -1 : 1;
-    const len = high(t) * (1.05 + 0.3 * r());
-    const root = onBone(s, k * s.half * 0.12, s.up * 0.95, 0);
-    const mid = skinAt(s, 0.5 - k * 0.11, 0.018 * z).at;
-    const low = skinAt(s, 0.5 - k * 0.2, 0.02 * z).at;
-    const fall = norm(sub(low, root));
-    const pull = (w: number, m: number): Vec3 => add([0, 0, 0], mul(wind, w * m));
-    const tip = add(add(root, mul(fall, len)), pull(1, 1));
-    const line = [root, add(lerp3(mid, add(root, mul(fall, len * 0.45)), 0.4), pull(0.35, 1)), tip];
-    const w = high(t) * 0.42;
-    o.tube(along(smoothLine(line, 3), s.z, (q) => w * (0.62 + 0.75 * q - 1.32 * q ** 3), (q) => w * 0.3 * (1 - 0.7 * q * q)), 7, { color: i % 2 ? color : tone(color, 0.09), ink: 0.7 });
+    const k = i % 2 ? -1 : 1;
+    const t = (i + 0.7) / locks;
+    const s = stationAt(N, lerp(0.35, n - 0.35, t));
+    const len = high(t) * (k > 0 ? 1.12 : 0.78) * (0.92 + 0.22 * r());
+    const lift = 0.022 * z;
+    const root = onBone(s, k * 0.012 * z, s.up + 0.016 * z, 0);
+    const turn = len / (2 * Math.PI * s.up);
+    const [mid, low] = [skinAt(s, 0.5 - k * turn * 0.5, lift).at, skinAt(s, 0.5 - k * turn, lift * 0.8).at];
+    const tip = add(add(low, mul(s.z, -len * 0.22)), wind);
+    const w = high(t) * 0.62;
+    o.tube(along(smoothLine([root, add(mid, mul(wind, 0.3)), tip], 4), s.z, (q) => w * (0.7 + 0.7 * q - 1.34 * q ** 3), (q) => 0.02 * z * (1 - 0.6 * q * q)), 7, { color: i % 4 < 2 ? color : tone(color, 0.09), ink: 0.7 });
   }
   // The forelock falls between the ears.
   const H = pose.head;

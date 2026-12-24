@@ -9,10 +9,10 @@ export const KIND_CLASSES: Record<string, new (o?: object) => Creature> = { hors
 /** One kind from four sides. */
 export const Turn: React.FC<{ kind?: string; style?: FigureStyle; options?: object; at?: number }> = ({ kind = 'horse', style = '3d', options = {}, at = 0 }) => {
   const f = useCurrentFrame() + at;
-  const list = usePlay(() => [Math.PI / 2, 0.7, 0, Math.PI, -2.2].map((facing, i) => new KIND_CLASSES[kind]({ at: [(i - 2) * 2.05 + (i === 0 ? -0.15 : 0), 0], facing, ...options })));
+  const list = usePlay(() => [Math.PI / 2, 0.7, 0, Math.PI, -2.2].map((facing, i) => new KIND_CLASSES[kind]({ at: [[-2.75, -1.1, 0, 0.95, 2.45][i], 0], facing, ...options })));
   return (
     <FigureSettings style={style}>
-      <Stage shots={[{ f: 0, pos: [0, 1.5, 12.5], look: [0, 0.78, 0] }]} fov={26} span={7} wall="#efe6d6" floor="#e6cfae">
+      <Stage shots={[{ f: 0, pos: [0, 1.5, 12.5], look: [0, 0.82, 0] }]} fov={9.5} span={7} fog={[30, 60]} wall="#efe6d6" floor="#e6cfae">
         {list.map((a, i) => <Beast key={i} animal={a} frame={f} style={style} />)}
       </Stage>
     </FigureSettings>
@@ -38,7 +38,7 @@ export const Strip: React.FC<StripProps> = ({ kind = 'horse', style = '2d', gait
   const rows = Math.ceil(count / cols);
   return (
     <FigureSettings style={style}>
-      <Stage shots={[{ f: 0, pos: [0, (rows * tall) / 2, 30], look: [0, (rows * tall) / 2 - 0.1, 0] }]} fov={2 * Math.atan((rows * tall) / 2 / 30) * (180 / Math.PI)} span={9} wall="#efe6d6" floor="#efe6d6">
+      <Stage shots={[{ f: 0, pos: [0, (rows * tall) / 2, 30], look: [0, (rows * tall) / 2 - 0.1, 0] }]} fov={2 * Math.atan((rows * tall) / 2 / 30) * (180 / Math.PI)} span={9} fog={[60, 90]} wall="#efe6d6" floor="#efe6d6">
         {Array.from({ length: count }, (_, i) => {
           const at: Vec3 = [((i % cols) - (cols - 1) / 2) * wide, (rows - 1 - Math.floor(i / cols)) * tall, 0];
           const f = from + i * step;

@@ -36,7 +36,7 @@ function flatMaterial(map: THREE.Texture) {
         float lit = dot(normalize(vFacing), uLight);
         // Shade in the violet of the drawn figures, and a light side.
         outgoingLight *= mix(vec3(1.0), vec3(0.73, 0.69, 0.79), uShade * (1.0 - smoothstep(-0.32, -0.02, lit)));
-        outgoingLight += (vec3(1.0) - outgoingLight) * 0.1 * uShade * smoothstep(0.6, 0.86, lit);
+        outgoingLight *= 1.0 + vec3(0.13, 0.11, 0.07) * uShade * smoothstep(0.62, 0.7, lit);
         #include <opaque_fragment>`);
   };
   return { material, light, shade };
