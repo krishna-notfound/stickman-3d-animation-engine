@@ -1010,6 +1010,12 @@ export abstract class Creature {
       default: throw new Error(`There is no spot "${name}" on an animal. Use one of: ${SPOTS.join(', ')}.`);
     }
   }
+  /** Where a rope is tied: the ring of the halter, or the side of the neck before the shoulder. */
+  tieAt(t: number, side: 'L' | 'R' = 'L'): Vec3 {
+    const p = this.pose(t);
+    if (this.has('halter')) return onHead(p, 0.62, 0, 0.012 * this.size).at;
+    return skinAt(stationAt(p.neck, 0.8), side === 'L' ? 0.27 : 0.73, 0.012).at;
+  }
   /** A handful of mane, or the skin before the seat when there is none. */
   grip(t: number, side: 'L' | 'R', n = 0): Vec3 {
     const p = this.pose(t);

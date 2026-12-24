@@ -4,6 +4,7 @@
  * People go to the right place by themselves. Give an animal its own moves before the people who touch it.
  */
 import type { Actor, Side } from '../actor.ts';
+import type { Drag, DragOptions } from '../drag.ts';
 import { add, clamp, dist, forwardOf, lerp, lerp3, mul, norm, ramp, rightOf, sub, type Vec3 } from '../math.ts';
 import { Bird, perchOn } from './bird.ts';
 import type { AnimalSpot, Creature } from './creature.ts';
@@ -171,6 +172,10 @@ export function hug(who: Actor, a: Creature, t: number, until: number, o: { side
   return { start, end: until, side, hand: fore };
 }
 
+/** An animal that does not want to: it leans back and braces its forelegs. */
+function refuse(a: Creature, s0: number, s1: number): void {
+  a.mood('angry', s0).pulse('front', s0, 0.1, 10, s1 - s0 - 10, 12).pulse('anchor', s0, -0.4, 10, s1 - s0 - 10, 12).pulse('shift', s0, -0.16, 10, s1 - s0 - 10, 12).pulse('neck', s0, -0.3, 10, s1 - s0 - 10, 12).pulse('face', s0, -0.45, 10, s1 - s0 - 10, 12);
+}
 export interface Lead { /** Points of the rope from the hand to the halter. Draw it with `<Rope points={lead.rope(f)} />`. */ rope: (f: number) => Vec3[]; hand: Side; end: number }
 /** A rope between two points: it sags when they are near, and is straight when it pulls. */
 export function ropeBetween(a: Vec3, b: Vec3, long: number, floor = 0.012, n = 16): Vec3[] {
@@ -196,7 +201,7 @@ export function lead(who: Actor, a: Walker, t: number, until: number, o: { hand?
   if (o.stubborn) {
     const [s0, s1] = o.stubborn;
     if (s0 > t + 10) a.follow(who, t, s0, { gap, side });
-    a.mood('angry', s0).pulse('front', s0, 0.1, 10, s1 - s0 - 10, 12).pulse('anchor', s0, -0.4, 10, s1 - s0 - 10, 12).pulse('shift', s0, -0.16, 10, s1 - s0 - 10, 12).pulse('neck', s0, -0.3, 10, s1 - s0 - 10, 12).pulse('face', s0, -0.45, 10, s1 - s0 - 10, 12);
+    refuse(a, s0, s1);
     // They lean away from the animal: forward when they walk before it, back when they look at it. Now and then they tug.
     const [p, q] = [who.rootAt(s0), a.rootAt(s0)];
     const f0 = forwardOf(who.bodyAt(s0).yaw);
@@ -221,6 +226,28 @@ export function lead(who: Actor, a: Walker, t: number, until: number, o: { hand?
     const [h, r] = [who.handPoint(f, hand), ring(f)];
     return ropeBetween(h, r, lerp(long, Math.min(long, dist(h, r) * 1.0004), pulls(f)), a.floor(0, 0) + 0.012);
   } };
+}
+
+/**
+ * The whole gag in one line: somebody pulls a stubborn animal by the rope, it suddenly runs, and they are dragged behind it.
+ * `const g = runaway(farmer, ox, 10, { to: [16, 0] })`. Draw `<Rope points={g.rope(f)} />`. `bolt` is the frame when it runs.
+ * Both stand still at `t`, best with the animal looking away from the person, one or two metres between them.
+ */
+export function runaway(who: Actor, a: Walker, t: number, o: DragOptions & { /** Where it runs. */ to: [number, number]; /** Frames of pulling before. */ pull?: number; /** Frames of being dragged, about 130. */ drag?: number; gait?: 'trot' | 'canter' | 'gallop' }): Drag & { bolt: number } {
+  if (!o?.to) throw new Error("runaway: say where the animal runs, for example runaway(farmer, ox, 10, { to: [16, 0] }).");
+  const { to, pull = 54, drag = 130, gait = 'canter', ...rest } = o;
+  const bolt = t + pull;
+  refuse(a, t, bolt - 4);
+  a.mood('scared', bolt - 3).pulse('jaw', bolt - 3, 0.3, 4, 8, 8).pulse('neck', bolt - 4, 0.3, 4, 3, 10);
+  // Not over the person: past them, on the side away from the viewer.
+  const [p, q] = [a.rootAt(bolt), who.rootAt(t)];
+  const [dx, dz] = [to[0] - p[0], to[1] - p[2]];
+  const l = Math.max(1e-6, Math.hypot(dx, dz));
+  const u = ((q[0] - p[0]) * dx + (q[2] - p[2]) * dz) / (l * l);
+  const off = Math.abs((q[0] - p[0]) * dz - (q[2] - p[2]) * dx) / l;
+  const by = u > 0 && u < 1 && off < 0.95 ? [[q[0] + (Math.abs(dx) > Math.abs(dz) ? 0 : 1.1), q[2] - (Math.abs(dx) > Math.abs(dz) ? 1.1 : 0)] as [number, number]] : [];
+  const arrives = a.go([...by, to], bolt, { gait: a.gaits[gait === 'gallop' ? 'run' : gait] });
+  return { ...who.draggedBy(a, t, Math.min(bolt + drag, arrives + 6), { tug: true, ...rest }), bolt };
 }
 
 /** Carry a small animal in the arms: a puppy, a kid, a hen. It must be small enough: about 45 cm. Returns the frames of lifting and putting down. */

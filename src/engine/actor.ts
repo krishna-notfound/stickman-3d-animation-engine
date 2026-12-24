@@ -21,6 +21,7 @@ import {
   type Berth, type Blanket, type Cover, type LieOptions, type Lying,
 } from './rest.ts';
 import type { Held } from './held/held.ts';
+import { draggedBy, type Drag, type DragOptions, type Puller } from './drag.ts';
 
 export type Side = 'L' | 'R';
 export type Eyes = 'normal' | 'wide' | 'happy' | 'closed' | 'squint' | 'wink' | 'angry' | (string & {});
@@ -554,6 +555,13 @@ export class Actor implements Personality {
   /** Ride an animal, or sit on whatever carries people: `hero.ride(horse, 0, 200)`. Give the animal its moves first. */
   ride<O, R>(animal: Rideable<O, R>, from: number, until = Infinity, o?: O): R {
     return animal.carry(this, from, until, o);
+  }
+  /**
+   * Hold a rope and be dragged behind an animal, a person or a moving point: big steps, heels dug in, then on the belly, and up again.
+   * Give the one who pulls its way first: `ox.gallopTo([14, 0], 40); const d = farmer.draggedBy(ox, 30, 170);`. Draw `<Rope points={d.rope(f)} />`.
+   */
+  draggedBy(puller: Puller, from: number, until: number, o?: DragOptions): Drag {
+    return draggedBy(this, puller, from, until, o);
   }
   /** For whatever carries people: take over the body between two frames. */
   carriedBy(c: Carrier): this {
