@@ -1,0 +1,16 @@
+name: Something looks or works wrong
+description: A picture says more than a description
+labels: [bug]
+body:
+  - type: textarea
+    attributes: { label: What happens, description: "Please add a picture or a short clip, and the frame number." }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: What you expected }
+  - type: textarea
+    attributes: { label: The smallest scene that shows it, render: tsx }
+    validations: { required: true }
+  - type: dropdown
+    attributes: { label: Style, options: [2D, 3D, both] }
+  - type: input
+    attributes: { label: System, placeholder: "Windows 11, Node 24, graphics card" }

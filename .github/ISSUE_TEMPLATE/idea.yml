@@ -1,0 +1,11 @@
+name: An idea
+description: A character, animal, move, piece of clothing or anything else
+labels: [idea]
+body:
+  - type: textarea
+    attributes: { label: What should be possible, description: "One sentence is enough, for example: a kangaroo that boxes." }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: How would you like to write it, render: ts }
+  - type: checkboxes
+    attributes: { label: Would you build it, options: [{ label: "I would like to try, with some help" }] }

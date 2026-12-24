@@ -12,14 +12,25 @@
   <img src="docs/previews/Crowd.gif" width="49%" alt="A crowd of thirty different characters dancing and clapping">
   <img src="docs/previews/Family.gif" width="37%" alt="A nervous rookie runs in, everyone salutes, and the chief flies off on wings">
 </p>
+<p align="center">
+  <img src="docs/previews/SwordDuel.gif" width="49%" alt="Two swordsmen: blades meet, sparks fly, one sword is knocked away">
+  <img src="docs/previews/Cavalry.gif" width="49%" alt="A joust: two riders meet at a gallop, a lance breaks, and the king flies out of the saddle, unhurt">
+</p>
+<p align="center">
+  <img src="docs/previews/Ride.gif" width="49%" alt="A cowboy mounts his horse and rides off past grazing cows">
+  <img src="docs/previews/Dressing.gif" width="37%" alt="A jacket is held up and goes on, one arm after the other">
+</p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#make-a-character">Characters</a> ·
   <a href="#clothes">Clothes</a> ·
   <a href="#direct-a-performance">Acting</a> ·
+  <a href="#animals">Animals</a> ·
+  <a href="#fights">Fights</a> ·
   <a href="#2d-or-3d">2D or 3D</a> ·
   <a href="#use-it-in-your-project">Use it in your project</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
   <a href="#licence">Licence</a>
 </p>
 
@@ -44,7 +55,9 @@ wizard.face('happy', pick.end).dance(pick.end + 10, 200);
 - **48 ready characters and 108 things to wear**, all recolourable, on any body.
 - **Make your own** clothes, hair, faces, animals, robots, walks and moves, without touching the engine.
 - **Characters with a nature.** Each has a walk, a resting face, energy and habits. Build families of them with classes.
-- **Fights that write themselves.** Boxing, martial arts, throws, heroes, one against many: every blow lands on an exact frame.
+- **56 kinds of animals** with their own gaits, faces and gear. Ride them, lead them, pet them, feed them.
+- **Fights that write themselves.** Boxing, martial arts, throws, heroes, one against many, 20 weapons, jousts on horseback: every blow lands on an exact frame. Cartoon fights: nobody bleeds.
+- **Clothes as real cloth** in the hands: held up, shaken, put on one arm after the other.
 - **Every frame depends only on its number**, so frames can be drawn in any order and in parallel.
 
 ## Quick start
@@ -68,7 +81,7 @@ The first drawing downloads a small browser, once.
 | `npm run shot -- Baker` | Full-size picture: four angles, both styles, five faces |
 | `npm run look -- Greeting` | The whole performance in one picture |
 | `npm run look -- Greeting 40 60` | Every frame from 40 to 60 |
-| `npm run check` and `npm test` | Checks the types and about a hundred movement and drawing rules |
+| `npm run check` and `npm test` | Checks the types and more than 500 rules of movement, contact and drawing |
 
 ### Examples
 
@@ -85,6 +98,8 @@ The first drawing downloads a small browser, once.
 | [`SwordDuel`](src/examples/SwordDuel.tsx) | Twenty seconds with swords: blades lock, one is lost, a stick has to do |
 | [`StaffAgainstFour`](src/examples/StaffAgainstFour.tsx) | A monk with a staff against four armed men |
 | [`MassFight`](src/examples/MassFight.tsx) | One against five, written by the engine |
+| [`Ride`](src/examples/Ride.tsx) | A rider mounts, trots and gallops past a herd |
+| [`Cavalry`](src/examples/Cavalry.tsx) | Joust, duel, charge and archers on horseback |
 | [`Invented`](src/examples/Invented.tsx) | A one-eyed creature and a robot, made only from custom parts |
 
 ## Make a character
@@ -211,7 +226,26 @@ Objects follow the hands with `<InHand>`, `<Carried>`, `<Handed>`, `<Thrown>` an
 
 Full reference: [acting](.claude/skills/stick-character/references/acting.md)
 
-### Fights
+## Animals
+
+```ts
+const h = horse({ coat: 'bay', facing: FACE.right, wear: ['saddle', 'bridle'] });
+h.gallopTo([14, 1], h.trotTo([4, 0], 20));     // first the horse
+hero.ride(h, 0);                               // then the rider: seat, stirrups and reins follow every gait
+
+const dog = animal('dog'); dog.bark(20, 2);
+herd('cow', 8, { at: [-8, -4], to: [8, -4] }); // each one moves differently
+```
+
+![56 kinds, from horse and elephant to parrot and mouse](docs/animals-2d.jpg)
+
+Planned footsteps in the right order for walk, trot, canter, gallop and more. Eight moods. Saddles, garlands, howdahs, harness. `ride` `lead` `pet` `brush` `feed` `milk` `hug` `fetch`, and a bird that lands on a hand.
+
+![Getting on, trot, canter and gallop](docs/riding.jpg)
+
+Your own kind is a few lines with `extend`, `mixAnimals` or `defineAnimal`. Full reference: [animals](.claude/skills/stick-character/references/animals.md), [kinds, coats and gear](.claude/skills/stick-character/references/animal-kinds.md)
+
+## Fights
 
 ```ts
 // Let the engine write one
@@ -239,7 +273,16 @@ const duel = fight(a, b, { from: 4, weapons: ['katana', 'talwar'], beats: ['b cu
 
 ![Fights with weapons, in 2D and in 3D](docs/weapons.jpg)
 
-Full reference: [fights](.claude/skills/stick-character/references/fights.md), [weapons and effects](.claude/skills/stick-character/references/weapons.md)
+On horseback, on camels and on elephants:
+
+```tsx
+const m = joust({ who: knight, on: white }, { who: king, on: black }, { from: 4, winner: 'a' });
+<Mounted of={m} frame={f} />   // animals, people, lances, sparks and dust
+```
+
+`joust` `mountedDuel` `charge` `archers` `against` `jumpOffAndFight`
+
+Full reference: [fights](.claude/skills/stick-character/references/fights.md), [weapons and effects](.claude/skills/stick-character/references/weapons.md), [on horseback](.claude/skills/stick-character/references/mounted.md)
 
 ## 2D or 3D
 
@@ -337,7 +380,7 @@ The face is the same drawing in both styles. In 3D it is projected onto the head
 
 ## Current limits
 
-- Characters walk on two legs. Four-legged animals are not possible yet.
+- People walk on two legs. For four legs, wings or none at all, take an animal.
 - Hands are mittens with a thumb. Fingers appear when they hold something with `<InHand>`, `<HeldTool>` or `<Carried>`.
 - Cloth in the hands is simulated. Worn skirts and capes follow simple rules: a cape swings as one piece, and arms can pass through a wide skirt.
 - The body is one stiff piece. It leans and twists but does not curve.
@@ -353,31 +396,7 @@ The repo includes a skill, [`stick-character`](.claude/skills/stick-character/SK
 
 ## Contributing
 
-Ideas, characters and fixes are welcome.
-
-1. Fork the repo and make a branch.
-2. Add your character to `src/engine/presets/roles.ts` or your clothes to `src/engine/wardrobe.ts`, or change the engine.
-3. Run `npm run check && npm test`, and `npm run catalogue` if you added something to a list.
-4. Look at `npm run shot` pictures in both styles, and put one in your pull request.
-
-New behaviour needs a check in `scripts/test-engine.ts`. Existing looks and names must keep working. `CLAUDE.md` has a map of the code.
-
-## Animals
-
-![All kinds of animals](docs/animals-3d.jpg)
-
-Horses, cattle, dogs, cats, elephants, birds and more, as classes like the people. Real gaits with planned footsteps, and real contact: riding, leading, petting, feeding, fetching.
-
-```tsx
-const h = horse({ coat: 'bay', facing: FACE.right, wear: ['saddle', 'bridle'] });
-h.gallopTo([14, 1], h.trotTo([4, 0], 20));   // the horse first
-hero.ride(h, 0);                             // then the rider
-// <Figure actor={h} frame={f} /> <Figure actor={hero} frame={f} />
-```
-
-![Getting on, trot, canter and gallop](docs/riding.jpg)
-
-`src/examples/Ride.tsx` is a complete scene. All commands: `.claude/skills/stick-character/references/animals.md`.
+New clothes, animals, moves, faces and clearer words are all welcome. [CONTRIBUTING.md](CONTRIBUTING.md) shows where each of them goes and which rules keep the engine working. Please be kind: [code of conduct](CODE_OF_CONDUCT.md). Weaknesses: [security](SECURITY.md).
 
 ## Licence
 
