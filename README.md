@@ -44,6 +44,7 @@ wizard.face('happy', pick.end).dance(pick.end + 10, 200);
 - **48 ready characters and 108 things to wear**, all recolourable, on any body.
 - **Make your own** clothes, hair, faces, animals, robots, walks and moves, without touching the engine.
 - **Characters with a nature.** Each has a walk, a resting face, energy and habits. Build families of them with classes.
+- **Fights that write themselves.** Boxing, martial arts, throws, heroes, one against many: every blow lands on an exact frame.
 - **Every frame depends only on its number**, so frames can be drawn in any order and in parallel.
 
 ## Quick start
@@ -79,6 +80,8 @@ The first drawing downloads a small browser, once.
 | [`Family`](src/examples/Family.tsx) | Classes: a base, two children, a grandchild who can fly |
 | [`Crowd`](src/examples/Crowd.tsx) | Thirty characters at once |
 | [`TwoStyles`](src/examples/TwoStyles.tsx) | One performance in 2D and 3D, side by side |
+| [`Duel`](src/examples/Duel.tsx) | A fight written as nine lines of plain words |
+| [`MassFight`](src/examples/MassFight.tsx) | One against five, written by the engine |
 | [`Invented`](src/examples/Invented.tsx) | A one-eyed creature and a robot, made only from custom parts |
 
 ## Make a character
@@ -190,6 +193,25 @@ b.receive(toss);                                  // B catches it
 Objects follow the hands with `<InHand>`, `<Carried>`, `<Handed>`, `<Thrown>` and `<HeldTool>`, in both styles.
 
 Full reference: [acting](.claude/skills/stick-character/references/acting.md)
+
+### Fights
+
+```ts
+// Let the engine write one
+const f = fight(a, b, { style: 'martial', from: 20, seconds: 10, winner: 'a', seed: 3 });
+
+// or write the blows yourself
+fight(a, b, { from: 20, beats: ['a jab > b blocks', 'b hook > a ducks', 'a uppercut!! > b flies'] });
+
+// or one against many
+mob(hero, foes, { from: 0, seconds: 14, finish: 'ground punch' });
+```
+
+![A hero against five, in 2D and in 3D](docs/fights.jpg)
+
+Distance, footwork, contact, falling and getting up are looked after. You get back every hit with its frame, place, direction and power, for sparks, sound and camera.
+
+Full reference: [fights](.claude/skills/stick-character/references/fights.md)
 
 ## 2D or 3D
 

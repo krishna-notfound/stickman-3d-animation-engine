@@ -135,6 +135,14 @@ const joints = (p: Pose): Vec3[] => [p.hips, p.torsoTop, p.headCenter, p.armL.mi
   for (let f = 0; f < r.end; f++) inside = Math.max(inside, ...joints(b.pose(f)).map((v) => v[0] - 2.6), b.pose(f).headCenter[0] + b.build.head - 2.62);
   const crash = r.hits.find((h) => h.kind === 'crash');
   check('thrown against a wall, not into it', !!crash && Math.abs(crash.at[0] - 2.6) < 0.06 && inside < 0.02, `contact ${crash?.at[0].toFixed(2)}, ${cm(inside)} inside`);
+  const [g, k] = pair(1.4);
+  const o = fight(g, k, { from: 0, place: { walls: [{ at: [-2.4, 0, 0], facing: [1, 0, 0] }] }, beats: ['a wall kick > b fly'] });
+  const step = g.pose(o.hits[0].frame - 13);
+  const sole = Math.min(Math.abs(step.footL.toe[0] + 2.4), Math.abs(step.footR.toe[0] + 2.4));
+  const kick = measure(o.a, o.b, o.hits, 0, o.end);
+  let behind = 0;
+  for (let f = 0; f < o.end; f++) behind = Math.max(behind, -2.4 - g.pose(f).headCenter[0] + g.build.head);
+  check('a foot on the wall, and from there to the head of the other one', sole < 0.05 && kick.reach.worst < 0.05 && behind < 0.03, `sole ${cm(sole)} from the wall, kick off by ${cm(kick.reach.worst)}, head ${cm(behind)} in the wall`);
   const [c, d] = pair(1.4);
   const t = fight(c, d, { from: 0, place: { tables: [{ at: [2.4, 0, 0], height: 0.6 }] }, beats: ['a uppercut!! > b table'] });
   const on = t.hits.find((h) => h.kind === 'crash')!;

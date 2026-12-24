@@ -142,6 +142,61 @@ defineMove('flying punch', {
   contact: (a, b, h) => headSpot(b, h, dirTo(a, b, h), 0, -0.1),
   perform: reaching('fist'),
 });
+defineMove('wall kick', {
+  styles: ['martial', 'hero', 'mass'], words: ['kicks off the wall', 'runs up the wall', 'jumps off the wall'], kind: 'kick', distance: 0.95, frames: { wind: 40, recover: 18 }, zone: 'head', direction: [0, -0.1, 1], power: 0.95, part: 'end', often: 0,
+  answers: { hit: ['fly', 'down', 'fly far'], avoid: ['roll', 'sidestep'] },
+  contact: (a, b, h) => headSpot(b, h, dirTo(a, b, h), 0, 0.1, 0.025),
+  perform: (a, b, t, c) => {
+    const p = a.rootAt(t);
+    // The nearest wall that he can run to. Without one it is a plain flying kick, from where he stands.
+    const wall = (a.place.walls ?? []).map((w) => { const n = norm([w.facing[0], 0, w.facing[2]]); return { n, far: (p[0] - w.at[0]) * n[0] + (p[2] - w.at[2]) * n[2] }; }).filter((w) => w.far > 0.5 && w.far < 3.6).sort((x, y) => x.far - y.far)[0];
+    if (!wall) return reaching('foot')(a, b, c.hit - 22, c);
+    const on = c.hit - 14;
+    const up = on - 6;
+    const yaw0 = a.value('yaw', t);
+    const yawW = near(yaw0, yawOf(mul(wall.n, -1)));
+    const run = wall.far - 0.95;
+    const F = up - t;
+    a.key('alive', t, t + 3, 0).key('yaw', t, t + 7, yawW).key('look', t, t + 5, 0);
+    const d = mul(wall.n, -1);
+    a.go(t, up, ahead(p, d, run), 'inOut').set(t, up - 4, { lean: 0.35, hip: 0, twist: 0, h: a.build.hip - 0.08 });
+    const n = Math.max(2, Math.round(run / 0.7) + 1);
+    for (let i = 0; i < n; i++) {
+      const h: Half = (n - i) % 2 ? 'back' : 'front';
+      const q = ahead(p, d, run * Math.min(1, (i + 1.3) / n));
+      const s = (a.side(h) === 'R' ? 1 : -1) * 0.07;
+      a.step(h, t + (i * F) / n, t + ((i + 1) * F) / n, [q[0] - Math.cos(yawW) * s, q[1] + Math.sin(yawW) * s], yawW, { height: 0.12, heel: 0.3 });
+    }
+    for (const h of HALVES) a.hand(h, t + 2, up, { right: side(h) * 0.24, up: 0.14, forward: -0.24 }).hand(h, up, up + 5, { right: side(h) * 0.3, up: 0.7, forward: 0.2 }, { ease: 'out' });
+    // One foot on the wall, knee deep, and back over the room with a half turn.
+    const near0 = ahead(p, d, wall.far - 0.42);
+    a.go(up, on, near0, 'linear').key('h', up, on, 0.98, 'out').set(up, on, { lean: 0.1, flip: -0.25 });
+    const spotW = add([p[0], a.actor.groundAt(p[0], p[2]) + 0.86, p[2]], mul(d, wall.far - 0.03));
+    const sole: FootAt = { p: [spotW[0], spotW[1] + 0.1, spotW[2]], d: norm(add([0, 1, 0], mul(d, 0.12))), g: 0 };
+    a.foot('front', up, on, sole, { knee: [0.3, 1, 0.4] }).foot('front', on, on + 3, sole, { knee: [0.3, 1, 0.4] }).foot('back', up, on, a.legAt('back', 0.08, -0.4, -0.1, [0, -1, 0]));
+    const r = b.rootAt(c.hit);
+    const yaw = yawW + near(0, yawOf(c.dir) - yawW);
+    const gap = 0.74;
+    const at: [number, number] = [r[0] - c.dir[0] * gap, r[2] - c.dir[2] * gap];
+    const stop: [number, number] = [r[0] - c.dir[0] * (c.missed ? 0.3 : 0.66), r[2] - c.dir[2] * (c.missed ? 0.3 : 0.66)];
+    const push = on + 3;
+    const land = c.hit + 9;
+    a.go(push, c.hit, at, 'linear').go(c.hit, land, stop, 'out').key('yaw', push - 1, c.hit - 3, yaw).key('look', push + 2, c.hit - 2, 1);
+    const T = land - push;
+    a.key('h', push, push + 0.01, (f) => { const u = clamp(f - push, 0, T); return lerp(0.98, a.build.hip * 0.72, u / T) + G * 0.8 * u * (T - u); }, 'linear');
+    a.set(push, push + 4, { flip: 0.1, lean: 0 }).set(c.hit - 4, c.hit, { flip: 0, lean: -0.5, hip: -1.3, twist: 0.3 }, 'in');
+    a.foot('front', push, c.hit - 3, a.legAt('front', 0.06, -0.1, 0.3, [0, -0.3, 1]), { knee: [0.6, 1, 0.5] });
+    const toe = norm(add(mul(c.dir, 0.15), add([0, 0.5, 0], mul(rightOfDir(c.dir), 0.85 * a.m))));
+    const kickAt = (q: Vec3): FootAt => ({ p: add(q, mul(toe, a.build.foot * 0.5)), d: toe, g: 0 });
+    a.foot('front', c.hit - 3, c.hit, kickAt(c.at), { ease: 'in', knee: [1, 0.5, 0.4] }).foot('front', c.hit, c.hit + 2, kickAt(add(c.at, mul(c.dir, c.missed ? 0.2 : 0.03))), { knee: [1, 0.5, 0.4] });
+    a.foot('back', push, push + 6, a.legAt('back', 0.05, -0.24, -0.1, [0, -1, -0.4]), { knee: [0.3, 0, 1] });
+    a.hand('front', push, push + 7, { right: -0.28, up: 0.3, forward: 0.24 }).hand('back', push, push + 7, { right: 0.44, up: 0.5, forward: -0.06 }, { elbow: [1, 0, -0.5] });
+    landOn(a, land, stop, yaw, { from: c.hit + 2 });
+    guard(a, land + 5, land + 15);
+    plant(a, land + 6, 9, { at: stop, yaw });
+    return { at: c.at, end: land + 13 };
+  },
+});
 defineMove('tackle', {
   styles: ['street', 'mass'], words: ['spear', 'charges', 'rams'], kind: 'slam', distance: 0.5, start: 1.9, frames: { wind: 17, recover: 34 }, zone: 'body', direction: [0, 0.12, 1], power: 0.7, often: 0.5,
   answers: { hit: ['taken down'], avoid: ['sidestep'] },

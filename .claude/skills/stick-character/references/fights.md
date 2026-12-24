@@ -33,7 +33,7 @@ const f = fight(a, b, { from: 20, beats: [
 | Kind | Words |
 |---|---|
 | Hands | jab, cross, hook, swing, uppercut, body blow, elbow, slap, headbutt, push |
-| Legs | front kick, side kick, round kick, spin kick, flying kick, knee, stomp, sweep |
+| Legs | front kick, side kick, round kick, spin kick, flying kick, wall kick (needs a wall), knee, stomp, sweep |
 | Throws | shoulder throw, hip throw, spin throw, lift, suplex, tackle |
 | Hero | flying punch, mega punch, energy blast, fire |
 | It lands | flinch, snap, fold, stagger, spin, dizzy; and to the ground: down, fly, fly far, trip, knees, faint, giveup |
@@ -41,7 +41,7 @@ const f = fight(a, b, { from: 20, beats: [
 | Alone | waits, circles, closes in, backs off, feints, taunts, cracks knuckles, adjusts cuff, breathes, dusts hands, cheers, gets up, gets up slowly, springs up, backflip, frontflip |
 | Hero, alone | lands, leaps, dashes, hovers, flies over, ground punch |
 
-Leave the answer out and a fitting one is taken. A wrong word stops with the nearest right one. `lands`, `leaps`, `dashes` and `flies over` as the **first** beat are entrances: put the actors 3 to 5 m apart. With `lands` he comes out of the sky, so let `from` be the first frame of the shot.
+Without an answer a fitting one is taken. A wrong word stops with the nearest right one. `lands`, `leaps`, `dashes` and `flies over` as the **first** beat are entrances: put the actors 3 to 5 m apart. With `lands` he comes out of the sky, so let `from` be the first frame of the shot.
 
 Against a wall or through a table:
 
