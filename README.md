@@ -77,6 +77,7 @@ The first drawing downloads a small browser, once.
 | [`OwnCharacter`](src/examples/OwnCharacter.tsx) | A ready character, a changed one, and a new one in a new jacket |
 | [`Friends`](src/examples/Friends.tsx) | Two characters react, and a gift changes hands |
 | [`Family`](src/examples/Family.tsx) | Classes: a base, two children, a grandchild who can fly |
+| [`Dressing`](src/examples/Dressing.tsx) | A jacket goes on arm by arm, a blanket is shaken out and laid over an arm |
 | [`Crowd`](src/examples/Crowd.tsx) | Thirty characters at once |
 | [`TwoStyles`](src/examples/TwoStyles.tsx) | One performance in 2D and 3D, side by side |
 | [`Invented`](src/examples/Invented.tsx) | A one-eyed creature and a robot, made only from custom parts |
@@ -168,6 +169,20 @@ defineWearable('postman jacket', {
   <img src="docs/previews/OwnCharacter.gif" width="36%" alt="A detective, a postman in a new jacket who turns round, and a wizard in a red robe">
   <img src="docs/previews/Invented.gif" width="44%" alt="A green one-eyed creature levitates while a robot with a screen face watches">
 </p>
+
+### In the hands, and on
+
+Clothes are real cloth until they are worn. They hang from the hands, fold, swing, and go on one arm after the other.
+
+```ts
+const jacket = held(a, 'leather jacket');
+const up = jacket.holdUp(20);
+jacket.putOn(up.end + 12);
+```
+
+![A jacket is held up and put on arm by arm, while a blanket is shaken out and laid over an arm](docs/held-clothes.jpg)
+
+`holdUp` `putOn` `takeOff` `shake` `throwOver` `foldOver` `hangOn` `lower` `drop`, for jackets, coats, shirts, scarves, hats, helmets, towels and blankets.
 
 You can also define body parts, eyes, mouths, expressions, walks, moves and body shapes: [custom parts](.claude/skills/stick-character/references/custom.md) · [wearables step by step](.claude/skills/stick-character/references/wearables.md)
 
@@ -288,8 +303,8 @@ The face is the same drawing in both styles. In 3D it is projected onto the head
 ## Current limits
 
 - Characters walk on two legs. Four-legged animals are not possible yet.
-- Hands are mittens with a thumb. They do not close around an object.
-- Cloth follows simple rules, not physics. Capes swing as one piece, and arms can pass through a wide skirt.
+- Hands are mittens with a thumb. Fingers appear when they hold something with `<InHand>`, `<HeldTool>` or `<Carried>`.
+- Cloth in the hands is simulated. Worn skirts and capes follow simple rules: a cape swings as one piece, and arms can pass through a wide skirt.
 - The body is one stiff piece. It leans and twists but does not curve.
 - `say()` shapes the mouth for English, Hindi and Hindi in Roman letters. Other languages follow loudness only, through `talk()`.
 - In 2D, a held object is always in front of the character, and loose arms are drawn over ponchos and capes.

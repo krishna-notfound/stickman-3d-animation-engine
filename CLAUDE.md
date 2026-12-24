@@ -12,6 +12,7 @@ npm run shot -- Baker           # full-size picture
 npm run look -- Greeting        # the whole performance in one picture
 npm run check && npm test       # after changing the engine
 npm run catalogue               # after adding a role or a wearable
+npm run wear -- boots foot      # something worn, in thirteen poses and both styles
 ```
 
 ## Changing the engine
@@ -25,6 +26,8 @@ npm run catalogue               # after adding a role or a wearable
 | `solid/` | 3D shapes: head, torso, limbs, materials, and `Sculpt`, the shape builder |
 | `shape.ts` | Head and body shapes shared by both styles, skirts, and drawing solid parts as 2D ink |
 | `tailor.ts` `wear.ts` `wardrobe.ts` | Tools for making clothes, layering, and the ready-made pieces |
+| `bands.ts` | Boot shafts, cuffs and bangles: they follow the limb and fit it |
+| `held/` | Clothes and cloth in the hands: `solver` (cloth), `shape` (patterns), `held` (the acts), `ink` and `HeldSolid` (drawing), `Grip` (fingers round things) |
 | `custom.ts` | Registry of user-defined parts |
 | `Character.tsx` `Character3D.tsx` `Figure.tsx` `hands.tsx` | React components |
 | `presets/` | Ready-made characters. Optional: nothing in the core may import them |

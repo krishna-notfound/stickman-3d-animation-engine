@@ -181,6 +181,6 @@ Use one with `wear: [{ style: 'scarf', color: '#c23b32' }]`. One piece fits in e
 ### Slot: feet
 
 - `sneakers`: Trainers with a white sole. *everyday sport kid*
-- `boots`: Tall boots. *farm warrior desert winter*
+- `boots`: Tall boots. Options: tall, sole, tuck (false lets trousers fall over them). *farm warrior desert winter*
 - `sandals`: Open sandals with two straps. *india summer village history*
 - `curly shoes`: Embroidered shoes with curled toes. *india fantasy royal*

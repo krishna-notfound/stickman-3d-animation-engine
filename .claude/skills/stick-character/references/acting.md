@@ -128,6 +128,34 @@ const path = flight(from, [0.9, 0.06, 0.2], drop, drop + 18);   // from, to, sta
 
 Props are usually 0.1 to 0.35 m. A box for `carry` or `liftUp` is 0.34 m wide unless you pass `width`. Build them from `Box`, `Cyl` and `Ball` in `src/demo/kit`.
 
+## Clothes and cloth in the hands
+
+Name something the actor wears. Until it is put on, it is real cloth in the hands: it hangs, folds and swings. `<Figure>` draws it by itself.
+
+```ts
+const jacket = held(a, 'leather jacket');    // also a coat, shirt, scarf, hat or helmet
+const up = jacket.holdUp(20);                // both hands, before the chest
+const on = jacket.putOn(up.end + 12);        // arm by arm; worn from on.end
+a.face('smile', on.end + 4);
+
+const towel = held(b, { cloth: 'towel', color: '#7fb0c8' });   // or 'blanket', or any size: [width, height]
+towel.throwOver(10);                         // over the shoulder
+```
+
+| Act | |
+|---|---|
+| `holdUp(t, { up, aside })` `shake(t)` `lower(t)` `drop(t)` | `aside: 0.4` holds it beside the body |
+| `putOn(t, { first: 'L' })` `takeOff(t)` | About 66 and 58 frames. Shorter than 40 looks rushed |
+| `throwOver(t, { side })` `foldOver(t, { side })` | Over a shoulder, over a forearm |
+| `hangOn(hook, t)` | `hook` is a point. Draw the hook yourself, within reach |
+
+- Every act returns `{ start, end }`. Start the next one after `end`.
+- Before the first act it is in his hands. `held(a, 'scarf', { from: [1, 1.4, 0] })` hangs it on a hook instead.
+- Do not move the same hands with other commands during an act.
+- Built-in outfits such as `suit` and `jacket` cannot be held. Use the wardrobe: `leather jacket`, `blazer`, `trench coat`.
+
+Fingers close round things by themselves in `<InHand>`, `<HeldTool>` and `<Carried>`. If the hold is wrong, say it: `grip="handle"` (or `thick flat rim rope cloth`). `grip={false}` draws none.
+
 ## The stage
 
 ```tsx

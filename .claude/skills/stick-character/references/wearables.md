@@ -81,7 +81,11 @@ The head hides the body above about `0.88`, so put important details below that.
 | Arms, legs, feet | |
 |---|---|
 | `sleeves(color, { length, wide })` `trousers(color, { length, wide })` | `length` 0.45 is short, 0.93 is long |
-| `gloves(color)` `shoes(color, size)` `cuff(color, { from, to })` | `cuff` goes round a wrist or ankle |
+| `boots(color, { tall, rim, tuck, sole })` | A shoe and a shaft that bends with the shin. Trousers go in; `tuck: false` lets them fall over |
+| `shoes(color, size)` `sole(color)` `gloves(color)` | `sole` shows from the side and from below |
+| `cuff(color, { from, to })` | Round a wrist or ankle. It follows the bend and fits what is inside |
+
+Never build a boot shaft or cuff from `solid` shapes: they stand on the foot and do not bend. Look at new shoes in every pose: `npm run wear -- boots`.
 
 | Head | |
 |---|---|

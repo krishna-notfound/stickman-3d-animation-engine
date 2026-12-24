@@ -7,7 +7,7 @@ description: Design cartoon stick characters and direct their acting with this r
 
 You design who is on screen and decide what they do and when. The engine handles footsteps, balance, reaching, eyes, cloth, drawing and light.
 
-Run every command from the folder with `package.json`. If `node_modules` is missing, run `npm install` once.
+Run commands from the folder with `package.json`. If `node_modules` is missing, run `npm install` once.
 
 ## Which job is it?
 
@@ -17,11 +17,11 @@ Run every command from the folder with `package.json`. If `node_modules` is miss
 | That character, but different clothes or colours | `ROLES.doctor.extend({ ... })` | `references/characters.md` |
 | Someone new | `npm run new -- Baker`, then edit the design | `references/characters.md` |
 | Clothes or an accessory that do not exist | `defineWearable` | `references/wearables.md` |
-| Characters who do something | `npm run new -- Greeting scene`, then edit the acting | `references/acting.md` |
+| Characters who do something, or put on, take off or carry clothes | `npm run new -- Greeting scene`, then edit the acting | `references/acting.md` |
 | Several related characters, or a type with its own habits | A class | `references/classes.md` |
 | Something not human, new faces, walks or moves | `definePart`, `defineEyes`, `defineWalk`, `defineAction` | `references/custom.md` |
 
-**Take the first row that fits.** A ready character with one good change looks better than a rushed new one.
+**Take the first row that fits.** One good change beats a rushed new character.
 
 ## Design a character
 
@@ -58,12 +58,12 @@ export const DESIGN = character({
 npm run shot -- Baker
 ```
 
-**Open the picture with the Read tool.** It shows four angles in 3D, the same in 2D, and five faces. Answer these before you go on:
+**Open the picture with the Read tool.** Four angles in both styles, and five faces. Answer these:
 
 - Can you name the character at a glance, without the label?
-- Do hat, hair and glasses fit together, with both eyes visible?
-- Is there contrast between top, trousers and skin, so nothing melts together?
-- Does the back view look finished?
+- Do hat, hair and glasses fit, with both eyes visible?
+- Is there contrast between top, trousers and skin? Does the back look finished?
+
 
 ## Direct a performance
 
@@ -77,7 +77,7 @@ npm run look -- CakeThief        # the whole performance in one picture
 npm run look -- CakeThief 40 60  # every frame of a fast moment
 ```
 
-**Open the picture with the Read tool.** Would someone understand it with no sound? Is each reaction visible, and later than its cause?
+**Open the picture.** Would someone understand it with no sound? Is each reaction later than its cause?
 
 ### Rules that make acting look professional
 
@@ -87,7 +87,7 @@ npm run look -- CakeThief 40 60  # every frame of a fast moment
 - **Move sharply, then hold** 15 to 30 frames, so the pose can be read.
 - **Turn faces to us.** `FACE.cameraRight` on the left character and `FACE.cameraLeft` on the right one.
 - **Give hands a job:** hold, point, `handsOnHips`. Hanging arms look dead.
-- **Use the character's own nature.** `role('elder')` already walks slowly and `role('child')` is lively. Do not override it without a reason.
+- **Use the character's own nature.** `role('elder')` already walks slowly.
 
 ## 2D or 3D?
 

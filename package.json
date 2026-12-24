@@ -34,6 +34,7 @@
     "shot": "node scripts/shot.mjs",
     "preview": "node scripts/preview.mjs",
     "speed": "node scripts/speed.mjs",
+    "wear": "node scripts/wear.mjs",
     "catalogue": "node scripts/catalogue.ts",
     "check": "tsc --noEmit",
     "test": "node scripts/test-engine.ts"
