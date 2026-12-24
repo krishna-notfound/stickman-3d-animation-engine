@@ -199,10 +199,9 @@ export class Bird extends Walker {
 /** Something of a person for a bird to land on. Heads are wide, so an arm has to be held out to the side: `landOn()` does all of it. */
 export function perchOn(who: Actor, where: 'hand' | 'arm' | 'head' = 'hand', side: 'L' | 'R' = 'R'): (t: number) => Vec3 {
   return (t) => {
-    const p = who.pose(t);
-    const arm = side === 'L' ? p.armL : p.armR;
+    const arm = who.arm(t, side);
     if (where === 'hand') return add(arm.end, [0, 0.034, 0]);
-    if (where === 'head') return add(p.headCenter, [0, p.build.head * (p.build.headTall ?? 1) * 1.02, 0]);
+    if (where === 'head') return add(who.bodyAt(t).headBase, [0, who.build.head * (who.build.headTall ?? 1) * 1.02, 0]);
     // On the forearm, along the curve in which arms are drawn.
     const u = 0.72;
     const c = lerp3(lerp3(arm.a, arm.end, 0.5), arm.mid, 1.4);

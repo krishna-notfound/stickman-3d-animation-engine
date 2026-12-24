@@ -22,18 +22,48 @@ export function sideOf(who: Actor, a: Creature, t: number): Side {
   return (p[0] - q[0]) * r[0] + (p[2] - q[2]) * r[2] > 0 ? 'R' : 'L';
 }
 /** Walk to a place and look at a point. Returns the frame of standing there. */
-function come(who: Actor, to: [number, number], look: Vec3, t: number): number {
+function come(who: Actor, to: [number, number], look: Vec3, t: number, round?: Creature): number {
   const now = who.rootAt(t);
   let f = t;
-  if (Math.hypot(to[0] - now[0], to[1] - now[2]) > 0.05) f = who.walkTo(to, t);
-  return who.turnTo(Math.atan2(look[0] - to[0], look[2] - to[1]), f);
+  if (Math.hypot(to[0] - now[0], to[1] - now[2]) > 0.05) {
+    // Not through the animal: round it, when the straight way passes too near.
+    if (round) {
+      const c = round.rootAt(t);
+      const need = (round.look.build.length * 0.75 + 0.2) * round.size + 0.22;
+      const [dx, dz] = [to[0] - now[0], to[1] - now[2]];
+      const u = clamp(((c[0] - now[0]) * dx + (c[2] - now[2]) * dz) / Math.max(1e-6, dx * dx + dz * dz), 0, 1);
+      const p = [now[0] + dx * u, now[2] + dz * u];
+      const off = Math.hypot(p[0] - c[0], p[1] - c[2]);
+      const wide = (round.look.build.trunk[4][2] + 0.12) * round.size + 0.12;
+      if (u > 0.05 && u < 0.95 && off < wide) {
+        const h = forwardOf(round.yawAt(t));
+        // By the end of the animal that is nearer.
+        const k = (now[0] - c[0]) * h[0] + (now[2] - c[2]) * h[2] + (to[0] - c[0]) * h[0] + (to[1] - c[2]) * h[2] > 0 ? 1 : -1;
+        const nose = k > 0 ? need + round.look.build.neck.length * 0.8 * round.size : need;
+        f = who.walkTo([c[0] + h[0] * k * nose, c[2] + h[2] * k * nose], f);
+      }
+    }
+    f = who.walkTo(to, f);
+  }
+  // Somebody who would show us only their back turns a little to the viewer, who is on the +Z side.
+  const yaw = Math.atan2(look[0] - to[0], look[2] - to[1]);
+  return who.turnTo(yaw * (1 - 0.3 * ramp(Math.abs(yaw), 1.4, 2.4)), f);
+}
+/**
+ * The side to stand on when nobody says: beyond a small animal, so that the viewer sees the face and the hands over its back;
+ * beside a big one, on the side where they are.
+ */
+function bestSide(who: Actor, a: Creature, t: number): Side {
+  const away = rightOf(a.yawAt(t))[2];
+  if (a.look.build.withers * a.size > 0.7 || Math.abs(away) < 0.4) return sideOf(who, a, t);
+  return away < 0 ? 'R' : 'L';
 }
 /** Stand beside a spot of the coat, near enough to touch it. */
 function comeTo(who: Actor, a: Creature, spot: AnimalSpot, side: Side, t: number, gap = 0.3): number {
   const p = a.spot(t, spot, side);
   const out = Math.hypot(p.out[0], p.out[2]) > 0.3 ? flat(p.out) : mul(rightOf(a.yawAt(t)), side === 'R' ? 1 : -1);
   const at = add(p.at, mul(out, gap + (spot === 'back' ? a.look.build.trunk[4][2] * a.size : 0)));
-  return come(who, [at[0], at[2]], p.at, t);
+  return come(who, [at[0], at[2]], p.at, t, a);
 }
 /** A hand that keeps to the coat, wherever the animal moves. */
 const onCoat = (a: Creature, spot: AnimalSpot, side: Side, slide: (f: number) => number, off = PALM) => (f: number): Vec3 => {
@@ -44,7 +74,7 @@ export interface Touch { /** Frame when the hand arrives, and when it leaves aga
 
 /** Stroke an animal: `pet(hero, dog, 20, 90, 'forehead')`. */
 export function pet(who: Actor, a: Creature, t: number, until: number, spot: AnimalSpot = 'neck', o: { side?: Side; hand?: Side; pleased?: boolean } = {}): Touch {
-  const side = o.side ?? sideOf(who, a, t);
+  const side = o.side ?? bestSide(who, a, t);
   const there = comeTo(who, a, spot, side, t);
   const start = there + 10;
   const p = a.spot(start, spot, side);
@@ -56,14 +86,17 @@ export function pet(who: Actor, a: Creature, t: number, until: number, spot: Ani
   who.hand(hand, there, (f) => { const back = Math.cos(Math.max(0, f - start) * 0.17) < 0 ? 0.01 : 0; return onCoat(a, spot, side, stroke, PALM + back)(f); }, { frames: 10, until });
   who.face('smile', start, 0.4);
   if (o.pleased !== false) {
-    a.lookAt(who, there).mood('happy', start);
-    a.pulse('side', start, (side === 'L' ? 1 : -1) * 0.14, 14, until - start - 14, 16).pulse('neck', start, -0.12, 14, until - start - 14, 16).pulse('wag', start, 0.6, 8, until - start - 8, 14);
+    // A big animal does not swing its head into the person beside its neck: it listens, and leans into the hand.
+    const near = a.look.build.withers * a.size > 0.7 && !['forehead', 'cheek', 'muzzle'].includes(spot);
+    if (!near) a.lookAt(who, there);
+    a.mood('happy', start).pulse('tilt', start, (side === 'L' ? 1 : -1) * (near ? 0.12 : 0.05), 14, until - start - 14, 16);
+    a.pulse('side', start, (side === 'L' ? 1 : -1) * (near ? 0.04 : 0.1), 14, until - start - 14, 16).pulse('neck', start, -0.12, 14, until - start - 14, 16).pulse('wag', start, 0.6, 8, until - start - 8, 14);
   }
   return { start, end: until, side, hand };
 }
 /** Brush the coat with long strokes along the body. Hold the brush with `<InHand>`. */
 export function brush(who: Actor, a: Creature, t: number, until: number, o: { side?: Side; hand?: Side } = {}): Touch {
-  const side = o.side ?? sideOf(who, a, t);
+  const side = o.side ?? bestSide(who, a, t);
   const there = comeTo(who, a, 'flank', side, t, 0.34);
   const start = there + 10;
   const hand = o.hand ?? 'R';
@@ -96,7 +129,7 @@ export function feed(who: Actor, a: Walker, t: number, until: number, o: { hand?
 }
 /** Milk a cow, a buffalo or a goat: sit low beside it, both hands at work in turn. The pail goes to `pail`. */
 export function milk(who: Actor, a: Creature, t: number, until: number, o: { side?: Side } = {}): Touch & { pail: Vec3 } {
-  const side = o.side ?? sideOf(who, a, t);
+  const side = o.side ?? bestSide(who, a, t);
   const there = comeTo(who, a, 'udder', side, t, 0.42 + a.look.build.trunk[4][2] * a.size * 0.55);
   const n = until - there - 14;
   const teat = (k: number) => (f: number): Vec3 => {
@@ -117,7 +150,7 @@ export function milk(who: Actor, a: Creature, t: number, until: number, o: { sid
 }
 /** Put both arms round its neck. Small animals are hugged kneeling. */
 export function hug(who: Actor, a: Creature, t: number, until: number, o: { side?: Side } = {}): Touch {
-  const side = o.side ?? sideOf(who, a, t);
+  const side = o.side ?? bestSide(who, a, t);
   const there = comeTo(who, a, 'neck', side, t, 0.2);
   const start = there + 16;
   const p = a.spot(start, 'neck', side);
@@ -184,16 +217,16 @@ export function hold(who: Actor, a: Creature, t: number, until: number): { up: n
   const back = until + F;
   /** Middle of the body in the arms, across the chest. */
   const carried = (f: number): Vec3 => {
-    const q = who.pose(f);
+    const q = who.bodyAt(f);
     const y = norm(sub(q.torsoTop, q.hips));
     return add(add(q.hips, mul(y, who.build.torso * 0.42)), mul(forwardOf(q.torsoYaw), who.build.depth * (who.build.waist / 0.165) + half + 0.045));
   };
   const lift = (f: number) => ramp(f, grab, grab + 18) * (1 - ramp(f, until, back));
   const start = add(p, [0, a.look.build.hip * a.size, 0]);
-  const put = (): { at: Vec3; yaw: number } => { const r = who.rootAt(back); const y = who.pose(back).yaw; const f = forwardOf(y); const x = r[0] + f[0] * 0.36; const z = r[2] + f[2] * 0.36; return { at: [x, a.floor(x, z) + a.look.build.hip * a.size, z], yaw: y + Math.PI / 2 }; };
+  const put = (): { at: Vec3; yaw: number } => { const r = who.rootAt(back); const y = who.bodyAt(back).yaw; const f = forwardOf(y); const x = r[0] + f[0] * 0.36; const z = r[2] + f[2] * 0.36; return { at: [x, a.floor(x, z) + a.look.build.hip * a.size, z], yaw: y + Math.PI / 2 }; };
   a.heldBy({ from: grab, until: back, at: (f) => {
     const w = lift(f);
-    const yaw = who.pose(f).torsoYaw + Math.PI / 2;
+    const yaw = who.bodyAt(f).torsoYaw + Math.PI / 2;
     if (f < (grab + until) / 2) return { at: lerp3(start, carried(f), w), yaw: lerp(yaw0, yaw0 + Math.atan2(Math.sin(yaw - yaw0), Math.cos(yaw - yaw0)), w) };
     const e = put();
     return { at: lerp3(e.at, carried(f), w), yaw };
@@ -260,7 +293,7 @@ export function jumpUp(dog: Pawed, who: Actor, t: number, hold_ = 24): { hit: nu
   dog.pulse('front', there + 3, up, 9, hold_, 12).pulse('anchor', there, -0.5, 4, hold_ + 9, 12).pulse('neck', there + 3, 0.3, 9, hold_, 12);
   for (const leg of ['LF', 'RF'] as const) {
     const k = leg === 'LF' ? -1 : 1;
-    const paw = (f: number): Vec3 => { const p = who.pose(f); return add(add(p.hips, [0, high - who.build.hip, 0]), add(mul(rightOf(p.yaw), k * 0.06), mul(forwardOf(Math.atan2(d[0], d[2])), who.build.depth * (who.build.waist / 0.165) * 1.12 + 0.02))); };
+    const paw = (f: number): Vec3 => { const p = who.bodyAt(f); return add(add(p.hips, [0, high - who.build.hip, 0]), add(mul(rightOf(p.yaw), k * 0.06), mul(forwardOf(Math.atan2(d[0], d[2])), who.build.depth * (who.build.waist / 0.165) * 1.12 + 0.02))); };
     dog.pawOn(leg, there + 3, paw, { in: 9, until: hit + hold_, out: 11 });
   }
   dog.lookAt(who, t).mood('playful', t).wag(there, hit + hold_ + 30);

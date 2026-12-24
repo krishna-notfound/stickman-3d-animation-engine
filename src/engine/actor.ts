@@ -1324,6 +1324,23 @@ export class Actor implements Personality {
     const p = this.pose(t);
     return side === 'L' ? p.armL.end : p.armR.end;
   }
+  /** One arm on a frame, from shoulder to hand, without the face. For things that hold on to a hand while its owner looks at them. */
+  arm(t: number, s: Side): LimbPose {
+    const b = this.build;
+    const c = this.core(t);
+    const sh = this.shoulder(t, s);
+    const sg = s === 'R' ? 1 : -1;
+    const tf = forwardOf(c.torsoYaw);
+    const tr = rightOf(c.torsoYaw);
+    let pole = add(mul(tr, sg * 0.75), add(mul(tf, -0.6), [0, -0.45, 0]));
+    if (c.rest) pole = lerp3(pole, add(mul(c.side, sg), add(mul(c.front, this.covers.length ? 0.35 : -0.12), mul(c.axis, -0.3))), c.rest.w);
+    const ik = twoBone(sh, this.handAt(t, s), b.arm, b.arm, pole, 1.15);
+    return { a: sh, mid: ik.mid, end: ik.end };
+  }
+  /** The middle of the body on a frame: hips, back and shoulders, without hands and face. */
+  bodyAt(t: number): Core {
+    return this.core(t);
+  }
   rootAt(t: number): Vec3 {
     return this.core(t).root;
   }
@@ -1390,17 +1407,6 @@ export class Actor implements Personality {
       const ik = twoBone(hip, foot.ankle, b.leg, b.leg, k, 1.2);
       return { limb: { a: hip, mid: ik.mid, end: ik.end }, foot };
     };
-    const arm = (s: Side): LimbPose => {
-      const sh = this.shoulder(t, s);
-      const sg = s === 'R' ? 1 : -1;
-      const tf = forwardOf(c.torsoYaw);
-      const tr = rightOf(c.torsoYaw);
-      let pole = add(mul(tr, sg * 0.75), add(mul(tf, -0.6), [0, -0.45, 0]));
-      if (c.rest) pole = lerp3(pole, add(mul(c.side, sg), add(mul(c.front, this.covers.length ? 0.35 : -0.12), mul(c.axis, -0.3))), c.rest.w);
-      const ik = twoBone(sh, this.handAt(t, s), b.arm, b.arm, pole, 1.15);
-      return { a: sh, mid: ik.mid, end: ik.end };
-    };
-
     const L = leg('L');
     const R = leg('R');
     const e = EXPRESSIONS[this.expression(t)];
@@ -1424,7 +1430,7 @@ export class Actor implements Personality {
     const pose: Pose = {
       frame: t, build: b, root: c.root, yaw: c.yaw, hips: c.hips, torsoTop: c.torsoTop, torsoYaw: c.torsoYaw, squash: c.squash,
       headCenter, headYaw: head.yaw, headPitch: head.pitch, headRoll: head.roll, headPop: ch('headPop'), hairLag: clamp(lagF * 7, -0.5, 0.5),
-      armL: arm('L'), armR: arm('R'), legL: L.limb, legR: R.limb, footL: L.foot, footR: R.foot,
+      armL: this.arm(t, 'L'), armR: this.arm(t, 'R'), legL: L.limb, legR: R.limb, footL: L.foot, footR: R.foot,
       face: {
         eyes: e.eyes, mouth: e.mouth, brow: eased((x) => x.brow) + ch('brow'), browTilt: eased((x) => x.tilt) + ch('browTilt'),
         gazeX: clamp(eyes.x + ch('gazeX'), -1, 1), gazeY: clamp(eyes.y + ch('gazeY'), -1, 1),

@@ -109,7 +109,7 @@ export const ACTS: Record<string, Act> = {
   pet: (kind, o, who) => {
     const a = beast(kind, o);
     const h = role(who, { at: [1.6, 1.4], facing: 3 });
-    pet(h, a, 0, 90, a.look.build.withers * a.size < 0.7 ? 'forehead' : 'neck');
+    pet(h, a, 0, 110, a.look.build.withers * a.size < 0.7 ? 'forehead' : 'neck');
     return [a, h];
   },
   brush: (kind, o, who) => {
