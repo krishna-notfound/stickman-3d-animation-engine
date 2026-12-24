@@ -73,7 +73,7 @@ export class Rider extends Fighter {
   busy = -Infinity;
   private seat: FightSeat;
   /** How much each hand holds the reins, 0 to 1, written by `reins`. */
-  private rein_: Record<Side, { t0: number; t1: number; v: number }[]> = { L: [], R: [] };
+  private reinKeys: Record<Side, { t0: number; t1: number; v: number }[]> = { L: [], R: [] };
   /** Weapons are drawn between these frames only: a broken lance, or a sword that somebody else goes on with. */
   readonly windows = new Map<Tool, [number, number]>();
 
@@ -140,7 +140,7 @@ export class Rider extends Fighter {
   }
   body(t: number) { return this.actor.pose(t); }
   /** A point beside the shoulder of a hand, in the frame of the animal. */
-  from_(t: number, h: Half | Side, d: Beside, far = 1): Vec3 { const c = this.bones(t).body; return inFrame(this.shoulder(t, h), c, d[0] * far * this.m, d[1] * far, d[2] * far); }
+  besideShoulder(t: number, h: Half | Side, d: Beside, far = 1): Vec3 { const c = this.bones(t).body; return inFrame(this.shoulder(t, h), c, d[0] * far * this.m, d[1] * far, d[2] * far); }
   /** A direction in the world. */
   dir(t: number, d: Beside): Vec3 { const c = this.bones(t).body; return norm(inFrame([0, 0, 0], c, d[0] * this.m, d[1], d[2])); }
 
@@ -159,13 +159,13 @@ export class Rider extends Fighter {
   /** How much a hand holds the reins. */
   reining(t: number, s: Side): number {
     let v = 0;
-    for (const k of this.rein_[s]) if (t >= k.t0) v = lerp(v, k.v, ramp(t, k.t0, k.t1));
+    for (const k of this.reinKeys[s]) if (t >= k.t0) v = lerp(v, k.v, ramp(t, k.t0, k.t1));
     return v;
   }
   /** A hand takes the reins (1) or lets go (0). */
   reins(h: Half | Side, t0: number, t1: number, v: number): this {
     const s = this.side(h);
-    this.rein_[s] = [...this.rein_[s].filter((k) => k.t0 < t0), { t0, t1, v }];
+    this.reinKeys[s] = [...this.reinKeys[s].filter((k) => k.t0 < t0), { t0, t1, v }];
     return this.changed();
   }
   /** The place of the reins for this hand: side by side when both hold them, in the middle for one hand. */
@@ -234,7 +234,7 @@ export class Rider extends Fighter {
     const n = (t: number) => this.dir(t, [d[0], 0, d[2]]);
     // Its face looks along x cross y, so the edge stands square on it.
     this.aimAt(s, t0, t1, (t) => norm(add([0, 1, 0], mul(n(t), -d[1]))), (t) => { const f = n(t); return [f[2], 0, -f[0]] as Vec3; });
-    if (lift !== undefined) { this.hand('front', t0, t1, (t) => this.from_(t, 'front', add(mul(norm(d), 0.42), [0, -0.12 + lift, 0]))); this.reins('front', t0, t1, 0); }
+    if (lift !== undefined) { this.hand('front', t0, t1, (t) => this.besideShoulder(t, 'front', add(mul(norm(d), 0.42), [0, -0.12 + lift, 0]))); this.reins('front', t0, t1, 0); }
     else if (this.drives) this.reins('front', t0, t1, 1);
     return this;
   }

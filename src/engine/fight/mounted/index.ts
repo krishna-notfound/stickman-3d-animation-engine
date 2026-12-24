@@ -11,7 +11,7 @@ export { against, type AgainstOptions } from './against';
 export { archers, type ArchersOptions } from './archers';
 export { shoot, type Shot } from './bow';
 export { unhorse, type Unhorsed, type UnhorseOptions } from './leave';
-export { jumpOff, leapAcross, overTheHead, pickUp, type Boarded, type Off } from './stunts';
+export { jumpOff, jumpOffAndFight, leapAcross, overTheHead, pickUp, type Boarded, type Off } from './stunts';
 export { Book as MountedBook, type Flag, type MountedFight } from './result';
 export { measureMounted, type MountedMeasured } from './check';
 export { Banner, Mounted } from './DrawMounted';

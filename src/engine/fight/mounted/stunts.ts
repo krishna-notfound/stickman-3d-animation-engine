@@ -11,6 +11,9 @@ import type { Hit } from '../moves.ts';
 import type { Fighter, FootAt } from '../rig.ts';
 import { travel } from '../steps.ts';
 import { takeOver, unhorse, type Unhorsed } from './leave.ts';
+import { fight, type FightOptions } from '../script.ts';
+import { mounted, type Mount } from './couch.ts';
+import { Book, type MountedFight } from './result.ts';
 import { Rider } from './rider.ts';
 
 const SIDES = ['L', 'R'] as const;
@@ -165,4 +168,29 @@ export function overTheHead(r: Rider, t: number, o: { rise?: boolean } = {}): Un
   h.shakeOff(t + 34);
   h.lookAt((f) => u.fighter.headAt(f), t + 20);
   return u;
+}
+/** Jump off at full speed on frame `at`, and go on on foot against somebody who waits there: everything `fight()` can be told. */
+export function jumpOffAndFight(R: Mount, foe: Actor, o: Omit<FightOptions, 'from'> & { at: number; side?: Side }): MountedFight {
+  const { at, side, ...rest } = o;
+  const names = o.names ?? ['a', 'b'];
+  const book = new Book();
+  const r = mounted(R, names[0], 'sword');
+  book.riders = [r];
+  r.actor.lookAt(foe, at - 30).face('angry', at - 30, 0.3);
+  foe.lookAt(r.actor, Math.max(0, at - 40));
+  const off = jumpOff(r, at, { side });
+  book.hits.push(...off.hits);
+  book.moment(off.land, off.hits[0].at, 'dodge', names[0], names[1]);
+  book.say(`${names[0]} jumps off`, at, off.end, names[0]);
+  // The same weapon goes on in the hand: the fight has its own copy of it.
+  const w = r.weapon;
+  for (const t of r.windows.keys()) r.windows.set(t, [-Infinity, off.end]);
+  const own = w ? { main: w.weapon.name, off: r.guardTool?.weapon.name, worn: 'hand' as const, ...w.colors } : null;
+  const f = fight(r.actor, foe, { style: w?.weapon.as === 'sword' ? 'sword' : 'street', ...rest, weapons: rest.weapons ?? [own, w ? 'sword' : null], names, from: off.end });
+  book.hits.push(...f.hits);
+  book.beats.push(...f.beats);
+  book.best.push(...f.best);
+  for (const t of f.arms) book.tool(t, t.owner.actor === r.actor ? off.end : -Infinity, Infinity);
+  book.foes.push(f.a, f.b);
+  return book.finish(f.end);
 }

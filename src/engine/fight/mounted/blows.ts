@@ -130,14 +130,14 @@ export function blow(r: Rider, hit: number, P: Vec3, o: BlowOptions = {}): Mount
       // The tip gives way first: the weapon is thrown back over the arm.
       const u = (f - hit) / n;
       const y = turn(y1, norm([Math.max(0.35, Math.abs(y1[0])) * Math.sign(y1[0] || 1), 0.75, -0.75]), 0.75 * u ** 0.7);
-      if (t <= hit + n) return { hand: r.from_(t, 'back', norm(back), far), y: r.dir(t, y) };
+      if (t <= hit + n) return { hand: r.besideShoulder(t, 'back', norm(back), far), y: r.dir(t, y) };
       const e = ramp(t, hit + n, hit + n + 6);
-      return { hand: r.from_(t, 'back', turn(norm(back), W.hand, e), lerp(far, 0.5, e)), y: r.dir(t, turn(y, [0.1, 0.9, -0.3], e)) };
+      return { hand: r.besideShoulder(t, 'back', turn(norm(back), W.hand, e), lerp(far, 0.5, e)), y: r.dir(t, turn(y, [0.1, 0.9, -0.3], e)) };
     };
-    const hand = (t: number): Vec3 => { const s = stuck(t); if (s) return s.hand; const a = at(t); return r.from_(t, 'back', norm(a.h), a.l); };
+    const hand = (t: number): Vec3 => { const s = stuck(t); if (s) return s.hand; const a = at(t); return r.besideShoulder(t, 'back', norm(a.h), a.l); };
     const blade = (t: number): Vec3 => stuck(t)?.y ?? r.dir(t, at(t).y);
     const tip = (t: number): Vec3 => sub(add(hand(t), mul(blade(t), along)), r.bones(t).hips);
-    r.hand('back', t0, tw - 1, (t) => r.from_(t, 'back', norm(W.hand), W.far), { arc: way === 'thrust' ? 0 : 0.08 }).hand('back', tw, tw + 0.01, hand, { ease: 'linear', elbow: [0.6, way === 'thrust' ? -0.2 : 0.1, -0.7] });
+    r.hand('back', t0, tw - 1, (t) => r.besideShoulder(t, 'back', norm(W.hand), W.far), { arc: way === 'thrust' ? 0 : 0.08 }).hand('back', tw, tw + 0.01, hand, { ease: 'linear', elbow: [0.6, way === 'thrust' ? -0.2 : 0.1, -0.7] });
     r.aimAt(w, t0, tw - 1, W.blade).aimAt(w, tw, tw + 0.01, blade, (t) => sub(tip(t + 0.4), tip(t - 0.4)), 'linear');
   };
   const reach = (t: number): Vec3 => { const q = w.at(t); return add(q.at, mul(q.y, along)); };

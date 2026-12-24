@@ -1,7 +1,6 @@
 /** Two riders with lances gallop at each other. One of them ends on the ground, dizzy and unhurt. */
 import { add, mul, norm, rightOf, type Vec3 } from '../../math.ts';
-import { headSpot } from '../strikes.ts';
-import { bodySpot } from '../strikes.ts';
+import { bodySpot, headSpot } from '../strikes.ts';
 import { couch, jolt, mounted, shatter, type Mount } from './couch.ts';
 import { unhorse } from './leave.ts';
 import { Book, type MountedFight } from './result.ts';
@@ -37,7 +36,6 @@ export function joust(A: Mount, B: Mount, o: JoustOptions): MountedFight {
   let end = t;
   for (let n = 0; n < passes; n++) {
     const last = n === passes - 1 && o.winner !== 'none';
-    if (n) for (const r of [a, b]) for (const w of r.windows.keys()) void w;
     // The lances cross over the necks of the horses: each has the shield on the side of the other one.
     const m = meet(a.horse, b.horse, { from: t, lane: LANE, pass: 'left', ahead: 1.62, gait: o.gait, beyond: 7 });
     const hit = m.hit;
@@ -57,12 +55,11 @@ export function joust(A: Mount, B: Mount, o: JoustOptions): MountedFight {
       book.hit({ frame: hit, at: c.at, dir, power: lost ? 0.3 : power, kind: 'block', by: r.name, on: foe.name, ...(lost ? { missed: true } : {}) });
     });
     if (!last) {
-      const broken = passes > 1 && n < passes - 1;
       [a, b].forEach((r, i) => { jolt(r, hit, dirs[1 - i], 0.9); });
       book.moment(hit, markOn(b, dirs[0])(hit), 'clash', an, bn);
       book.say(`both lances meet the shields`, hit - 6, hit + 14, an, hit, 0.7);
       end = Math.max(m.a.end, m.b.end);
-      if (!broken) { for (const [i, r] of [a, b].entries()) shatter(book, r, hit, dirs[i]); end += 12; }
+      if (n === passes - 1) { for (const [i, r] of [a, b].entries()) shatter(book, r, hit, dirs[i]); end += 12; }
       t = Math.round(end + 8);
       continue;
     }

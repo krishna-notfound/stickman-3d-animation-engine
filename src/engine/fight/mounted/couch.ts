@@ -59,7 +59,7 @@ export function shatter(book: Book, r: Rider, t: number, away: Vec3): void {
   const q = w.at(t);
   book.tool(w, -Infinity, t + 1);
   const stump = new Tool(r, 'broken lance', { hand: w.hand, drawn: true, colors: w.colors });
-  stump.follow(-1e6, (f) => w.at(f));
+  stump.turn(-2, -1, (f) => w.at(f));
   book.tool(stump, t + 1, Infinity);
   const piece = new Tool(r, 'lance piece', { hand: w.hand, drawn: true, colors: w.colors });
   const from = { at: add(q.at, mul(q.y, BREAK)), y: q.y, x: q.x };

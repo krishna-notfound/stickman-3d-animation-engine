@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { SCENES } from './mounted-scenes.ts';
 import { measureMounted, type MountedMeasured } from '../src/engine/fight/mounted/check.ts';
+import { offBeat } from '../src/engine/fight/mounted/blows.ts';
 import type { MountedFight } from '../src/engine/fight/mounted/result.ts';
 import { add, mul, type Vec3 } from '../src/engine/math.ts';
 
@@ -12,7 +13,7 @@ let bad = 0;
 const check = (name: string, go: () => void) => { try { go(); console.log(`ok    ${name}`); } catch (e) { bad++; console.log(`FAIL  ${name}\n      ${(e as Error).message.split('\n').slice(0, 6).join('\n      ')}`); } };
 const faults = (m: MountedMeasured) => Object.entries(m).filter(([k, v]) => v.worst > MOST[k as keyof MountedMeasured]).map(([k, v]) => `${k} ${v.worst.toFixed(3)} m at frame ${v.frame}, ${v.what}`);
 
-const seeds: Record<string, number> = { joust: 1, joust2: 3, duel: 10, passes: 2, charge: 10, troop: 10, archers: 10, foot: 6, pull: 4, off: 2, across: 3, pick: 2, head: 1, camels: 1, elephant: 1 };
+const seeds: Record<string, number> = { joust: 1, joust2: 3, duel: 10, passes: 2, charge: 10, troop: 10, archers: 10, gaits: 10, foot: 6, pull: 4, off: 2, across: 3, pick: 2, head: 1, camels: 1, elephant: 1 };
 for (const [name, n] of Object.entries(seeds)) {
   if (only && only !== 'broken' && !name.startsWith(only)) continue;
   if (only === 'broken') break;
@@ -36,9 +37,11 @@ if (!only || only === 'broken') {
       assert.deepEqual(a.script, b.script);
     }
   });
-  check('blows of riders fall when the body of the horse comes down', async () => {
-    const s = SCENES.duel(2);
-    assert.ok(s.hits.filter((h) => h.kind === 'clash').length >= 3);
+  check('blows of riders fall when the body of the animal comes down', () => {
+    const off: number[] = [];
+    for (const [name, k] of [['duel', 2], ['joust', 1], ['charge', 1], ['charge', 2], ['gaits', 3], ['gaits', 4]] as const) { const s = SCENES[name](k); for (const h of s.hits) { const r = s.riders.find((x) => x.name === h.by); if (r && !h.missed && ['clash', 'block', 'blade'].includes(h.kind)) off.push(offBeat(r.horse, h.frame)); } }
+    const mean = off.reduce((a, b) => a + b, 0) / off.length;
+    assert.ok(off.length > 10 && mean < 0.35, `${off.length} blows, ${mean.toFixed(2)} away from the beat; by chance it is 0.5`);
   });
   // Every measure has to notice its own fault, or it says nothing.
   const broken = (name: string, key: keyof MountedMeasured, scene: string, spoil: (s: MountedFight) => void, from: number, to: number) => check(`the measure notices: ${name}`, () => {
