@@ -23,7 +23,7 @@ export const BEAR = TIGER.extend({
   face: { eye: [0.42, 0.45], eyeSize: 0.04, tip: 0.044, noseColor: '#241a1d', brows: true },
   parts: { whiskers: null },
 });
-export const BLACK_BEAR = BEAR.extend({ kind: 'sloth bear', size: 0.95, coat: { color: '#3a3336', ears: '#2c2629', muzzle: '#cdb291', paint: (place, u, v) => (place === 'neck' && v < 0.2 && Math.abs(u - 0.2 - v * 0.9) < 0.09 ? '#f0dfc0' : null) }, build: { foot: { color: '#2c2629' } } });
+export const BLACK_BEAR = BEAR.extend({ kind: 'sloth bear', size: 0.95, coat: { color: '#3a3336', ears: '#2c2629', muzzle: '#cdb291', paint: (place, u, v) => (place === 'neck' && Math.min(v, 1 - v) < 0.2 && Math.abs(u - 0.15 - Math.min(v, 1 - v) * 1.6) < 0.09 ? '#f0dfc0' : null) }, build: { foot: { color: '#2c2629' } } });
 
 export const MONKEY = mergeAnimal({
   kind: 'monkey', size: 1,
@@ -80,7 +80,7 @@ export const RABBIT = CAT.extend({
     ears: { at: [-0.04, 0.3], length: 0.145, wide: 0.026, up: 1.4, out: 0.28, shape: 'leaf' },
     tail: { length: 0.022, angle: -0.5, curl: 0, thick: [0.02, 0.026, 0.022] },
   },
-  coat: { color: '#efe7dc', belly: '#ffffff', muzzle: '#ffffff', ears: '#e4d8c8', tail: '#ffffff', paint: null },
+  coat: { color: '#efe7dc', belly: '#ffffff', muzzle: '#ffffff', ears: '#e4d8c8', tail: '#ffffff', socks: null, paint: null },
   face: { eye: [0.42, 0.25], eyeSize: 0.0165, tip: 0.0075, noseColor: '#e38a93', front: 0.35 },
   parts: { whiskers: whiskers([0.024, -0.008, 0.102], 0.055) },
 });

@@ -349,7 +349,7 @@ export abstract class Walker extends Creature {
     const faceState = this.faceAt(t);
     faceState.gazeX = clamp(look.eyeX + ch('gazeX'), -1, 1);
     faceState.gazeY = clamp(look.eyeY + ch('gazeY'), -1, 1);
-    const jaw = clamp(ch('jaw') + (reach ? 0 : 0), 0, 1.1);
+    const jaw = clamp(ch('jaw') + mood.value((m) => m.jaw ?? 0), 0, 1.1);
     const pose: AnimalPose = {
       frame: t, build: b, size: z, root: this.rootAt(t), yaw: F.yaw, hips: F.hips, withers: F.withers, trunk, neck, head, jaw, ears,
       legs: this.legs.map((l) => this.legPose(t, l, F)), tail, lag, face: faceState,

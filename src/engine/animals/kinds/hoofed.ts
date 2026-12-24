@@ -107,7 +107,7 @@ export const DEER = GOAT.extend({
     ears: { at: [0.06, 0.5], length: 0.17, wide: 0.05, up: 0.45, out: 1.05, shape: 'leaf' },
     tail: { length: 0.15, angle: 0.7, curl: 0.2, thick: [0.03, 0.034, 0.016] }, reach: 0.25,
   },
-  coat: { color: '#c57b3e', belly: '#fff3e0', muzzle: '#fff3e0', mark: null, ears: '#b06a32', tail: '#fff3e0', paint: layers(spots('#fff3e0', { rows: 13, size: 0.24, reach: 0.6, long: 0.7, on: ['trunk'] })) },
+  coat: { color: '#c57b3e', belly: '#fff3e0', muzzle: '#fff3e0', mark: null, ears: '#b06a32', tail: '#fff3e0', paint: layers((place, u) => (place === 'trunk' && (u < 0.06 || u > 0.9) ? '#c57b3e' : null), spots('#fff3e0', { rows: 13, size: 0.24, reach: 0.6, long: 0.7, on: ['trunk'] })) },
   face: { eye: [0.36, 0.34], eyeSize: 0.036, tip: 0.02, white: false, brows: false },
   parts: { horns: antlers(), beard: null },
 });
@@ -125,7 +125,7 @@ export const PIG = mergeAnimal({
     ...legs({ hip: 0.48, withers: 0.46, foot: 0.07, bendF: 0.01, bendH: 0.035 }),
     foreThick: [0.1, 0.058, 0.043, 0.045], hindThick: [0.13, 0.062, 0.045, 0.046],
     foot: { kind: 'cloven', size: 0.05, high: 0.07, color: '#8d5a5c' },
-    neck: { at: [0.08, 0.03], length: 0.17, angle: 0.2, arch: 0, rings: [[0, 0, 0.18, 0.18, 0.18], [0.5, 0, 0.165, 0.165, 0.165], [1, 0, 0.15, 0.145, 0.15]] },
+    neck: { at: [-0.04, 0.02], length: 0.29, angle: 0.14, arch: 0, rings: [[0, 0, 0.2, 0.2, 0.205], [0.45, 0, 0.19, 0.19, 0.195], [0.75, 0, 0.168, 0.166, 0.17], [1, 0, 0.15, 0.145, 0.15]] },
     head: {
       length: 0.33, angle: 0.28,
       rings: [[-0.16, 0.01, 0.09, 0.085, 0.09], [0.02, 0.015, 0.15, 0.135, 0.14], [0.3, 0.01, 0.15, 0.125, 0.14], [0.58, 0, 0.1, 0.085, 0.1], [0.8, 0.002, 0.07, 0.062, 0.066], [0.94, 0.004, 0.068, 0.06, 0.062], [1, 0.004, 0.066, 0.058, 0.06]],
@@ -146,7 +146,7 @@ export const PIGLET = young(PIG, 0.05).extend({ kind: 'piglet' });
 export const BOAR = PIG.extend({
   kind: 'boar', size: 1.08,
   coat: { color: '#5e4a40', muzzle: '#4a3931', ears: '#4a3931' }, face: { brows: true },
-  build: { neck: { rings: [[0, 0.03, 0.2, 0.23, 0.2], [0.5, 0.03, 0.185, 0.21, 0.18], [1, 0.01, 0.155, 0.16, 0.15]] } },
+  build: { neck: { rings: [[0, 0.02, 0.2, 0.22, 0.205], [0.45, 0.02, 0.19, 0.215, 0.195], [0.75, 0.01, 0.17, 0.185, 0.17], [1, 0, 0.152, 0.15, 0.15]] } },
   mane: { high: [0.1, 0.12], kind: 'stand' },
   parts: { snout: { color: '#6d4f45', accent: '#2a1d1b' }, curl: { color: '#4a3931' }, tusks: { on: 'head', color: '#f7efd9', sculpt: (s, i) => horns(s, [[0.06, -0.05, 0.25], [0.095, -0.02, 0.28], [0.1, 0.05, 0.285]], 0.015, { color: i.color }) } },
 });

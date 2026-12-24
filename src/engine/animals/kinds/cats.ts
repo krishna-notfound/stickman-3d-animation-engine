@@ -11,6 +11,11 @@ export const whiskers = (at: Vec3, long: number, color = '#3a2c2e'): AnimalPart 
     for (const k of [-1, 0, 1]) s.tube([0, 0.5, 1].map((t): Vec3 => m([at[0] + long * t, at[1] + long * (0.02 - 0.16 * k * 1 + 0.32 * k * t * 0.5 - 0.1 * t * t), at[2] - long * (0.1 + 0.05 * k) * t * 2])), (t) => long * 0.022 * (1 - 0.6 * t), { color: i.color, ink: 0 }, { sides: 5 });
   }),
 });
+/** Two long teeth that show when the mouth opens. `at` is the root of the left one. */
+export const fangs = (at: Vec3, long: number, color = '#fffaf0'): AnimalPart => ({
+  on: 'head', color,
+  sculpt: (s, i) => bothSides((m) => { s.tube([0, 0.5, 1].map((t): Vec3 => m([at[0], at[1] - long * t, at[2] - long * 0.12 * t * t])), (t) => long * 0.2 * (1 - 0.8 * t), { color: i.color, ink: 0.4 }, { sides: 7 }); }),
+});
 /** Marks of a tiger or tabby on the brow: short bars that point to the nose. */
 const browBars = (color: string) => (place: string, u: number, v: number): string | null => {
   if (place !== 'head') return null;
@@ -71,7 +76,7 @@ export const TIGER = CAT.extend({
   },
   coat: { color: '#f08a2c', belly: '#fff3e0', muzzle: '#fff3e0', socks: null, ears: '#2b1f22', paint: layers(tip('#2b1f22', 'tail', 0.92), browBars('#2b1f22'), stripes('#2b1f22', { count: 10, wide: 0.42, reach: 0.86, rings: 6 }), belly('#fff3e0', { wide: 0.32 })) },
   face: { eye: [0.47, 0.42], eyeSize: 0.05, tip: 0.04 },
-  parts: { whiskers: whiskers([0.1, -0.03, 0.38], 0.17) },
+  parts: { whiskers: whiskers([0.1, -0.03, 0.38], 0.17), fangs: fangs([0.052, -0.085, 0.385], 0.05) },
 });
 
 export const LIONESS = TIGER.extend({

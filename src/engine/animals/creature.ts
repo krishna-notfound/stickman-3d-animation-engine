@@ -30,9 +30,9 @@ export const ANIMAL_CHANNELS = {
 } as const;
 export type AnimalChannel = keyof typeof ANIMAL_CHANNELS;
 
-export type AnimalMood = 'calm' | 'happy' | 'proud' | 'curious' | 'angry' | 'scared' | 'sad' | 'sleepy' | 'playful' | 'hurt' | (string & {});
+export type AnimalMood = 'calm' | 'happy' | 'proud' | 'curious' | 'angry' | 'scared' | 'sad' | 'sleepy' | 'playful' | 'hurt' | 'shocked' | 'hungry' | 'sly' | (string & {});
 /** Mood of an animal: the face of the people, with the ears, the tail and the neck, which say more. */
-export const ANIMAL_MOODS: Record<string, { face: Expression; ears: number; earOut?: number; tail: number; neck: number; brow?: number; tilt?: number }> = {
+export const ANIMAL_MOODS: Record<string, { face: Expression; ears: number; earOut?: number; tail: number; neck: number; brow?: number; tilt?: number; /** Mouth open, in radians. */ jaw?: number }> = {
   calm: { face: 'neutral', ears: 0, tail: 0, neck: 0 },
   happy: { face: 'happy', ears: -0.15, tail: 0.25, neck: 0.06 },
   proud: { face: 'smug', ears: -0.25, tail: 0.35, neck: 0.22 },
@@ -43,6 +43,9 @@ export const ANIMAL_MOODS: Record<string, { face: Expression; ears: number; earO
   sleepy: { face: 'bored', ears: 0.2, earOut: 0.5, tail: -0.1, neck: -0.28 },
   playful: { face: 'smile', ears: -0.3, tail: 0.5, neck: 0.05 },
   hurt: { face: 'dizzy', ears: 0.6, earOut: 0.4, tail: -0.25, neck: -0.2 },
+  shocked: { face: 'shock', ears: -0.4, tail: 0.3, neck: 0.25, jaw: 0.42 },
+  hungry: { face: 'smile', ears: -0.35, tail: 0.2, neck: -0.05, jaw: 0.16 },
+  sly: { face: 'smug', ears: 0.35, tail: 0.05, neck: -0.14 },
 };
 export function defineAnimalMood(name: string, m: Partial<(typeof ANIMAL_MOODS)[string]>): string {
   ANIMAL_MOODS[name] = { ...ANIMAL_MOODS.calm, ...m };
