@@ -213,8 +213,11 @@ export class Rider extends Fighter {
     else put({ right: 0.3, up: 0.16, forward: 0.2 }, [0.14, 0.9, 0.3]);
     return this;
   }
-  /** The shield: at the arm of the reins, or lifted before the body toward a direction. */
-  shield(t0: number, t1: number, toward?: Beside, high = 0): this {
+  /**
+   * The shield at the arm of the reins. `toward` is where its face looks: [away from the weapon is negative, up, forward].
+   * With `lift` the arm holds it out before the body, and the reins hang for that time.
+   */
+  shield(t0: number, t1: number, toward?: Beside, lift?: number): this {
     const s = this.guardTool;
     if (!s) return this;
     // Without a wish it covers the side away from the weapon, half to the front.
@@ -222,8 +225,8 @@ export class Rider extends Fighter {
     const n = (t: number) => this.dir(t, [d[0], 0, d[2]]);
     // Its face looks along x cross y, so the edge stands square on it.
     this.aimAt(s, t0, t1, (t) => norm(add([0, 1, 0], mul(n(t), -d[1]))), (t) => { const f = n(t); return [f[2], 0, -f[0]] as Vec3; });
-    if (toward) { this.hand('front', t0, t1, (t) => this.from_(t, 'front', add(mul(norm(d), 0.42), [0, -0.12 + high, 0]))); this.reins('front', t0, t1, 0); }
-    else this.reins('front', t0, t1, 1);
+    if (lift !== undefined) { this.hand('front', t0, t1, (t) => this.from_(t, 'front', add(mul(norm(d), 0.42), [0, -0.12 + lift, 0]))); this.reins('front', t0, t1, 0); }
+    else if (this.drives) this.reins('front', t0, t1, 1);
     return this;
   }
   /** Where the front of the shield is, and where it looks. */
