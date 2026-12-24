@@ -339,6 +339,8 @@ export class Actor implements Personality {
     const p = this.performances.find((q) => t > q.from && t < q.until + q.out);
     return p ? { p, w: ramp(t, p.from, p.from + p.in) * (1 - ramp(t, p.until, p.until + p.out)) } : null;
   }
+  /** The middle of the body on a frame, without arms, legs and face. */
+  middle(t: number): Core { return this.core(t); }
   /** Height of the ground at a place. */
   groundAt(x: number, z: number): number {
     return this.flat ? 0 : this.ground(x, z);

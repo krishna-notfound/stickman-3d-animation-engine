@@ -54,10 +54,10 @@ export function composeBlades(ring: Ring, o: FightOptions, variant: number): voi
   // 2. One careful touch, and away again.
   if (left() > END + 110) { phrase(f, 1); if (left() > END + 190) { apart(); rest(6 + r() * 8); } f = ring.other(f); }
   // 3. Phrases, with other people in the lead each time.
-  const trouble = left() > END + 400;
+  const trouble = left() > END + 300;
   const lock = () => armed(win) && armed(lose) && movesWith(win, ring.t).every((m) => m.with!.includes(inHand(win, ring.t)!.weapon.as));
   let bound = false;
-  const needs = trouble ? 300 : 0;
+  const needs = trouble ? 215 : 0;
   for (let n = 0; left() > END + needs + 75 && n < 12; n++) {
     const long = left() > END + needs + 130;
     phrase(f, long ? 3 : 2, n % 2 ? 'evades' : long && r() < 0.5 ? 'stagger' : undefined);

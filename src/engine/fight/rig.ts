@@ -90,7 +90,7 @@ interface Pulse { ch: Part; t: number; v: number; in: number; hold: number; out:
 const other = (s: Side): Side => (s === 'L' ? 'R' : 'L');
 const mixFeet = (a: FootAt, b: FootAt, w: number): FootAt => ({ p: lerp3(a.p, b.p, w), d: swing(a.d, b.d, clamp(w, 0, 1)), g: lerp(a.g, b.g, clamp(w, 0, 1)) });
 /** Something that is planned together with the body: a sword in the hand, a shield. */
-export interface Along { cut(t: number): void; mark(): () => void; /** The body goes back to its guard. */ guard?(t0: number, t1: number): void }
+export interface Along { cut(t: number): void; mark(): () => void; /** The body goes back to its guard. */ guard?(t0: number, t1: number): void; /** The fight is over and the actor goes on. */ done?(t: number): void }
 /** Any change of any fighter, so that nobody keeps a picture of the others that is not true any more. */
 let version = 0;
 const mirrored: Partial<Record<Part, true>> = { hip: true, twist: true, sway: true, shiftR: true, tilt: true, spin: true, neckR: true, headYaw: true, headRoll: true };
@@ -497,6 +497,7 @@ export class Fighter {
     for (const q of this.faces) this.actor.face(q.e, q.t, q.accent);
     if (this.foe) this.actor.lookAt(this.foe.actor, this.start - 4);
     this.held = { from: this.start + (o.in === 0 ? 0 : o.in ?? 7), until };
+    for (const k of this.along) k.done?.(until);
     const c = this.bones(until);
     // The ball of the foot stays, the heel comes down.
     const foot = (s: Side) => { const f = this.footAt(s, until); const y = yawOf(f.d); return { heel: [f.p[0] - Math.sin(y) * this.build.foot, 0, f.p[2] - Math.cos(y) * this.build.foot] as Vec3, yaw: y }; };

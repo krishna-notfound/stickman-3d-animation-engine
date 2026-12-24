@@ -115,9 +115,13 @@ const swing = (m: CutDef) => (a: Fighter, b: Fighter, t: number, c: MoveCall): P
     tool.turn(go, go + 0.01, way, 'linear');
   }
   a.pivot('back', go - 1.5, c.hit, a.value('yaw', c.hit) - 0.3 * a.m, 0.75);
-  tool.cutting = { hit: c.hit, at: P, y, v };
   // The free arm goes against the cut.
   if (g2 === undefined && !shieldOf(a, t)) { const f = tool.hand === 'L' ? 'R' : 'L'; const w = -tool.k * a.m; a.hand(f, t, loaded, { right: 0.18 * w, up: 0.34, forward: 0.3 }).hand(f, go - 1, c.hit + 1, { right: 0.36 * w, up: 0.3, forward: -0.06 }, { ease: 'inOut' }); }
+  // Where the blade really is then, for the one who has to meet it.
+  const real = tool.at(c.hit);
+  const X = c.missed ? P : add(real.at, mul(real.y, s));
+  tool.cutting = { hit: c.hit, at: X, y: real.y, v: norm(square(v, real.y)) };
+  if (m.thrust) tool.cutting.v = real.y;
   if (c.missed) {
     // Nothing there: the swing carries on, and the body has to catch it.
     const past = add(H, m.thrust ? mul(y, 0.06) : add(mul(v, 0.3), mul(c.dir, -0.05)));
@@ -130,7 +134,7 @@ const swing = (m: CutDef) => (a: Fighter, b: Fighter, t: number, c: MoveCall): P
   if (m.thrust) tool.turn(c.hit + 1, c.hit + 6, () => ({ y: norm(add(y, V([-0.5, 0.35, 0]))), x: V([0, -1, 0]) }), 'out');
   a.pulse('lean', c.hit, -0.06, 2, 2, 6);
   guard(a, c.hit + 6, c.hit + 15);
-  return { at: P, end: c.hit + 11 };
+  return { at: X, end: c.hit + 11 };
 };
 
 // ---------------------------------------------------------------- meeting a weapon with a weapon

@@ -11,6 +11,7 @@ import { boltsOf, type Bolt } from './hero.ts';
 import { allActs, allAnswers, allMoves, answerOf, findAct, findAnswer, findMove, movesOf, styleOf, type AnswerName, type Hit, type Move, type StanceName, type StyleName, type Zone } from './moves.ts';
 import { Fighter, type Place } from './rig.ts';
 import { arm, armsOf, type Arming } from './blades/arm.ts';
+import { untangle } from './blades/check.ts';
 import type { Tool } from './blades/tool.ts';
 import { flatDist } from './space.ts';
 import { guard, stanceOf } from './stances.ts';
@@ -244,6 +245,8 @@ export class Ring {
     return end;
   }
   finish(until: number, stays: (f: Fighter) => boolean): void {
+    const tools = [this.a, this.b].flatMap((f) => armsOf(f)?.all ?? []);
+    if (tools.length > 1) for (let i = 0; i < 3 && untangle(tools, this.a.start, until); i++);
     for (const f of [this.a, this.b]) f.hold(f.down && stays(f) ? 1e6 : Math.max(until, f.free), f === this.fromAbove ? { in: 0 } : {});
   }
 }

@@ -23,13 +23,23 @@ type Where =
   | { kind: 'follows'; at: (t: number) => Spot }
   | { kind: 'lies'; spot: Spot; stuck: boolean; since: number };
 /** While two weapons touch: this one stays on the side `n` of the other one. */
-export interface Latch { t0: number; t1: number; foe: Tool; n: Vec3 }
+export interface Latch { t0: number; t1: number; foe: Tool; n: Vec3; /** Added afterwards, where two weapons would have passed through each other. */ found?: boolean }
 export interface TrailPoint { tip: Vec3; mid: Vec3; /** 0 now, 1 at the end of the trail. */ age: number; /** Metres that the tip moves in one frame. */ speed: number }
 
 /** How a hand holds each stance, filled by `defineReady`. */
 const READY = new Map<string, { main: Way; off?: Way }>();
 export const defineReady = (stance: string, main: Way, off?: Way): void => void READY.set(stance, { main, off });
 const REST: Way = { y: [0.12, -0.55, 0.8] };
+
+/** The trunk and head of somebody, during the fight and after it. */
+function trunkOf(o: Fighter, t: number): Parameters<typeof pushedOut>[2] {
+  if (!o.held || (t >= o.held.from && t <= o.held.until)) return o.bones(t);
+  const c = o.actor.middle(t);
+  const q = { r: c.side, u: c.axis, f: c.front };
+  return { hips: c.hips, trunk: q, chest: q, headBase: c.headBase, squash: c.squash };
+}
+/** Further than this from the line of the forearm no wrist can bend. */
+const WRIST = 2.25;
 
 export class Tool implements Along {
   readonly weapon: Weapon;
@@ -95,6 +105,9 @@ export class Tool implements Along {
     this.turn(t0, t1, (this.off ? r?.off : r?.main) ?? REST);
     if (this.weapon.grip2 !== undefined && !this.off) this.both(t0 + (t1 - t0) * 0.4, t1, this.owner.gear.oneHand ? 0 : 1);
   }
+  done(t: number): void { if (this.inHand(t) && !this.owner.down) this.turn(t, t + 14, this.off ? { y: [0, 1, 0], x: [1, 0, 0] } : this.weapon.as === 'staff' || this.weapon.as === 'spear' ? { y: [0.08, 0.98, 0.1] } : REST); }
+  /** How much the second hand holds on. */
+  heldByBoth(t: number): number { return this.weapon.grip2 === undefined || this.off || !this.inHand(t) ? 0 : clamp(this.two.at(t), 0, 1); }
   private way(w: Way): Turn {
     const k = this.k;
     return (q) => { const d = (v: Vec3): Vec3 => add(mul(q.r, v[0] * k), add(mul(q.u, v[1]), mul(q.f, v[2]))); const y = norm(d(w.y)); return quatOf(y, edgeFor(y, w.x && d(w.x), q)); };
@@ -141,6 +154,15 @@ export class Tool implements Along {
     return this.stir();
   }
 
+  /** The same, added when everything else is planned: it never touches what is there. Returns false when there is no room for it. */
+  keepOff(l: Latch): boolean {
+    if (l.foe.latches.some((m) => m.foe === this && m.t0 < l.t1 && m.t1 > l.t0)) return false;
+    const next = this.latches.filter((m) => m.t0 > l.t0 + 0.01).reduce((x, m) => Math.min(x, m.t0), Infinity);
+    this.latches = [...this.latches.map((m) => (m.t0 <= l.t0 + 0.01 && m.t1 > l.t0 ? { ...m, t1: l.t0 - 0.01 } : m)).filter((m) => m.t1 > m.t0), { ...l, t1: Math.min(l.t1, next - 0.01), found: true }];
+    this.stir();
+    return true;
+  }
+
   // ---------------------------------------------------------------- reading
   whereAt(t: number): Where { let w = this.where[0].w; for (const g of this.where) { if (g.t > t + 1e-6) break; w = g.w; } return w; }
   inHand(t: number): boolean { return this.whereAt(t).kind === 'hand'; }
@@ -167,20 +189,23 @@ export class Tool implements Along {
     let x = spun(r, [1, 0, 0]);
     const to = (d: Vec3) => { const n = norm(d); x = carried(x, y, n); y = n; };
     if (this.weapon.as !== 'shield') {
-      to(this.clear(at, y, t, p, fights));
+      const arm = norm(sub(at, (this.hand === 'L' ? p.armL : p.armR).mid));
+      const bent = Math.acos(clamp(dot(arm, y), -1, 1));
+      if (bent > WRIST) to(turnAbout(y, norm(bent > 3.1 ? edgeFor(y, x) : cross(y, arm)), bent - WRIST));
+      to(this.clear(at, y, t, p));
       const l = this.latches.find((m) => t >= m.t0 && t <= m.t1);
-      if (l && l.foe.inHand(t)) to(this.beside(at, y, t, l));
+      if (l && l.foe.inHand(t)) for (let i = 0; i < 2; i++) { const b = this.beside(at, y, t, l); if (i && dot(b, y) > 0.99999) break; to(b); to(this.clear(at, y, t, p)); }
     }
     return { at, y, x: norm(square(x, y)) };
   }
   /** Turned just as far that it passes outside of every body, and over the ground. */
-  private clear(at: Vec3, y: Vec3, t: number, p: Pose, fights: boolean): Vec3 {
+  private clear(at: Vec3, y: Vec3, t: number, p: Pose): Vec3 {
     const [lo, hi] = [-this.weapon.end, this.weapon.long];
     const F = torsoFrame(p);
     const own = { hips: p.hips, trunk: { r: F.x, u: F.y, f: F.z }, chest: { r: mul(F.x, -1), u: F.y, f: F.z }, headBase: p.headCenter, squash: p.squash };
     const all: [Parameters<typeof pushedOut>[2], Fighter['build'], number][] = [[own, p.build, 0.014]];
     const room = this.weapon.blunt ? Math.min(0.02, (this.weapon.thick ?? 0.012) * 0.5) : 0.03;
-    if (fights) for (const o of this.owner.others) { const c = o.bones(t); if (Math.abs(c.root[0] - at[0]) + Math.abs(c.root[2] - at[2]) < 3) all.push([c, o.build, room]); }
+    for (const o of this.owner.others) { const c = trunkOf(o, t); if (Math.abs(c.hips[0] - at[0]) + Math.abs(c.hips[2] - at[2]) < 3) all.push([c, o.build, room]); }
     const ground = this.owner.actor.groundAt(at[0], at[2]) + 0.012;
     for (let i = 0; i < 5; i++) {
       let moved = 0;
@@ -209,7 +234,7 @@ export class Tool implements Along {
   private beside(at: Vec3, y: Vec3, t: number, l: Latch): Vec3 {
     const o = l.foe.at(t);
     const need = this.thick + l.foe.thick;
-    const w = Math.min(ramp(t, l.t0, l.t0 + 1.5), 1 - ramp(t, l.t1 - 2, l.t1));
+    const w = l.found ? 1 : 1 - ramp(t, l.t1 - 2, l.t1);
     for (let i = 0; i < 4; i++) {
       const { s, t: u } = lines(at, y, o.at, o.y);
       if (s < 0.05 || s > this.weapon.long * 1.05 || u < -l.foe.weapon.end || u > l.foe.weapon.long * 1.05) return y;
