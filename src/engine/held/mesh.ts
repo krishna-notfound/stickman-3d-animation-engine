@@ -99,6 +99,9 @@ function tubeSkin(x: ArrayLike<number>, t: Tube, full: (i: number) => number, fl
     line.push(step === 2 && r % 2 ? ([0, 1, 2].map((k) => spline(at(h - 1)[k], at(h)[k], at(h + 1)[k], at(h + 2)[k])) as Vec3) : at(h));
   }
   const pos = new Float32Array(rows * AROUND * 3);
+  // On an arm its top is round and covers the shoulder of the shirt.
+  const cap = t.side ? full(0) : 0;
+  if (cap > 0) { const d = norm(sub(line[0], line[1])); for (let k = 0; k < 3; k++) line[0][k] += d[k] * t.full[0] * 0.95 * cap; }
   let side: Vec3 = flatSide;
   for (let r = 0; r < rows; r++) {
     const dir = norm(sub(line[Math.min(rows - 1, r + 1)], line[Math.max(0, r - 1)]));
@@ -111,7 +114,9 @@ function tubeSkin(x: ArrayLike<number>, t: Tube, full: (i: number) => number, fl
     const [a, b] = [Math.floor(u), Math.min(t.n - 1, Math.floor(u) + 1)];
     const mix = (l: number[]) => lerp(l[a], l[b], u - a);
     const f = lerp(full(a), full(b), u - a);
-    const [w, d] = [lerp(mix(t.wide), mix(t.full), f), lerp(mix(t.flat), mix(t.full), f)];
+    const end = !t.side && r === rows - 1 ? 1 - 0.4 * f : 1;
+    const tip = r === 0 ? 1 - 0.55 * cap : 1;
+    const [w, d] = [lerp(mix(t.wide), mix(t.full), f) * tip * end, lerp(mix(t.flat), mix(t.deep ?? t.full), f) * tip * end];
     for (let i = 0; i < AROUND; i++) {
       const q = (i / AROUND) * Math.PI * 2;
       for (let k = 0; k < 3; k++) pos[(r * AROUND + i) * 3 + k] = line[r][k] + wide[k] * Math.cos(q) * w + side[k] * Math.sin(q) * d;

@@ -120,7 +120,7 @@ export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { proj
       at[t] = out.length;
       const textured = seen && own === null && pic;
       // Cloth that lies on a body is lit like the body.
-      const k = o.shade * (seen ? o.soft : 1);
+      const k = o.shade * (seen && !s.raised ? o.soft : 1);
       const all = [x[0], y[0], x[1], y[1], x[2], y[2]];
       const [low, high] = [Math.min(...v), Math.max(...v)];
       const add = (shape: number[], color: string) => { if (shape.length < 6) return; const p = grown(shape); out.push({ z, arm: s.arm?.side, raised: s.raised, flat: { p, color }, draw: () => paint(ctx, [p], color) }); };

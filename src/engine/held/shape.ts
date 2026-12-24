@@ -18,7 +18,7 @@ export const armOf = (p: Pose, s: Side, style: Style, limb = 1): Vec3[] => (styl
 /** A sheet of cloth. Columns run round (or across), rows run from the bottom up. */
 export interface Sheet { nu: number; nv: number; loop: boolean; first: number; /** Angle round the body and height of a column and row, for clothes. */ az: number[]; h: number[] }
 /** A sleeve or a scarf: a soft tube along a line of points. */
-export interface Tube { n: number; first: number; /** Half width and half thickness when it is empty, and radius when something is in it, for every point. */ wide: number[]; flat: number[]; full: number[]; side?: Side; /** How far down the arm it reaches, 0 to 1. */ reach?: number }
+export interface Tube { n: number; first: number; /** Half width and half thickness when it is empty, and radius when something is in it, for every point. */ wide: number[]; flat: number[]; full: number[]; /** Half thickness when worn, if it is not round. */ deep?: number[]; side?: Side; /** How far down the arm it reaches, 0 to 1. */ reach?: number }
 
 export interface Pattern {
   cloth: Cloth;
@@ -35,6 +35,8 @@ export interface Pattern {
 export interface Bound { cell: Int16Array; u: Float32Array; v: Float32Array; off: Float32Array }
 
 const COLUMNS = 20;
+/** Rows where a body is round at its lower edge. */
+export const HEM = [0, 0.035, 0.1];
 
 /** Clothes for the upper body, cut to the size of their wearer. */
 export function garment(look: Look, b: Build, art: Art, name: string, open: number, under = 0): Pattern {
@@ -47,9 +49,9 @@ export function garment(look: Look, b: Build, art: Art, name: string, open: numb
   const loop = open < 0.02;
   const nu = loop ? COLUMNS : COLUMNS + 1;
   const tail = low < -0.05 ? Math.max(2, Math.round(-low / 0.075)) : 0;
-  const rows = 8;
+  const rows = tail ? 8 : 7;
   const tall = B.y1 - B.y0;
-  const h = [...Array.from({ length: tail }, (_, i) => (low * (1 - i / tail)) / tall), ...Array.from({ length: rows }, (_, i) => lerp(tail ? 0.06 : 0.0, 0.94, i / (rows - 1)))];
+  const h = [...Array.from({ length: tail }, (_, i) => (low * (1 - i / tail)) / tall), ...(tail ? [] : HEM), ...Array.from({ length: rows }, (_, i) => lerp(tail ? 0.06 : 0.19, 0.94, i / (rows - 1)))];
   const nv = h.length;
   const az = Array.from({ length: nu }, (_, i) => open + ((Math.PI * 2 - open * 2) * i) / (loop ? nu : nu - 1));
   const sleeves = art.sleeves && art.arms !== false ? art.sleeves : undefined;
@@ -60,11 +62,11 @@ export function garment(look: Look, b: Build, art: Art, name: string, open: numb
   const put = (i: number, p: Vec3) => rest.set(p, i * 3);
   const flare = (y: number) => (y >= 0 ? 0 : 0.075 * Math.min(1, -y / 0.5));
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
-    const p = B.spot(az[i], Math.max(0.05, h[j]), 0.003);
+    const p = B.spot(az[i], Math.max(tail ? 0.05 : 0.19, h[j]), 0.003);
     const y = lerp(B.y0, B.y1, h[j]);
     const d = Math.hypot(p[0], p[2]) || 1;
     const k = 1 + flare(y) / d;
-    put(j * nu + i, [p[0] * k, h[j] < 0.05 ? y : p[1], p[2] * k]);
+    put(j * nu + i, [p[0] * k, y, p[2] * k]);
   }
   const grid = (i: number, j: number) => j * nu + i;
   const links = weave(rest, grid, nu, nv, loop);
@@ -216,7 +218,7 @@ export function scarf(look: Look, b: Build, name: string): Pattern {
     if (i > 1) links.push({ a: i - 2, b: i, d: 0.052, k: 0.12, kind: 2 });
   }
   const R = 0.032;
-  const tubes: Tube[] = [{ n, first: 0, wide: pts.map(() => R * 1.5), flat: pts.map(() => R * 0.42), full: pts.map(() => R) }];
+  const tubes: Tube[] = [{ n, first: 0, wide: pts.map(() => R * 1.5), flat: pts.map(() => R * 0.42), full: pts.map((_, i) => { const t = i / (n - 1); return t < ROUND ? R : R * (0.85 + 0.3 * ((t - ROUND) / (1 - ROUND))); }), deep: pts.map((_, i) => (i / (n - 1) < ROUND ? R : R * 0.46)) }];
   return { cloth: { n, rest, links, layers: [], joins: [], thick: new Float64Array(n).fill(0.022) }, tubes, color: part.info.color, lining: part.info.color, tip: part.info.accent };
 }
 const ROUND = 0.62;

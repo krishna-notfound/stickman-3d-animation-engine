@@ -202,7 +202,9 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
     own.face.needsUpdate = true;
   }
 
-  poseLimbs(limbs, pose, art);
+  // Under a jacket that is nearly on, the sleeves of the shirt are pressed flat.
+  const pressed = art.sleeves && pose.held?.some((h) => h.kind === 'clothes' && h.shows(frame) && Math.min(...Object.values(h.at(frame, '3d').inside)) > 0.9);
+  poseLimbs(limbs, pose, pressed ? { ...art, sleeves: { ...art.sleeves!, wide: 0.8 } } : art);
   const F = torsoFrame(pose);
   const body = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(F.x), V(F.y), V(F.z)));
   const outlined = (art.ink ?? 1) > 0;

@@ -18,7 +18,7 @@ import { cross } from '../solid/sculpt.ts';
 import { tailor } from '../tailor.ts';
 import { dressedArt, wearing } from '../wear.ts';
 import { SLEEVE } from '../bands.ts';
-import { armOf, garment, handOf, onBody, outOf, rectangle, scarf, scarfLine, type Pattern, type Style } from './shape.ts';
+import { armOf, garment, HEM, handOf, onBody, outOf, rectangle, scarf, scarfLine, type Pattern, type Style } from './shape.ts';
 import { Simulation, type Hold } from './solver.ts';
 
 /** A plain piece of cloth instead of something from the wardrobe. */
@@ -911,6 +911,7 @@ export class Held {
       return;
     }
     const s = p.sheet!;
+    const B = beanOf(b);
     const over = this.overHead(f);
     const up = over ? this.above.at(f) : 0;
     const fore = over ? this.ahead.at(f) : 0;
@@ -918,6 +919,14 @@ export class Held {
     for (let j = 0; j < s.nv; j++) for (let i = 0; i < s.nu; i++) {
       const k = j * s.nu + i;
       const q: Vec3 = [c.rest[k * 3], c.rest[k * 3 + 1], c.rest[k * 3 + 2]];
+      if (s.h[0] >= 0 && j < HEM.length) {
+        // Without tails the hem goes round the lower edge of the body, as worn shirts do.
+        const e = B.spot(s.az[i], Math.max(0.004, s.h[j]), 0.003);
+        const w = clamp(1 - Math.abs(up) / 0.06, 0, 1) * clamp(1 - fore / 0.06, 0, 1);
+        q[0] += (e[0] - q[0]) * w;
+        q[1] += (e[1] - 0.003 * (1 - j / HEM.length) - q[1]) * w;
+        q[2] += (e[2] - q[2]) * w;
+      }
       if (Math.abs(up) > 1e-4 || fore > 1e-4) {
         // Lifted, and wide enough for the head where it passes it.
         const y = q[1] + up;
@@ -930,7 +939,7 @@ export class Held {
         const wide = Math.max(d, need);
         const lifted: Vec3 = [(q[0] / d) * wide, y, (q[2] / d) * wide + fore];
         const at = [0, 1, 2].map((n) => F.at[n] + F.x[n] * lifted[0] * F.fat + F.y[n] * lifted[1] * F.tall + F.z[n] * lifted[2] * F.fat) as Vec3;
-        pull(k, y < -0.04 && fore < 0.01 ? body(lifted) : at, on * 0.92);
+        pull(k, y < -0.04 && fore < 0.01 ? body(lifted) : at, on > 0.97 ? 1 : on * 0.92);
         continue;
       }
       const w = over ? on : clamp((on * 1.25 - order[i]) / 0.25, 0, 1);
