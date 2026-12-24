@@ -253,6 +253,18 @@ defineGear('howdah', {
     const W = s.half * 0.72;
     const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, paint: LoftPaint) => o.sheet((u, v) => onBone(b, lerp(x0, x1, u), y1, lerp(z0, z1, v)), (u, v) => onBone(b, lerp(x0, x1, u), y0, lerp(z0, z1, v)), 3, 3, paint);
     const m = pose.size;
+    // Bolsters fill the room between the flat seat and the round back.
+    for (const k of [1, -1] as const) {
+      const pad = [-1, -0.6, 0, 0.6, 1].map((q): Hoop => {
+        const r = trunkAt(pose, 0.5 + (q * L) / (pose.build.length * m));
+        const skin = skinAt(r, 0.5 - k * 0.13, 0).at;
+        const over = onBone(b, k * W * 0.78, 0.03 * m, q * L);
+        const mid = lerp3(skin, over, 0.5);
+        const half = Math.hypot(...sub(over, skin)) / 2 + 0.03 * m;
+        return { c: mid, x: mul(b.x, 0.12 * m), u: mul(b.y, half) };
+      });
+      o.tube(pad, 10, { color: tone(g.color, -0.18) }, [0.03 * m, 0.03 * m]);
+    }
     box(-W, W, 0, 0.12 * m, -L, L, { color: g.accent });
     for (const k of [1, -1]) box(k * W - 0.015 * m, k * W + 0.015 * m, 0.3 * m, 0.34 * m, -L, L, { color: g.color });
     box(-W, W, 0.4 * m, 0.44 * m, -L - 0.015 * m, -L + 0.015 * m, { color: g.color });

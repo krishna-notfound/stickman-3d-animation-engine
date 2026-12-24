@@ -3,6 +3,7 @@ import type { AnimalPose } from '../pose.ts';
 import type { Point } from '../creature.ts';
 import { mergeAnimal, ringAt, young, type AnimalChanges, type AnimalPart } from '../design.ts';
 import { Hoofed } from '../families.ts';
+import { defineGait } from '../gaits.ts';
 import { onBone, spin } from '../pose.ts';
 import { add, lerp, lerp3, mul, norm, ramp, sub, type Vec3 } from '../../math.ts';
 import { tone } from '../../solid/sculpt.ts';
@@ -58,6 +59,9 @@ export const AFRICAN_ELEPHANT = ELEPHANT.extend({
 
 export const ELEPHANT_CALF = young(ELEPHANT, 0.12).extend({ kind: 'elephant calf', coat: { color: tone('#8d929f', 0.12), belly: '#aab0bd', ears: '#969ba9' }, parts: { tusks: null, domes: domes(tone('#8d929f', 0.12)) } });
 
+/** The walk of something heavy: long, level, the feet just off the ground. */
+defineGait('plod', { liftF: 0.055, liftH: 0.04, bob: [2, 0.006, 0.1], nod: [2, 0.035, 0.42], roll: 0.035 }, 'walk');
+defineGait('hurry', { liftF: 0.085, liftH: 0.06 }, 'amble');
 const JOINTS = 11;
 interface NoseMove { t: number; in: number; until: number; out: number; /** A point for the tip, or how far it curls up: 1 is over the head. */ to?: (f: number) => Vec3; curl?: number }
 
@@ -66,7 +70,7 @@ export class Elephant extends Hoofed {
   static design: AnimalChanges = ELEPHANT;
   voice = 'trumpet';
   energy = 0.6;
-  gaits: Hoofed['gaits'] = { walk: 'walk', trot: 'amble', canter: 'amble', run: 'amble' };
+  gaits: Hoofed['gaits'] = { walk: 'plod', trot: 'hurry', canter: 'hurry', run: 'hurry' };
   private nose: NoseMove[] = [];
 
   /** Bring the tip of the trunk to a point and keep it there until `until`. */

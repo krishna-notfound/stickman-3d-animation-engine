@@ -58,9 +58,11 @@ export const BeastRow: React.FC<{ kinds?: string[]; style?: FigureStyle; facing?
     return { list, wide: x, who: role('farmer', { at: [0.35, 0], facing: 0.3 }) };
   });
   const c = all.wide / 2;
+  const video = useVideoConfig();
+  const high = Math.max(tall, (all.wide + 0.3) * (video.height / video.width));
   return (
     <FigureSettings style={style}>
-      <Stage shots={[{ f: 0, pos: [c, tall * 0.62, 24], look: [c, tall * 0.45, 0] }]} fov={(2 * Math.atan(tall / 2 / 24) * 180) / Math.PI} span={9} wall="#efe6d6" floor="#e6cfae" fog={[60, 90]}>
+      <Stage shots={[{ f: 0, pos: [c, high * 0.62, 24], look: [c, high * 0.45, 0] }]} fov={(2 * Math.atan(high / 2 / 24) * 180) / Math.PI} span={Math.max(6, all.wide * 0.6)} focus={[c, 0.8, 0]} wall="#efe6d6" floor="#e6cfae" fog={[60, 90]}>
         <Figure actor={all.who} frame={f} />
         {all.list.map((a, i) => <Beast key={i} animal={a} frame={f} style={style} />)}
       </Stage>
