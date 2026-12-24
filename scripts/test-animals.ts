@@ -347,8 +347,22 @@ for (const [kind, make] of Object.entries(KINDS)) {
   }
   check(`${kind}: has a coat`, new Set(coatPixels(a.look)).size > 3, '');
 }
+// A fish has no feet: it has to arrive, without a jump, and its tail has to beat.
+{
+  const a = animal('fish', { facing: 0.4 });
+  const end = a.go([[0.6, 1.2], [1.5, 2]], 5);
+  const at = Array.from({ length: Math.ceil(end) + 6 }, (_, f) => a.pose(f));
+  const jump = Math.max(...at.slice(1).map((q, f) => dist(q.root, at[f].root)));
+  const last = at.at(-1)!.root;
+  const mid = Math.floor(end / 2);
+  const bend = (q: (typeof at)[number]) => { const [t, m, h] = [q.trunk[0].at, q.trunk[q.trunk.length >> 1].at, q.trunk.at(-1)!.at]; return (t[0] - m[0]) * (h[2] - m[2]) - (t[2] - m[2]) * (h[0] - m[0]); };
+  const beat = new Set(Array.from({ length: 26 }, (_, k) => Math.round(bend(at[mid - 13 + k]) * 4e5))).size;
+  check('fish: swims to its goal without a jump, and its body beats', dist([last[0], 0, last[2]], [1.5, 0, 2]) < 0.05 && jump < 0.12 && beat > 3, `fastest ${(jump * 1000).toFixed(0)} mm a frame, ${beat} different bends`);
+}
+/** Without feet. The snake is measured in test-beasts.ts, the fish above. */
+const NO_FEET = ['slither', 'swim'];
 // A gait that is not in ORDER would be used by an animal and tested by nobody.
-const unknown = Object.entries(KINDS).flatMap(([kind, make]) => Object.values(make().gaits as Record<string, string>).filter((g) => g in ANIMAL_GAITS && !(g in ORDER)).map((g) => `${kind}: ${g}`));
+const unknown = Object.entries(KINDS).flatMap(([kind, make]) => Object.values(make().gaits as Record<string, string>).filter((g) => g in ANIMAL_GAITS && !(g in ORDER) && !NO_FEET.includes(g)).map((g) => `${kind}: ${g}`));
 check('every gait an animal uses is tested', !unknown.length, unknown.join(', ') || `${Object.keys(ORDER).length} gaits`);
 void LEGS;
 console.log(`${quiet} more checks of other animals passed. See them with: node scripts/test-animals.ts all`);
