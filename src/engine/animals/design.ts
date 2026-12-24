@@ -84,7 +84,7 @@ export interface AnimalFace {
   /** Nostrils along the face, and their size. */
   nose?: readonly [place: number, size: number]; noseColor?: string;
   /** Beak: length, half height at its root and how much it is hooked. */
-  beak?: { long: number; high: number; hook?: number; color: string };
+  beak?: { long: number; high: number; hook?: number; /** Half width against the height: 0.72 is a pointed beak, 1.5 the bill of a duck. */ wide?: number; color: string };
   /** Big dark nose tip of dogs and cats: half width. */
   tip?: number;
 }

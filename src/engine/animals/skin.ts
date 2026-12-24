@@ -400,7 +400,7 @@ function drawBeak(o: Loft, pose: AnimalPose, d: AnimalDesign): void {
   const hook = b.hook ?? 0.2;
   const half = (B: Bone, up: number, down: number, long: number, bend: number, from: Vec3): Hoop[] => [0, 0.3, 0.6, 0.85, 1].map((t) => {
     const fat = Math.sqrt(Math.max(0.004, 1 - t ** 1.8));
-    return { c: add(from, add(mul(B.z, long * z * t * (1 - 0.18 * bend * t * t)), mul(B.y, -bend * long * z * 0.75 * t ** 2.4))), x: mul(B.x, b.high * z * 0.72 * fat), u: mul(B.y, up * b.high * z * fat), d: mul(B.y, down * b.high * z * fat) };
+    return { c: add(from, add(mul(B.z, long * z * t * (1 - 0.18 * bend * t * t)), mul(B.y, -bend * long * z * 0.75 * t ** 2.4))), x: mul(B.x, b.high * z * (b.wide ?? 0.72) * fat), u: mul(B.y, up * b.high * z * fat), d: mul(B.y, down * b.high * z * fat) };
   });
   const root = onBone(pose.head, 0, (ringAt(h.rings, 0.86)[0] - b.high * 0.15) * z, 0.86 * h.length * z);
   o.tube(half(pose.head, 1, 0.16, b.long, hook, root), 9, { color: b.color, ink: 0.7 });
