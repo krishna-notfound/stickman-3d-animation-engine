@@ -7,8 +7,10 @@ import { nearest } from '../custom.ts';
 import { add, clamp, EASE, forwardOf, lerp, lerp3, mul, ramp, rightOf, sub, wrapPi, type EaseName, type Vec3 } from '../math.ts';
 import { mergeAnimal, young, type AnimalChanges, type AnimalDesign, type AnimalFaceState, type FinishedAnimal } from './design.ts';
 import { ANIMAL_GAITS, LEGS, mixGaits, type AnimalGait, type AnimalGaitName, type LegName } from './gaits.ts';
-import { gearNames, gearOf } from './gear.ts';
-import type { AnimalPose, Bone } from './pose.ts';
+import { gearNames, gearOf, trunkAt } from './gear.ts';
+import { skinAt, stationAt, type AnimalPose } from './pose.ts';
+import { onHead } from './skin.ts';
+import { rideOn, type Ride, type RideOptions } from './ride.ts';
 import { makePace, makeWay, paceAt, speedAt, type P2, type Pace, type Way } from './track.ts';
 
 /** Every channel can be keyed directly. Angles are radians, distances are metres of a grown animal. */
@@ -55,10 +57,16 @@ interface Go { kind: 'go'; t0: number; t1: number; way: Way; pace: Pace; gait: A
 interface Jump { s: number; long: number; high: number; t0: number; t1: number }
 interface Turn { kind: 'turn'; t0: number; t1: number; at: P2; from: number; to: number }
 interface Leap { kind: 'leap'; t0: number; t1: number; go: number; land: number; a: P2; b: P2; from: number; to: number; y0: number; y1: number; top: number }
-type Move = Go | Turn | Leap;
+/** Through the air: `pos` is where the feet would stand, also after landing on something that moves, such as a hand. */
+export interface Fly { kind: 'fly'; t0: number; t1: number; pos: (t: number) => Vec3; yaw: (t: number) => number; /** Still in the air at its end, circling. */ open?: boolean; perch: boolean }
+type Move = Go | Turn | Leap | Fly;
 /** A foot that leaves its place for a while: `at` is in the frame of its end of the body, or in the world. */
 export interface FreeFoot { leg: LegName; t: number; in: number; until: number; out: number; /** Left, up and forward from below the joint, in metres of a grown animal; `y` is the height above the ground. */ at: (f: number) => Vec3; pitch: number; world?: boolean }
 interface Reach { t: number; in: number; until: number; out: number; at: (f: number) => Vec3 }
+export const SPOTS = ['neck', 'shoulder', 'back', 'flank', 'rump', 'belly', 'udder', 'chest', 'forehead', 'cheek', 'muzzle', 'tail'] as const;
+export type AnimalSpot = (typeof SPOTS)[number];
+/** One time of a foot on the ground: from the frame it touches until the frame it leaves. */
+export interface AnimalStep { leg: LegName; frame: number; until: number; at: Vec3; dir: Vec3; load: number; size: [halfLength: number, halfWidth: number]; kind: string }
 export type AnimalSound = { frame: number; kind: string; until: number };
 
 export interface AnimalOptions {
@@ -96,6 +104,11 @@ export function animalDesign(type: { name: string; design?: AnimalChanges }): Fi
 }
 
 const G = (9.8 / 900) * 0.8;
+/** Places round a point, evenly spread, for feeling the ground below a part of the body. */
+const AROUND = Array.from({ length: 22 }, (_, i) => [Math.sin(i * 2.399963) * 0.46 * Math.sqrt((i + 1) / 22), Math.cos(i * 2.399963) * 0.46 * Math.sqrt((i + 1) / 22)] as const);
+
+/** Where somebody or something holds a small animal: under its body, and the way it looks. */
+export interface Hold { from: number; until: number; at: (t: number) => { at: Vec3; yaw: number; pitch?: number; roll?: number } }
 
 export abstract class Creature {
   static design: AnimalChanges | undefined = undefined;
@@ -173,7 +186,10 @@ export abstract class Creature {
 
   // ---------------------------------------------------------------- low level
 
+  /** Counts changes, so that riders can follow later ones. */
+  version = 0;
   protected touch(): this {
+    this.version++;
     this.poses.clear();
     this.falls = null;
     return this;
@@ -223,8 +239,9 @@ export abstract class Creature {
   /** Frames per stride and speed of a gait for this body, in metres per frame. */
   protected tempo(g: AnimalGait): { frames: number; speed: number } {
     const b = this.look.build;
-    const frames = g.frames * Math.sqrt((b.withers * this.size) / 0.95);
-    return { frames, speed: (2 * b.reach * this.size) / (g.down * frames) };
+    // Small animals are quick, but not quicker than thirty pictures a second can show.
+    const frames = Math.max(g.frames * Math.sqrt((b.withers * this.size) / 0.95), 5.5 + g.frames * 0.14);
+    return { frames, speed: (2 * b.reach * (g.far ?? 1) * this.size) / (g.down * frames) };
   }
   private last(): Move | undefined {
     return this.moves[this.moves.length - 1];
@@ -391,6 +408,33 @@ export abstract class Creature {
 
   // ---------------------------------------------------------------- where it is
 
+  private holds: Hold[] = [];
+  /** Somebody carries it: it hangs in their arms instead of standing. */
+  heldBy(h: Hold): this {
+    this.holds.push(h);
+    return this.touch();
+  }
+  protected holdAt(t: number): Hold | undefined {
+    return this.holds.find((h) => t >= h.from && t < h.until);
+  }
+  /** Be somewhere else from a frame on, unseen: after being carried, or out of a box. */
+  placeFrom(t: number, at: [number, number], yaw: number): this {
+    this.moves.push({ kind: 'turn', t0: t, t1: t, at, from: yaw, to: yaw });
+    return this.touch();
+  }
+  /** Add a flight. Birds use this. */
+  protected fly(m: Omit<Fly, 'kind'>): number {
+    this.moves.push({ kind: 'fly', ...m });
+    this.touch();
+    return m.t1;
+  }
+  protected flightAt(t: number): Fly | undefined {
+    const m = this.moveAt(t);
+    return m?.kind === 'fly' ? m : undefined;
+  }
+  protected freeFrom(t: number, what: string): number {
+    return this.checkFree(t, what);
+  }
   private moveAt(t: number): Move | undefined {
     let m: Move | undefined;
     for (const q of this.moves) if (q.t0 <= t) m = q;
@@ -399,6 +443,8 @@ export abstract class Creature {
   }
   /** A place `ahead` metres before the middle of the body, on the way it goes. */
   protected placeAt(t: number, ahead = 0): { x: number; z: number; yaw: number } {
+    const held = this.holdAt(t);
+    if (held) { const h = held.at(t); const f = forwardOf(h.yaw); return { x: h.at[0] + f[0] * ahead, z: h.at[2] + f[2] * ahead, yaw: h.yaw }; }
     const straight = (x: number, z: number, yaw: number) => {
       const f = forwardOf(yaw);
       return { x: x + f[0] * ahead, z: z + f[2] * ahead, yaw };
@@ -410,6 +456,10 @@ export abstract class Creature {
       const u = clamp((t - m.go) / (m.land - m.go), 0, 1);
       return straight(lerp(m.a[0], m.b[0], u), lerp(m.a[1], m.b[1], u), m.from);
     }
+    if (m.kind === 'fly') {
+      const p = m.pos(t);
+      return straight(p[0], p[2], m.yaw(t));
+    }
     let s = paceAt(m.pace, Math.min(t - m.t0, m.pace.frames)) + ahead;
     let w: Go = m;
     while (s > w.way.long && w.next) [s, w] = [s - w.way.long, w.next];
@@ -420,6 +470,7 @@ export abstract class Creature {
   speedAt(t: number): number {
     const m = this.moveAt(t);
     if (m?.kind === 'go') return t <= m.t1 ? speedAt(m.pace, t - m.t0) : 0;
+    if (m?.kind === 'fly' && (t < m.t1 || m.open)) { const [a, b] = [m.pos(t - 0.5), m.pos(t + 0.5)]; return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); }
     return 0;
   }
   /** How it goes at this moment: the gait, how much of it, and the moment of the stride. */
@@ -429,7 +480,7 @@ export abstract class Creature {
     if (!m || t > m.t1 + 12) return rest;
     const fade = 1 - ramp(t, m.t1 - 4, m.t1 + 8);
     if (m.kind === 'turn') return { g: this.gaitNamed(this.gaits.walk), k: 0.4 * ramp(t, m.t0, m.t0 + 5) * fade, phase: rest.phase };
-    if (m.kind === 'leap') return rest;
+    if (m.kind !== 'go') return rest;
     const { g } = this.goGait(m, t);
     const v = m.next && t >= m.t1 ? 1 : clamp(speedAt(m.pace, clamp(t - m.t0, 0, m.pace.frames)) / Math.max(1e-6, m.speed), 0, 1.1);
     return { g, k: Math.min(1, v * 1.25), phase: rest.phase };
@@ -459,12 +510,15 @@ export abstract class Creature {
     for (const m of this.moves) {
       const g = groups[groups.length - 1];
       const p = g?.[g.length - 1];
-      if (p && m.kind !== 'leap' && p.kind !== 'leap' && m.t0 - p.t1 <= 1.01) g.push(m);
+      const air = (q: Move) => q.kind === 'leap' || q.kind === 'fly';
+      if (p && !air(m) && !air(p) && m.t0 - p.t1 <= 1.01) g.push(m);
       else groups.push([m]);
     }
     groups.forEach((group, i) => {
       const until = groups[i + 1]?.[0].t0 ?? Infinity;
-      if (group[0].kind === 'leap') this.planLeap(group[0], out);
+      const m = group[0];
+      if (m.kind === 'leap') this.planLeap(m, out);
+      else if (m.kind === 'fly') for (const leg of this.legs) out[leg].push({ leg, lift: m.t0, land: m.open ? 1e6 : m.t1, ...this.homeOf(leg, m.t1), high: 0.05 });
       else this.planSteps(group as (Go | Turn)[], out, until);
     });
     return out;
@@ -535,9 +589,17 @@ export abstract class Creature {
       let first = true;
       let lift = 0;
       let hold = false;
+      let forced = false;
+      const far = 1.32 * this.look.build.reach * this.size;
+      /** How far the body has gone beyond a foot on the ground. */
+      const behind = (t: number, g: AnimalGait) => {
+        const p = this.placeAt(t, (leg[1] === 'F' ? 0.5 : -0.5) * this.look.build.length * this.size);
+        const e = list[list.length - 1].at;
+        return ((p.x - e[0]) * Math.sin(p.yaw) + (p.z - e[2]) * Math.cos(p.yaw)) / (g.far ?? 1);
+      };
       const land = (t: number, g: AnimalGait) => {
-        // The middle of the time on the ground is when the body stands right over the foot.
-        const mid = Math.min(t + (g.down * this.tempo(g).frames) / 2, T1);
+        // The body stands right over the foot a little before the middle of its time on the ground: it reaches further back than forward.
+        const mid = Math.min(t + g.down * this.tempo(g).frames * 0.44, T1);
         list.push({ leg, lift, land: t, ...this.homeOf(leg, mid), high: 0 });
         down = true;
         first = false;
@@ -548,8 +610,17 @@ export abstract class Creature {
         const g = gaitOf(Math.min(t, T1));
         const c = phase[s] - g.lands[i];
         const share = c - Math.floor(c);
+        if (forced && share >= g.down) forced = false;
         if (down) {
-          if (share < g.down) hold = false;
+          if (share < g.down) {
+            hold = false;
+            // When the rhythm changes, a foot may be left behind: then it lifts early.
+            if (s % 2 === 0 && share > g.down * 0.5 && t < T1 - 3 && t - list[list.length - 1].land > 2 && behind(t, g) > far) {
+              lift = t;
+              down = false;
+              forced = true;
+            }
+          }
           else if (t < T1 - 3 && !hold) {
             const rest = ((1 - share) / Math.max(1e-6, rateOf(t))) ;
             if (first && s === 0 && rest < 5) hold = true;
@@ -558,7 +629,7 @@ export abstract class Creature {
               down = false;
             }
           }
-        } else if (share < g.down * 0.9 && t - lift > 2.5) land(t, g);
+        } else if (!forced && share < g.down * 0.9 && t - lift > 2.5) land(t, g);
         else if (t >= until - 1) land(until - 1, g);
         if (down && t > T1 + 1) break;
       }
@@ -570,7 +641,7 @@ export abstract class Creature {
       const l = out[leg][out[leg].length - 1];
       const home = this.homeOf(leg, T1);
       const off = Math.hypot(l.at[0] - home.at[0], l.at[2] - home.at[2]);
-      if (off < 0.035 * this.size) continue;
+      if (off < 0.035 * this.size * this.look.build.withers) continue;
       const lift = Math.max(l.land + 1, free);
       if (lift + 9 > until - 1) continue;
       out[leg].push({ leg, lift, land: lift + 8, ...home, high: 0 });
@@ -608,8 +679,38 @@ export abstract class Creature {
     const all = this.legs.flatMap((l) => this.footfalls(l)).filter((e) => e.land >= from && e.land <= until && e.land > -1e5);
     return all.map((e) => ({ frame: e.land, at: e.at, dir: [0, 1, 0] as Vec3, power: clamp(0.12 + this.speedAt(e.land) * 2.2 * this.size + e.high, 0.1, 0.75), kind: 'step' as const, by: e.leg })).sort((a, b) => a.frame - b.frame);
   }
+  /** Weight in kilograms, worked out from the size of the trunk. */
+  get weight(): number {
+    const b = this.look.build;
+    const t = b.trunk;
+    let v = 0;
+    for (let i = 1; i < t.length; i++) v += (t[i][0] - t[i - 1][0]) * b.length * Math.PI * ((t[i][2] + t[i - 1][2]) / 2) * ((t[i][3] + t[i - 1][3] + t[i][4] + t[i - 1][4]) / 4);
+    return Math.round(v * 1250 * this.size ** 3);
+  }
+  /**
+   * The footsteps as data, for ground that gives way, dust and sound: every time a foot is on the ground between two frames.
+   * `at` is the middle of the foot, `dir` the way it points, `load` the most it carries in kilograms, `size` half its length and width in metres.
+   */
+  steps(from = 0, until = Infinity): AnimalStep[] {
+    const f = this.look.build.foot;
+    const s = f.size * this.size;
+    const size: [number, number] = f.kind === 'paw' ? [s * 1.15, s * 0.9] : f.kind === 'claw' ? [s, s * 0.7] : [s * 1.06, s];
+    const kg = this.weight + this.riders.length * 65;
+    return this.legs.flatMap((leg) => {
+      const list = this.footfalls(leg);
+      return list.map((e, i): AnimalStep => {
+        const leave = list[i + 1]?.lift ?? Infinity;
+        const { g, k } = this.gaitAt(e.land + 1);
+        // The shorter a foot is down, the more it carries at once; standing, each carries its quarter.
+        const push = (kg / this.legs.length) * lerp(1, Math.PI / 2 / (2 * g.down), Math.min(1, k)) * (e.high ? 1.8 : 1) * (this.legs.length > 2 ? (leg[1] === 'F' ? 1.15 : 0.85) : 1);
+        return { leg, frame: e.land, until: leave, at: e.at, dir: forwardOf(e.yaw), load: Math.round(push), size, kind: f.kind };
+      });
+    }).filter((e) => e.until >= from && e.frame <= until).sort((a, b) => a.frame - b.frame);
+  }
   /** Extra height of the forehand and the hindquarters in a jump, and how far the legs are folded. */
   protected airAt(t: number): { fore: number; hind: number; tuck: number; base: number | null } {
+    const held = this.holdAt(t);
+    if (held) { const y = held.at(t).at[1] - this.look.build.hip * this.size; return { fore: y + (this.look.build.hip - this.look.build.withers) * this.size, hind: y, tuck: 0, base: 0 }; }
     const m = this.moveAt(t);
     const none = { fore: 0, hind: 0, tuck: 0, base: null };
     if (!m) return none;
@@ -625,6 +726,7 @@ export abstract class Creature {
       const [a, b] = [arc(t + lead), arc(t - lead)];
       return { fore: a, hind: b, tuck: ramp(t, m.go, m.go + 6) * (1 - ramp(t, m.land - 6, m.land)), base: 0 };
     }
+    if (m.kind === 'fly') { const y = m.pos(t)[1]; return { fore: y, hind: y, tuck: 0, base: 0 }; }
     if (m.kind !== 'go') return none;
     for (const j of m.jumps) {
       const lead = Math.min(5, (j.t1 - j.t0) * 0.2);
@@ -638,14 +740,13 @@ export abstract class Creature {
   /** Height of the ground under a part of the body, softened so that steps do not make it jump. */
   protected level(x: number, z: number): number {
     if (this.flat) return 0;
-    const r = 0.16 * this.size;
     const here = this.ground(x, z);
-    let sum = here * 2;
-    for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r], [r * 2, 0], [-r * 2, 0], [0, r * 2], [0, -r * 2]]) {
-      const h = this.ground(x + a, z + b);
-      sum += Math.abs(h - here) > 0.45 ? here : h;
+    let sum = here;
+    for (const [a, b] of AROUND) {
+      const h = this.ground(x + a * this.size, z + b * this.size);
+      sum += Math.abs(h - here) > 0.6 ? here : h;
     }
-    return sum / 10;
+    return sum / (AROUND.length + 1);
   }
 
   // ---------------------------------------------------------------- attention, mood, voice
@@ -784,11 +885,93 @@ export abstract class Creature {
     const p = r.who.pose(t);
     return { L: p.armL.end, R: p.armR.end };
   }
+  /** Something outside changed what is drawn. */
+  changed(): this {
+    return this.touch();
+  }
+  /** The gait at a frame, how much of it, and the moment of the stride: for whoever moves with it. */
+  stride(t: number): { g: AnimalGait; k: number; phase: number } {
+    return this.gaitAt(t);
+  }
+  /** Height of the ground. */
+  floor(x: number, z: number): number {
+    return this.ground(x, z);
+  }
+
+  // ---------------------------------------------------------------- carrying people
+
+  /** Where somebody sits: 0 at the hips, 1 at the withers. The second rider sits behind the first. */
+  seatPlace(n = 0): number {
+    const worn = this.look.wear?.map((g) => gearOf(g.style).seat).filter((s) => !!s).pop();
+    const bare = this.has('saddle') || worn ? worn!.place : 0.58;
+    return bare - n * (0.33 / (this.look.build.length * this.size));
+  }
+  /** How far the seat lies above the back, in metres. */
+  get seatHigh(): number {
+    return Math.max(0, ...(this.look.wear ?? []).map((g) => gearOf(g.style).seat?.high ?? 0)) * this.size;
+  }
+  get stirrups(): boolean {
+    return !!this.look.wear?.some((g) => gearOf(g.style).stirrups);
+  }
+  /** The seat: the point that carries the rider, the way it faces, and up. */
+  seat(t: number, n = 0): { at: Vec3; dir: Vec3; up: Vec3 } {
+    const s = trunkAt(this.pose(t), this.seatPlace(n));
+    const high = n ? Math.min(this.seatHigh, 0.02 * this.size) : this.seatHigh;
+    return { at: add(s.at, mul(s.y, s.up + high)), dir: s.z, up: s.y };
+  }
+  /** Where the hands hold the reins: above the withers, giving with the neck. */
+  reins(t: number): { L: Vec3; R: Vec3; at: Vec3; dir: Vec3 } {
+    const p = this.pose(t);
+    const s = this.seat(t);
+    const ahead = clamp((this.speedAt(t) / this.size - 0.17) / 0.07, 0, 1);
+    const neck = stationAt(p.neck, 2.6);
+    const over = add(neck.at, mul(neck.y, neck.up + 0.055));
+    const lap = add(s.at, add(mul(s.dir, 0.3), mul(s.up, 0.2)));
+    const at = lerp3(lap, over, 0.25 + 0.6 * ahead);
+    const x = p.withers.x;
+    return { L: add(at, mul(x, 0.055)), R: add(at, mul(x, -0.055)), at, dir: s.dir };
+  }
+  /**
+   * A point on the coat to touch, with the direction out of it: `neck shoulder back flank rump belly chest forehead cheek muzzle udder tail`.
+   * `slide` moves along the hair, from -1 to 1: for stroking and brushing.
+   */
+  spot(t: number, name: AnimalSpot, side: 'L' | 'R' = 'L', slide = 0): { at: Vec3; out: Vec3 } {
+    const p = this.pose(t);
+    const k = side === 'L' ? 1 : -1;
+    const n = p.neck.length - 1;
+    const on = (place: number, v: number, far = 0.16) => skinAt(trunkAt(p, place - slide * far), v);
+    switch (name) {
+      case 'neck': return skinAt(stationAt(p.neck, n * (0.45 - slide * 0.24)), 0.5 - k * 0.2);
+      case 'shoulder': return on(0.95, 0.5 - k * 0.2, 0.1);
+      case 'back': return on(0.55, 0.5 - k * 0.04, 0.24);
+      case 'flank': return on(0.45, 0.5 - k * 0.21, 0.26);
+      case 'rump': return on(0, 0.5 - k * 0.13, 0.13);
+      case 'belly': return on(0.5, 0.5 - k * 0.42);
+      case 'udder': return on(0.1, 0.5 - k * 0.44, 0.02);
+      case 'chest': return skinAt(p.trunk[p.trunk.length - 3], k * 0.03);
+      case 'forehead': return onHead(p, 0.24 + slide * 0.1, 0.5 - k * 0.02);
+      case 'cheek': return onHead(p, 0.36 + slide * 0.12, 0.5 - k * 0.27);
+      case 'muzzle': return onHead(p, 0.9, 0.5 - k * 0.04);
+      case 'tail': return { at: p.tail[2] ?? p.tail[0], out: [0, 1, 0] };
+      default: throw new Error(`There is no spot "${name}" on an animal. Use one of: ${SPOTS.join(', ')}.`);
+    }
+  }
+  /** A handful of mane, or the skin before the seat when there is none. */
+  grip(t: number, side: 'L' | 'R', n = 0): Vec3 {
+    const p = this.pose(t);
+    const k = side === 'L' ? 1 : -1;
+    if (n > 0) return skinAt(trunkAt(p, this.seatPlace(n) + 0.3), 0.5 - k * 0.08, 0.034).at;
+    return skinAt(stationAt(p.neck, 1.7), 0.5 - k * 0.045, 0.034 + 0.02 * this.size).at;
+  }
+  /** Take somebody on the back. Use `hero.ride(animal, from, until)`. */
+  carry(who: Actor, from: number, until: number, o?: RideOptions): Ride {
+    return rideOn(this, who, from, until, o);
+  }
+
   /** Does it wear this? */
   has(gear: string): boolean {
     return !!this.look.wear?.some((g) => g.style === gear);
   }
   static gear = gearNames;
 }
-export type { Bone };
 

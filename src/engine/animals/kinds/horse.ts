@@ -5,7 +5,7 @@ import { Hoofed } from '../families.ts';
 
 export const HORSE: AnimalDesign = {
   kind: 'horse',
-  size: 1,
+  size: 1.15,
   build: {
     hip: 0.95, withers: 0.95, length: 0.71,
     track: [0.115, 0.115],

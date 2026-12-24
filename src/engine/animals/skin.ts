@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { add, clamp, dot, lerp, lerp3, mul, norm, seeded, sub, type Vec3 } from '../math.ts';
 import { Sculpt, tone } from '../solid/sculpt.ts';
 import { coatColor, ringAt, type AnimalDesign, type AnimalPart, type BoneName } from './design.ts';
-import { gearOf } from './gear.ts';
+import { gearOf, trunkAt } from './gear.ts';
 import { COAT_ROWS, COAT_TALL, COAT_WIDE, Loft, type Hoop } from './loft.ts';
 import { boneAt, cross, onBone, skinAt, stationAt, turnBone, type AnimalLeg, type AnimalPose, type Bone, type Station } from './pose.ts';
 
@@ -327,6 +327,7 @@ function drawTail(o: Loft, pose: AnimalPose, d: AnimalDesign): void {
   const line = smoothLine(pose.tail, 2);
   const side = pose.hips.x;
   const color = d.coat.tail ?? d.coat.mane ?? tone(d.coat.color, -0.5);
+  if (t.fan || t.plume) return drawFeathers(o, pose, d);
   if (t.hair) {
     // A dock with long hair: narrow at the root, full in the middle, ending in a point.
     const full = (q: number) => share([t.thick[0], t.thick[1], t.thick[1] * 1.08, t.thick[2]], q) * z;
@@ -344,6 +345,84 @@ function drawTail(o: Loft, pose: AnimalPose, d: AnimalDesign): void {
     const dir = norm(sub(end, pose.tail[n - 1]));
     const len = t.length * t.tuft[0] * z;
     o.tube(along([0, 0.2, 0.5, 0.8, 1].map((q) => add(end, mul(dir, (q - 0.25) * len))), side, (q) => t.tuft![1] * z * (0.45 + 1.7 * q - 2 * q ** 3), (q) => t.tuft![1] * z * (0.45 + 1.7 * q - 2 * q ** 3)), 8, { color, ink: 0.8 });
+  }
+}
+
+/** Wings, folded on the back or spread, in two layers of feathers. */
+function drawWings(o: Loft, pose: AnimalPose, d: AnimalDesign): void {
+  const w = pose.build.wings;
+  if (!w || !pose.wings) return;
+  const z = pose.size;
+  const point = w.point ?? 0.3;
+  const { fold } = pose.wings;
+  const color = d.coat.wing ?? tone(d.coat.color, -0.12);
+  const feather = d.coat.feather ?? tone(color, -0.3);
+  for (const k of [1, -1] as const) {
+    const joints = smoothLine(pose.wings[k > 0 ? 'L' : 'R'], 5);
+    const n = joints.length - 1;
+    const B = pose.withers;
+    // Feathers hang back from an open wing, and down from a folded one.
+    const back = norm(lerp3(mul(B.z, -1), add(mul(B.y, -0.72), mul(B.z, -0.55)), fold));
+    const line = (u: number): Vec3 => { const x = clamp(u, 0, 1) * n; const i = Math.min(n - 1, Math.floor(x)); return lerp3(joints[i], joints[i + 1], x - i); };
+    const deep = (u: number) => w.chord * z * (0.82 + 0.3 * Math.sin(Math.PI * Math.min(1, u * 1.25))) * (1 - (0.35 + 0.6 * point) * Math.max(0, u - 0.45) ** 1.3 * 1.9) * (1 - 0.3 * fold);
+    const layer = (v0: number, v1: number, lift: number, thick: number, cut: number) => (off: number) => (u: number, v: number): Vec3 => {
+      const uu = 0.02 + u * 0.98;
+      const along_ = norm(sub(line(Math.min(1, uu + 0.05)), line(Math.max(0, uu - 0.05))));
+      const out = mul(norm(cross(along_, back)), k);
+      // The hem of long feathers has notches, deeper toward the tip.
+      const notch = v > 0.9 ? 1 - cut * (0.35 + 0.65 * u) * Math.abs(Math.sin(u * Math.PI * 7)) : 1;
+      const q = lerp(v0, v1, v) * notch;
+      const sweep = (1 - fold) * u * u * 0.12 * w.span * z * point;
+      const open = add(add(line(uu), add(mul(back, deep(uu) * q + sweep), mul(along_, v1 > 0.8 ? 0.16 * w.chord * z * q * u : 0))), mul(out, (lift + off * thick) * z * w.chord));
+      if (fold <= 0) return open;
+      // Folded, a wing lies on the side of the body and ends in a point above the tail.
+      const s = trunkAt(pose, lerp(0.98, -1.25, uu));
+      const shut = skinAt(s, 0.5 - k * lerp(0.075 + 0.02 * uu, lerp(0.29, 0.13, uu ** 1.5), q), (0.012 + lift * 0.06 + off * thick * 0.12) * z).at;
+      return fold >= 1 ? shut : lerp3(open, shut, fold);
+    };
+    const [f, c] = [layer(0.18, 1.12, -0.02, 0.05, 0.16), layer(0, 0.62, 0.02, 0.06, 0.05)];
+    o.sheet(f(1), f(0), 28, 4, { color: feather, ink: 0.7 });
+    o.sheet(c(1), c(0), 14, 3, { color, ink: 0.7 });
+  }
+}
+function drawBeak(o: Loft, pose: AnimalPose, d: AnimalDesign): void {
+  const b = d.face.beak;
+  if (!b) return;
+  const z = pose.size;
+  const h = pose.build.head;
+  const hook = b.hook ?? 0.2;
+  const half = (B: Bone, up: number, down: number, long: number, bend: number, from: Vec3): Hoop[] => [0, 0.3, 0.6, 0.85, 1].map((t) => {
+    const fat = Math.sqrt(Math.max(0.004, 1 - t ** 1.8));
+    return { c: add(from, add(mul(B.z, long * z * t * (1 - 0.18 * bend * t * t)), mul(B.y, -bend * long * z * 0.75 * t ** 2.4))), x: mul(B.x, b.high * z * 0.72 * fat), u: mul(B.y, up * b.high * z * fat), d: mul(B.y, down * b.high * z * fat) };
+  });
+  const root = onBone(pose.head, 0, (ringAt(h.rings, 0.86)[0] - b.high * 0.15) * z, 0.86 * h.length * z);
+  o.tube(half(pose.head, 1, 0.16, b.long, hook, root), 9, { color: b.color, ink: 0.7 });
+  const low = turnBone({ ...pose.head, at: root }, pose.jaw * 0.8);
+  o.tube(half(low, 0.1, 0.55, b.long * (0.86 - 0.3 * hook), hook * 0.25, root), 8, { color: tone(b.color, -0.14), ink: 0.6 });
+}
+/** The feathers of a tail: a fan, or the long curved ones of a rooster. */
+function drawFeathers(o: Loft, pose: AnimalPose, d: AnimalDesign): void {
+  const t = pose.build.tail;
+  const z = pose.size;
+  const [root, end] = [pose.tail[0], pose.tail[pose.tail.length - 1]];
+  const dir = norm(sub(end, root));
+  const B = boneAt(root, dir, pose.hips.y);
+  const long = t.length * z;
+  const color = d.coat.tail ?? d.coat.feather ?? tone(d.coat.color, -0.35);
+  if (t.fan) {
+    const at = (off: number) => (u: number, v: number): Vec3 => {
+      const x = (u - 0.5) * 2;
+      const wide = lerp(t.thick[0], t.fan!, v) * z;
+      return onBone(B, x * wide, off - 0.1 * wide * x * x, v * long * (1 - 0.14 * x * x - (v > 0.9 ? 0.07 * Math.abs(Math.sin(u * Math.PI * 5)) : 0)));
+    };
+    o.sheet(at(0.012 * z), at(-0.004 * z), 15, 4, { color, ink: 0.7 });
+  }
+  const n = t.plume ?? 0;
+  for (let i = 0; i < n; i++) {
+    const a = n > 1 ? i / (n - 1) - 0.5 : 0;
+    const len = long * (1.15 - 0.5 * Math.abs(a));
+    const line = [0, 0.33, 0.66, 1].map((q) => add(onBone(B, a * 0.32 * len * q, len * (0.62 * Math.sin(q * 2.1) - 0.2 * q * q - 0.35 * Math.abs(a) * q), len * 0.74 * q), mul(pose.lag, 0.4 * q * q)));
+    o.tube(along(smoothLine(line, 3), B.x, (q) => long * 0.05 * (0.6 + 1.2 * q - 1.6 * q ** 4), (q) => long * 0.1 * (0.6 + 1.2 * q - 1.7 * q ** 4)), 6, { color: i % 2 ? tone(color, 0.14) : color, ink: 0.6 });
   }
 }
 
@@ -385,10 +464,13 @@ export function drawAnimal(o: Loft, pose: AnimalPose, d: AnimalDesign, extra: { 
   const n = pose.trunk.length - 1;
   o.tube(pose.trunk.map((s, i) => hoop(s, i / n)), 22, { color: d.coat.color, coat: 'trunk' }, [pose.trunk[0].half * 0.3, pose.trunk[n].half * 0.3]);
   const m = pose.neck.length - 1;
-  o.tube(pose.neck.map((s, i) => hoop(s, i / m)), 16, { color: d.coat.color, coat: 'neck' });
+  // The root of the neck is drawn in, so that it grows out of the body without an edge.
+  o.tube(pose.neck.map((s, i) => { const k = i < 2 ? [0.7, 0.93][i] : 1; return hoop({ ...s, half: s.half * k, up: s.up * k, down: s.down * k }, i / m); }), 16, { color: d.coat.color, coat: 'neck' });
   drawHead(o, pose, d);
+  drawBeak(o, pose, d);
   drawEars(o, pose, d);
   drawMane(o, pose, d);
+  drawWings(o, pose, d);
   for (const l of pose.legs) drawLeg(o, pose, d, l);
   if (pose.tail.length > 1) drawTail(o, pose, d);
   if (pose.nose && pose.build.nose) {

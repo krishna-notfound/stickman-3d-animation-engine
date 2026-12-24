@@ -3,6 +3,7 @@ import type { AnimalOptions, Creature } from '../creature.ts';
 import { nearest } from '../../custom.ts';
 import * as K from './classes.ts';
 import { Horse } from './horse.ts';
+import { BIRDS } from './birds.ts';
 
 export * from './classes.ts';
 export * from './cattle.ts';
@@ -11,13 +12,14 @@ export * from './dogs.ts';
 export * from './cats.ts';
 export * from './hoofed.ts';
 export * from './small.ts';
+export * from './birds.ts';
 export * from './coats.ts';
 export { bell as bellShape, horns, locks, plate, tuft, through as lineThrough } from './bits.ts';
 export { yokeAt } from './finery.ts';
 
 type Kind = new (o?: AnimalOptions) => Creature;
 /** All kinds by name. Add your own with `defineAnimal`. */
-export const ANIMALS: Record<string, Kind> = { horse: Horse as Kind, ...K.KINDS };
+export const ANIMALS: Record<string, Kind> = { horse: Horse as Kind, ...K.KINDS, ...BIRDS };
 export const defineAnimal = (name: string, kind: Kind): string => ((ANIMALS[name] = kind), name);
 /** An animal by name: `animal('buffalo', { at: [1, 0], wear: ['bell'] })`. */
 export function animal(name: string, o: AnimalOptions = {}): Creature {

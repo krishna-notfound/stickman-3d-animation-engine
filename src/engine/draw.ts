@@ -567,7 +567,7 @@ export function brushFor(ctx: CanvasRenderingContext2D, w: { info: PartInfo }, o
   };
 }
 
-export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: Look, view: View, area: Area, o: { lightFrom?: number; art?: Art; /** Only the outline matters: for shadows. */ shadow?: boolean } = {}): void {
+export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: Look, view: View, area: Area, o: { lightFrom?: number; art?: Art; /** Only the outline matters: for shadows. */ shadow?: boolean; /** One leg alone, or everything but the legs: for riders, whose legs hang on both sides of the animal. */ only?: 'L' | 'R' | 'body' } = {}): void {
   const art = dressedArt(look, o.art);
   const INK = art.inkColor ?? INK_COLOR;
   const FAR = art.inkColor ? shade(art.inkColor, 0.25) : FAR_INK;
@@ -1585,9 +1585,13 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       drawWorn(w, half, brushFor(ctx, w, { R: M * scale, line, ink: INK, pose, look, turn: wrap(pose.torsoYaw - view.yaw), at: (az, h, off) => project(w.info.on(az, h, off)) }), project, hang);
     }
   };
+  if (o.only === 'L' || o.only === 'R') {
+    drawLeg(o.only);
+    return;
+  }
   bodyParts('behind');
   for (const s of arms) if (!handFront(s)) drawArm(s);
-  for (const s of legs) drawLeg(s);
+  if (!o.only) for (const s of legs) drawLeg(s);
   drawTorso();
   bodyParts('front');
   const over = pose.blanket;
