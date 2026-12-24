@@ -26,6 +26,8 @@ npm run catalogue               # after adding a role or a wearable
 | `shape.ts` | Head and body shapes shared by both styles, skirts, and drawing solid parts as 2D ink |
 | `tailor.ts` `wear.ts` `wardrobe.ts` | Tools for making clothes, layering, and the ready-made pieces |
 | `fight/` | Fights. `moves.ts` is the registry, `rig.ts` the body, `script.ts` is `fight()`, `mob.ts` one against many. Look with `node scripts/fight-strip.ts`, measure with `node scripts/fight-table.ts` |
+| `fight/blades/` | Weapons and fights with them. `weapons.ts` is the registry of things, `tool.ts` one weapon in time, `cuts.ts` cuts and parries. Look with `node scripts/blade-strip.ts`, measure with `node scripts/blade-table.ts` |
+| `fight/effects/` | Trails, sparks, dust, impacts, fire and energy: flat shapes, one mesh, drawn anew for every frame |
 | `custom.ts` | Registry of user-defined parts |
 | `Character.tsx` `Character3D.tsx` `Figure.tsx` `hands.tsx` | React components |
 | `presets/` | Ready-made characters. Optional: nothing in the core may import them |

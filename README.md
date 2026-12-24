@@ -81,6 +81,8 @@ The first drawing downloads a small browser, once.
 | [`Crowd`](src/examples/Crowd.tsx) | Thirty characters at once |
 | [`TwoStyles`](src/examples/TwoStyles.tsx) | One performance in 2D and 3D, side by side |
 | [`Duel`](src/examples/Duel.tsx) | A fight written as nine lines of plain words |
+| [`SwordDuel`](src/examples/SwordDuel.tsx) | Twenty seconds with swords: blades lock, one is lost, a stick has to do |
+| [`StaffAgainstFour`](src/examples/StaffAgainstFour.tsx) | A monk with a staff against four armed men |
 | [`MassFight`](src/examples/MassFight.tsx) | One against five, written by the engine |
 | [`Invented`](src/examples/Invented.tsx) | A one-eyed creature and a robot, made only from custom parts |
 
@@ -211,7 +213,18 @@ mob(hero, foes, { from: 0, seconds: 14, finish: 'ground punch' });
 
 Distance, footwork, contact, falling and getting up are looked after. You get back every hit with its frame, place, direction and power, for sparks, sound and camera.
 
-Full reference: [fights](.claude/skills/stick-character/references/fights.md)
+With weapons, and with sparks, dust and trails:
+
+```tsx
+const duel = fight(a, b, { from: 4, weapons: ['katana', 'talwar'], beats: ['b cut > a parry', 'b bind', 'a rising cut!! > b disarmed', 'a threatens', 'b gives up'] });
+// ...
+<Weapons of={duel} frame={f} />
+<FightEffects of={duel} frame={f} />
+```
+
+![Fights with weapons, in 2D and in 3D](docs/weapons.jpg)
+
+Full reference: [fights](.claude/skills/stick-character/references/fights.md), [weapons and effects](.claude/skills/stick-character/references/weapons.md)
 
 ## 2D or 3D
 

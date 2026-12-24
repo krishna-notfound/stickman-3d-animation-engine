@@ -19,6 +19,7 @@ Run every command from the folder with `package.json`. If `node_modules` is miss
 | Clothes or an accessory that do not exist | `defineWearable` | `references/wearables.md` |
 | Characters who do something | `npm run new -- Greeting scene`, then edit the acting | `references/acting.md` |
 | A fight: two people, a hero, one against many | `fight(a, b, ...)` or `mob(hero, foes, ...)` | `references/fights.md` |
+| Swords, sticks, bows, shields, whips; sparks, dust, fire | `weapons: [...]`, `<Weapons>`, `<FightEffects>` | `references/weapons.md` |
 | Several related characters, or a type with its own habits | A class | `references/classes.md` |
 | Something not human, new faces, walks or moves | `definePart`, `defineEyes`, `defineWalk`, `defineAction` | `references/custom.md` |
 
