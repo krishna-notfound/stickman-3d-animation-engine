@@ -192,18 +192,35 @@ export function lead(who: Actor, a: Walker, t: number, until: number, o: { hand?
   // Behind the hand that holds the rope, not behind the back.
   const side = k * 0.2;
   let from = t;
+  let ahead = false;
   if (o.stubborn) {
     const [s0, s1] = o.stubborn;
     if (s0 > t + 10) a.follow(who, t, s0, { gap, side });
     a.mood('angry', s0).pulse('front', s0, 0.1, 10, s1 - s0 - 10, 12).pulse('anchor', s0, -0.4, 10, s1 - s0 - 10, 12).pulse('shift', s0, -0.16, 10, s1 - s0 - 10, 12).pulse('neck', s0, -0.3, 10, s1 - s0 - 10, 12).pulse('face', s0, -0.45, 10, s1 - s0 - 10, 12);
-    who.pulse('lean', s0, -0.34, 10, s1 - s0 - 10, 10).pulse('crouch', s0, 0.09, 10, s1 - s0 - 10, 10);
+    // They lean away from the animal: forward when they walk before it, back when they look at it. Now and then they tug.
+    const [p, q] = [who.rootAt(s0), a.rootAt(s0)];
+    const f0 = forwardOf(who.bodyAt(s0).yaw);
+    ahead = f0[0] * (q[0] - p[0]) + f0[2] * (q[2] - p[2]) > 0;
+    who.pulse('lean', s0, ahead ? -0.34 : 0.4, 10, s1 - s0 - 10, 10).pulse('crouch', s0, 0.09, 10, s1 - s0 - 10, 10);
+    for (let f = s0 + 18; f < s1 - 14; f += 22) who.pulse('lean', f, ahead ? -0.1 : 0.1, 4, 1, 9);
     a.mood('calm', s1);
     from = s1;
   }
   const end = a.follow(who, from, until, { gap, side });
   who.hand(hand, t - 8, { right: 0.26 * k, up: 0.2, forward: -0.02 }, { frames: 8, until });
   const ring = (f: number) => onHead(a.pose(f), 0.62, 0, 0.012 * a.size).at;
-  return { hand, end: Math.max(end, until), rope: (f) => ropeBetween(who.handPoint(f, hand), ring(f), long, a.floor(0, 0) + 0.012) };
+  // While it refuses, the hand has taken up the slack: the rope is as long as the way, and the arm is stretched to the animal.
+  const [s0, s1] = o.stubborn ?? [Infinity, Infinity];
+  const pulls = (f: number) => (o.stubborn ? ramp(f, s0, s0 + 9) * (1 - ramp(f, s1, s1 + 14)) : 0);
+  if (o.stubborn) {
+    who.hand(hand, s0, { right: 0.2 * k, up: who.build.shoulder * 0.72, forward: ahead ? 0.4 : -0.34 }, { frames: 9, until: s1, out: 12 });
+    // Two hands, when they look at it.
+    if (ahead) who.hand(other(hand), s0 + 2, (f) => lerp3(who.bodyPoint(f, 0.2 * k, who.build.shoulder * 0.72, 0.4), ring(f), 0.14), { frames: 9, until: s1, out: 12 });
+  }
+  return { hand, end: Math.max(end, until), rope: (f) => {
+    const [h, r] = [who.handPoint(f, hand), ring(f)];
+    return ropeBetween(h, r, lerp(long, Math.min(long, dist(h, r) * 1.0004), pulls(f)), a.floor(0, 0) + 0.012);
+  } };
 }
 
 /** Carry a small animal in the arms: a puppy, a kid, a hen. It must be small enough: about 45 cm. Returns the frames of lifting and putting down. */
@@ -310,11 +327,12 @@ export function chase(a: Walker, who: Actor | Creature, t: number, until: number
   a.mood('angry', t);
   return a.follow(who, t, until, { gap: gap + a.look.build.length * a.size, every: 20 });
 }
-/** A bird comes and sits down on a hand, an arm or the head. The person holds it out in time. */
+/** A bird comes and sits down on a hand, an arm or the head. There is no room on a shoulder under these wide heads: take the arm. The person holds it out in time. */
 export function landOn(bird: Bird, who: Actor, t: number, o: { on?: 'hand' | 'arm' | 'head'; side?: Side; until?: number } = {}): number {
   const side = o.side ?? 'R';
   const k = side === 'R' ? 1 : -1;
   const on = o.on ?? 'hand';
+  if (!['hand', 'arm', 'head'].includes(on)) throw new Error(`landOn: a bird cannot sit on the ${String(on)}: these heads are wide and lie right over the shoulders. Use on: 'arm' (held out to the side, nearest to a shoulder), 'hand' or 'head'.`);
   if (on !== 'head') who.hand(side, t + 2, on === 'arm' ? { right: 0.62 * k, up: 0.4, forward: 0.12 } : { right: 0.36 * k, up: 0.4, forward: 0.3 }, { frames: 14, until: o.until });
   who.lookAt((f) => bird.headPoint(f), t);
   const land = bird.flyTo(perchOn(who, on, side), t);

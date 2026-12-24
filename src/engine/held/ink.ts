@@ -35,13 +35,30 @@ export function pictureOf(s: Surface, draw: (c: CanvasRenderingContext2D) => voi
   return v;
 }
 
-const tones = new Map<string, [string, string, string, string]>();
+const tones = new Map<number, Map<string, [string, string, string, string]>>();
 /** Deep shade, shade, plain and light. */
 function steps(color: string, shine: number): [string, string, string, string] {
-  const key = `${color}${shine}`;
-  let v = tones.get(key);
-  if (!v) tones.set(key, (v = [tone(color, -0.34), tone(color, -0.18), color, tone(color, 0.1 + 0.3 * shine)]));
+  let of = tones.get(shine);
+  if (!of) tones.set(shine, (of = new Map()));
+  let v = of.get(color);
+  if (!v) of.set(color, (v = [tone(color, -0.34), tone(color, -0.18), color, tone(color, 0.1 + 0.3 * shine)]));
   return v;
+}
+const rounds = new Map<string, string[]>();
+/** The eleven shades of a worn scarf, the same as `sketch` in `shape.ts` gives it. */
+function shades(color: string, shine: number): string[] {
+  const key = `${color}${shine}`;
+  let v = rounds.get(key);
+  if (!v) rounds.set(key, (v = Array.from({ length: 11 }, (_, i) => (i <= 6 ? tone(color, -0.27 * (1 - i / 6) ** 1.2) : tone(color, (0.12 + 0.4 * shine) * ((i - 6) / 4))))));
+  return v;
+}
+/** Between two colours, in eight steps. */
+function between(a: string, b: string, k: number): string {
+  k = Math.round(k * 8) / 8;
+  if (k <= 0) return a;
+  if (k >= 1) return b;
+  const [x, y] = [parseInt(a.slice(1), 16), parseInt(b.slice(1), 16)];
+  return `#${[16, 8, 0].map((n) => Math.round(((x >> n) & 255) * (1 - k) + ((y >> n) & 255) * k).toString(16).padStart(2, '0')).join('')}`;
 }
 /** The part of a triangle where a value given at its corners is below (or above) a limit. */
 function side(x: number[], y: number[], v: number[], limit: number, below: boolean): number[] {
@@ -55,7 +72,7 @@ function side(x: number[], y: number[], v: number[], limit: number, below: boole
   return out;
 }
 
-export interface Piece { /** Nearness to the eye. */ z: number; arm?: Side; /** A collar, belt or button on the cloth. */ raised?: boolean; draw: () => void; /** One plain shape: neighbours of the same colour are filled together. */ flat?: { p: number[]; color: string }; /** A bit of outline, and its width. */ line?: { p: number[]; width: number; color: string } }
+export interface Piece { /** Nearness to the eye. */ z: number; arm?: Side; /** A collar, belt or button on the cloth. */ raised?: boolean; /** Anything that is neither a plain shape nor a line. */ draw?: () => void; /** One plain shape: neighbours of the same colour are filled together. */ flat?: { p: number[]; color: string }; /** A bit of outline, and its width. */ line?: { p: number[]; width: number; color: string } }
 /**
  * Every visible bit of the cloth as a small drawing with its depth. The caller sorts them between body, head and hands.
  * `soft` 1 is loose cloth in folds, 0 lies on a body and is as flat as the clothes there.
@@ -91,6 +108,7 @@ export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { proj
     }
     const pic = s.uv && s.kind === 'sheet' && o.picture ? o.picture(s) : undefined;
     const count = s.idx.length / 3;
+    const arm = s.arm?.side;
     const face = new Int8Array(count);
     const at = new Int32Array(count).fill(-1);
     // Smooth directions at the points, so that a fold is one soft band of shade and not a row of triangles.
@@ -110,26 +128,30 @@ export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { proj
       if (own === '') continue;
       const seen = face[t] > 0;
       if (!s.open && !seen) continue;
-      const id = [s.idx[t * 3], s.idx[t * 3 + 1], s.idx[t * 3 + 2]];
-      const x = id.map((i) => q[i * 3]);
-      const y = id.map((i) => q[i * 3 + 1]);
+      const [i0, i1, i2] = [s.idx[t * 3], s.idx[t * 3 + 1], s.idx[t * 3 + 2]];
+      const [x0, y0, x1, y1, x2, y2] = [q[i0 * 3], q[i0 * 3 + 1], q[i1 * 3], q[i1 * 3 + 1], q[i2 * 3], q[i2 * 3 + 1]];
       const skin = s.skins[s.skin[t]];
-      const [deep, dark, plain, light] = steps(seen ? own ?? skin.color : s.lining, seen ? skin.shine : 0);
-      const v = id.map((i) => (seen ? glow[i] : -glow[i]));
-      const z = (q[id[0] * 3 + 2] + q[id[1] * 3 + 2] + q[id[2] * 3 + 2]) / 3 / o.m + (s.lift ? s.lift[id[0]] * (o.nearer([s.away![id[0] * 3], s.away![id[0] * 3 + 1], s.away![id[0] * 3 + 2]]) ? 1 : -1) : 0);
+      // The dark rim under a collar or pocket would come out between the folds where a fist bunches them.
+      const crush = s.crush && s.raised ? Math.max(s.crush[i0], s.crush[i1], s.crush[i2]) : 0;
+      if (crush > 0.4 && skin.ink === 0 && skin.color === o.ink) continue;
+      const tint = steps(seen ? own ?? skin.color : s.lining, seen ? skin.shine : 0);
+      const way = seen ? 1 : -1;
+      const [v0, v1, v2] = [way * glow[i0], way * glow[i1], way * glow[i2]];
+      const z = (q[i0 * 3 + 2] + q[i1 * 3 + 2] + q[i2 * 3 + 2]) / 3 / o.m + (s.lift ? s.lift[i0] * (o.nearer([s.away![i0 * 3], s.away![i0 * 3 + 1], s.away![i0 * 3 + 2]]) ? 1 : -1) : 0);
       at[t] = out.length;
       const textured = seen && own === null && pic;
       // Cloth that lies on a body is lit like the body.
       const k = o.shade * (seen && !s.raised ? o.soft : 1);
-      const all = [x[0], y[0], x[1], y[1], x[2], y[2]];
-      const [low, high] = [Math.min(...v), Math.max(...v)];
-      const add = (shape: number[], color: string) => { if (shape.length < 6) return; const p = grown(shape); out.push({ z, arm: s.arm?.side, raised: s.raised, flat: { p, color }, draw: () => paint(ctx, [p], color) }); };
+      const [low, high] = [Math.min(v0, v1, v2), Math.max(v0, v1, v2)];
+      const put = (shape: number[], color: string) => { if (shape.length >= 6) out.push({ z, arm, raised: s.raised, flat: { p: grown(shape), color } }); };
+      const all = () => [x0, y0, x1, y1, x2, y2];
+      const part = (limit: number, below: boolean) => side([x0, x1, x2], [y0, y1, y2], [v0, v1, v2], limit, below);
       if (textured) {
         out.push({ z, arm: s.arm?.side, raised: s.raised, draw: () => {
           cut(ctx, pic!, s, t, q);
           if (k < 0.3 || low >= 0.2) return;
           // The painting shows through its shade.
-          const p = side(x, y, v, 0.2, true);
+          const p = part(0.2, true);
           if (p.length < 6) return;
           ctx.beginPath();
           for (let i = 0; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
@@ -139,15 +161,27 @@ export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { proj
         } });
         continue;
       }
+      if (s.round && seen) {
+        // A scarf goes over into the worn one without a change of its shading.
+        const [ux, uy, uz] = [x1 - x0, y1 - y0, q[i1 * 3 + 2] - q[i0 * 3 + 2]];
+        const [vx, vy, vz] = [x2 - x0, y2 - y0, q[i2 * 3 + 2] - q[i0 * 3 + 2]];
+        const [nx, ny, nz] = [-(uy * vz - uz * vy), -(uz * vx - ux * vz), -(ux * vy - uy * vx)];
+        const glows = (nx * o.lit * 0.6 - ny * 0.55 + nz * 0.5) / (Math.hypot(nx, ny, nz) || 1);
+        const as = shades(skin.color, skin.shine)[o.shade < 0.05 ? 6 : Math.round(clamp((glows + 0.15) / 0.95, 0, 1) * 10)];
+        const mean = (v0 + v1 + v2) / 3;
+        const [deep, dark, plain, light] = tint;
+        put(all(), between(k < 0.3 ? plain : mean < -0.2 ? deep : mean < 0.2 ? dark : mean > 0.86 ? light : plain, as, s.round * 1.6));
+        continue;
+      }
       // A triangle that is all in the shade gets only that colour.
-      if (k < 0.3) add(all, plain);
-      else if (high < -0.2) add(all, deep);
-      else if (low > 0.86) add(all, light);
+      if (k < 0.3) put(all(), tint[2]);
+      else if (high < -0.2) put(all(), tint[0]);
+      else if (low > 0.86) put(all(), tint[3]);
       else {
-        add(all, high < 0.2 ? dark : plain);
-        if (high >= 0.2 && low < 0.2) add(side(x, y, v, 0.2, true), dark);
-        if (low < -0.2) add(side(x, y, v, -0.2, true), deep);
-        if (high > 0.86) add(side(x, y, v, 0.86, false), light);
+        put(all(), high < 0.2 ? tint[1] : tint[2]);
+        if (high >= 0.2 && low < 0.2) put(part(0.2, true), tint[1]);
+        if (low < -0.2) put(part(-0.2, true), tint[0]);
+        if (high > 0.86) put(part(0.86, false), tint[3]);
       }
     }
     if (o.line < 0.01) continue;
@@ -156,13 +190,15 @@ export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { proj
     for (let t = 0; t < count; t++) if (at[t] >= 0) for (let k = 0; k < 3; k++) { const i = s.idx[t * 3 + k]; top[i] = Math.max(top[i], out[at[t]].z); }
     // As wide as the line is: two rows of triangles.
     for (let r = 0; r < 2; r++) for (let t = 0; t < count; t++) if (at[t] >= 0) { const [a, b, c] = [s.idx[t * 3], s.idx[t * 3 + 1], s.idx[t * 3 + 2]]; const m = Math.max(top[a], top[b], top[c]); if (face[t] > 0 || s.kind !== 'tube') top[a] = top[b] = top[c] = m; }
-    const border = (t: number) => t < 0 || pic?.colors[t] === '';
-    for (let e = 0; e < s.edges.length; e += 4) {
-      const [i, j, t1, t2] = [s.edges[e] * 3, s.edges[e + 1] * 3, s.edges[e + 2] / 3, s.edges[e + 3] < 0 ? -1 : s.edges[e + 3] / 3];
-      const [b1, b2] = [border(t1), border(t2)];
-      if (b1 && b2) continue;
-      const [f1, f2] = [b1 ? 0 : face[t1], b2 ? 0 : face[t2]];
+    // 1 looks at us, -1 away, 0 is no cloth.
+    const seen = pic ? face.map((v, t) => (pic.colors[t] === '' ? 0 : v)) : face;
+    const E = s.edges;
+    for (let e = 0; e < E.length; e += 4) {
+      const f1 = seen[E[e + 2] / 3];
+      const f2 = E[e + 3] < 0 ? 0 : seen[E[e + 3] / 3];
       if (f1 === f2) continue;
+      const [b1, b2] = [f1 === 0, f2 === 0];
+      const [i, j, t1, t2] = [E[e] * 3, E[e + 1] * 3, E[e + 2] / 3, E[e + 3] < 0 ? -1 : E[e + 3] / 3];
       // The line belongs to the nearer of the two.
       const [z1, z2] = [b1 || at[t1] < 0 ? -1e9 : out[at[t1]].z, b2 || at[t2] < 0 ? -1e9 : out[at[t2]].z];
       if (Math.max(z1, z2) < -1e8) continue;
@@ -170,9 +206,10 @@ export function pieces(ctx: CanvasRenderingContext2D, list: Surface[], o: { proj
       const skin = s.skins[s.skin[z1 >= z2 ? t1 : t2]];
       if (skin.ink <= 0) continue;
       // The border of the cloth is a full line, a fold inside it a thin one.
-      const width = o.line * (s.raised ? (0.7 - 0.22 * o.soft) * skin.ink : s.kind === 'tube' || b1 || b2 ? skin.ink : 0.6);
+      const crush = s.crush ? Math.max(s.crush[i / 3], s.crush[j / 3]) : 0;
+      const width = (1 - (s.raised || b1 || b2 ? 0.45 : 0.9) * Math.round(crush * 4) / 4) * o.line * (s.raised ? (0.7 - 0.22 * o.soft) * skin.ink : s.kind === 'tube' || b1 || b2 ? skin.ink * (1 - 0.38 * (s.round ?? 0)) : 0.6);
       const p = [q[i], q[i + 1], q[j], q[j + 1]];
-      out.push({ z: z + 0.004, arm: s.arm?.side, raised: s.raised, line: { p, width, color: o.ink }, draw: () => strokes(ctx, [p], width, o.ink) });
+      out.push({ z: z + 0.004, arm: s.arm?.side, raised: s.raised, line: { p, width, color: o.ink } });
     }
   }
   // Pieces of one triangle keep their order.
@@ -213,21 +250,113 @@ function grown(p: number[]): number[] {
   }
   return out;
 }
-/** Draws sorted pieces. Neighbours of one colour go in one stroke of the brush, which is much quicker. */
+/** Which pieces lie wholly under nearer ones: most of the far side of a jacket. Looked at from near to far on a grid of points. */
+function covered(list: Piece[], box: Float64Array, x0: number, y0: number, x1: number, y1: number): Uint8Array {
+  const out = new Uint8Array(list.length);
+  // Points this far apart, in pixels: nearer than the thinnest thing that could show between them.
+  const STEP = Math.max(2, Math.sqrt(((x1 - x0) * (y1 - y0)) / 40000));
+  const W = Math.floor((x1 - x0) / STEP) + 2;
+  const full = new Uint8Array(W * (Math.floor((y1 - y0) / STEP) + 2));
+  for (let n = list.length - 1; n >= 0; n--) {
+    const { flat, line } = list[n];
+    if (!flat && !line) continue;
+    const i0 = Math.max(0, Math.floor((box[n * 4] - x0) / STEP));
+    const j0 = Math.max(0, Math.floor((box[n * 4 + 1] - y0) / STEP));
+    const i1 = Math.min(W - 1, Math.ceil((box[n * 4 + 2] - x0) / STEP));
+    const j1 = Math.ceil((box[n * 4 + 3] - y0) / STEP);
+    let seen = false;
+    for (let j = j0; j <= j1 && !seen; j++) for (let k = j * W + i0, e = j * W + i1; k <= e; k++) if (!full[k]) { seen = true; break; }
+    if (!seen) { out[n] = 1; continue; }
+    if (!flat) continue;
+    // The points inside this shape are taken now. It has no dents, so each row of points is one stretch.
+    const p = flat.p;
+    const m = p.length;
+    for (let j = j0; j <= j1; j++) {
+      const y = y0 + j * STEP;
+      let l = Infinity;
+      let r = -Infinity;
+      for (let a = m - 2, b = 0; b < m; a = b, b += 2) {
+        const ya = p[a + 1];
+        const yb = p[b + 1];
+        if (ya <= y === yb <= y) continue;
+        const x = p[a] + ((y - ya) / (yb - ya)) * (p[b] - p[a]);
+        if (x < l) l = x;
+        if (x > r) r = x;
+      }
+      if (r < l) continue;
+      for (let i = Math.ceil((l - x0) / STEP), e = Math.floor((r - x0) / STEP); i <= e; i++) full[j * W + i] = 1;
+    }
+  }
+  return out;
+}
+/** Draws in one go what has one colour and may be drawn together: a piece joins an earlier one of its colour when nothing drawn since then touches it. */
 export function drawPieces(ctx: CanvasRenderingContext2D, list: Piece[]): void {
-  for (let i = 0; i < list.length;) {
-    const l = list[i].line;
-    if (l) {
-      const same: number[][] = [];
-      while (i < list.length && list[i].line?.width === l.width) same.push(list[i++].line!.p);
-      strokes(ctx, same, l.width, l.color);
+  if (!list.length) return;
+  // Where every piece lies.
+  const box = new Float64Array(list.length * 4);
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (let n = 0; n < list.length; n++) {
+    const c = list[n];
+    const p = c.flat ? c.flat.p : c.line ? c.line.p : undefined;
+    if (!p) continue;
+    let l = p[0];
+    let r = l;
+    let t = p[1];
+    let b = t;
+    for (let i = 2; i < p.length; i += 2) {
+      const x = p[i];
+      const y = p[i + 1];
+      if (x < l) l = x; else if (x > r) r = x;
+      if (y < t) t = y; else if (y > b) b = y;
+    }
+    const wide = (c.line ? c.line.width / 2 : 0) + 1;
+    box[n * 4] = l -= wide; box[n * 4 + 1] = t -= wide; box[n * 4 + 2] = r += wide; box[n * 4 + 3] = b += wide;
+    if (l < x0) x0 = l;
+    if (t < y0) y0 = t;
+    if (r > x1) x1 = r;
+    if (b > y1) y1 = b;
+  }
+  const hidden = covered(list, box, x0, y0, x1, y1);
+  // Squares of the picture, each with the number of the last group that was drawn there.
+  const SIDE = 48;
+  const sx = (SIDE - 0.001) / Math.max(1, x1 - x0);
+  const sy = (SIDE - 0.001) / Math.max(1, y1 - y0);
+  const last = new Int32Array(SIDE * SIDE).fill(-1);
+  const groups: { color?: string; width?: number; shapes: number[][]; draw?: () => void }[] = [];
+  const open = new Map<string, number>();
+  // Lines have one colour, so their width is their name.
+  const ruled = new Map<number, number>();
+  for (let n = 0; n < list.length; n++) {
+    if (hidden[n]) continue;
+    const { flat, line, draw } = list[n];
+    const p = flat ? flat.p : line ? line.p : undefined;
+    if (!p) {
+      // A picture cut to size: it is drawn by itself, and nothing goes past it.
+      last.fill(groups.length);
+      groups.push({ shapes: [], draw });
       continue;
     }
-    const f = list[i].flat;
-    if (!f) { list[i++].draw(); continue; }
-    const same: number[][] = [];
-    while (i < list.length && list[i].flat?.color === f.color) same.push(list[i++].flat!.p);
-    paint(ctx, same, f.color);
+    const i0 = Math.floor((box[n * 4] - x0) * sx);
+    const j0 = Math.floor((box[n * 4 + 1] - y0) * sy);
+    const i1 = Math.floor((box[n * 4 + 2] - x0) * sx);
+    const j1 = Math.floor((box[n * 4 + 3] - y0) * sy);
+    let after = -1;
+    for (let j = j0; j <= j1; j++) for (let i = j * SIDE + i0, e = j * SIDE + i1; i <= e; i++) if (last[i] > after) after = last[i];
+    let g = (flat ? open.get(flat.color) : ruled.get(line!.width)) ?? -1;
+    if (g < after || g < 0) {
+      g = groups.length;
+      if (flat) { groups.push({ color: flat.color, shapes: [] }); open.set(flat.color, g); } else { groups.push({ color: line!.color, width: line!.width, shapes: [] }); ruled.set(line!.width, g); }
+    }
+    groups[g].shapes.push(p);
+    for (let j = j0; j <= j1; j++) for (let i = j * SIDE + i0, e = j * SIDE + i1; i <= e; i++) last[i] = g;
+  }
+  for (const g of groups) {
+    if (g.draw) g.draw();
+    else if (g.width !== undefined) strokes(ctx, g.shapes, g.width, g.color!);
+    else paint(ctx, g.shapes, g.color!);
   }
 }
 

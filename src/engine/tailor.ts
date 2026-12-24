@@ -261,8 +261,11 @@ export function tailor(w: Work) {
         const out = off + 0.012 + flare * v + fold;
         return [p[0] * (1 + out / d) * (1 + 0.3 * v), y, p[2] * (1 + out / d) - 0.01 * v];
       };
+      const [low, high] = [on(0, 0)[1], on(0, 1)[1]];
+      s.trail = { way: 'cape', top: lerp(low, high, 0.93), mid: (y) => { const h = (y - low) / (high - low); const v = (0.93 - h) / (0.93 - to); const p = body(Math.PI, Math.max(0.12, h), 0); return p[2] - 0.012 - flare * v; } };
       s.slab(at(0.007), at(lining ? 0 : -0.006), { color, ink: 0.9 }, 34, 14);
       if (lining) s.slab(at(-0.001), at(-0.009), { color: lining, ink: 0.6 }, 34, 14);
+      s.trail = undefined;
       return T;
     },
     /** A soft roll round the neck with one or two ends hanging in front. */
@@ -273,8 +276,11 @@ export function tailor(w: Work) {
       for (let i = 0; i < ends; i++) {
         const az = 0.42 - i * 0.7;
         const line = (a: number, b: number) => curve(9, (t) => body(az + 0.1 * t, lerp(0.92, 0.92 - length * (1 - i * 0.2), lerp(a, b, t)), 0.022));
+        const end = 0.92 - length * (1 - i * 0.2);
+        s.trail = { way: 'scarf', top: on(0, 0.92)[1], low: on(0, end)[1], az, line: (t) => body(az + 0.1 * t, lerp(0.92, end, t), 0.022), ring: (a) => body(a, 0.92, 0.022) };
         s.tube(line(0, 0.86), (t) => thick * (0.85 + 0.25 * t), { color, ink: 0.7 }, { flat: 0.45, up: [Math.sin(az), 0, Math.cos(az)] });
         s.tube(line(0.84, 1), thick * 1.12, { color: tip, ink: 0.7 }, { flat: 0.45, up: [Math.sin(az), 0, Math.cos(az)] });
+        s.trail = undefined;
       }
       return T;
     },

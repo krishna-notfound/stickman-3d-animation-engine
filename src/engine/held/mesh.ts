@@ -1,9 +1,9 @@
 /** Turns the points of held cloth into surfaces to draw, the same for both styles. */
 import type { Side } from '../actor.ts';
-import { lerp, norm, sub, type Vec3 } from '../math.ts';
+import { lerp, lerp3, mul, norm, sub, type Vec3 } from '../math.ts';
 import { cross, tone } from '../solid/sculpt.ts';
 import type { Held } from './held.ts';
-import { carried, scarfAt, type Pattern, type Sheet, type Style, type Tube } from './shape.ts';
+import { bunched, carried, scarfAt, type Pattern, type Sheet, type Style, type Tube } from './shape.ts';
 
 export interface Skin { color: string; ink: number; shine: number }
 /** One surface. `open` ones have two sides: the outer colour, and `lining` seen from behind. */
@@ -26,7 +26,11 @@ export interface Surface {
   arm?: { side: Side; go: number; /** The whole sleeve is on: it can be drawn like any worn sleeve. */ on: boolean };
   /** Lies on another surface: how far before it a point is drawn, and which way is out. */
   raised: boolean;
+  /** A scarf: how much it is worn, 0 to 1. Then it is shaded round, as the worn one. */
+  round?: number;
   lift?: Float32Array;
+  /** How much the cloth at each point is bunched up, 0 to 1. */
+  crush?: Float32Array;
   away?: Float32Array;
 }
 type Shape = Pick<Surface, 'idx' | 'edges' | 'skin' | 'uv' | 'grid'>;
@@ -89,7 +93,7 @@ function liftOf(mesh: { pieces: { v0: number; v1: number; ink: number }[] }, n: 
 
 const ROUND = 12;
 /** The skin of a sleeve or scarf. It is flat where it is empty and round where something fills it. */
-function tubeSkin(x: ArrayLike<number>, t: Tube, full: (i: number) => number, flatSide: Vec3, step: 1 | 2): Float32Array {
+function tubeSkin(x: ArrayLike<number>, t: Tube, full: (i: number) => number, flatSide: Vec3, step: 1 | 2, /** A scarf that is nearly worn: the way out of the chest where its end hangs, and how much. */ worn?: { out: Vec3; k: number }): Float32Array {
   const AROUND = step === 2 ? ROUND : 8;
   const rows = (t.n - 1) * step + 1;
   const line: Vec3[] = [];
@@ -102,6 +106,13 @@ function tubeSkin(x: ArrayLike<number>, t: Tube, full: (i: number) => number, fl
   // On an arm its top is round and covers the shoulder of the shirt.
   const cap = t.side ? full(0) : 0;
   if (cap > 0) { const d = norm(sub(line[0], line[1])); for (let k = 0; k < 3; k++) line[0][k] += d[k] * t.full[0] * 0.95 * cap; }
+  const hangs = worn ? Math.round((rows - 1) * 0.62) : rows;
+  if (worn) {
+    // The worn scarf is sewn with round tips, so its end reaches a little further down.
+    const ends = Math.max(1, rows - 1 - hangs);
+    const d = norm(sub(line[rows - 1], line[rows - 2]));
+    for (let r = hangs + 1; r < rows; r++) { const u = (r - hangs) / ends; for (let k = 0; k < 3; k++) line[r][k] += d[k] * 0.032 * worn.k * u * u; }
+  }
   let side: Vec3 = flatSide;
   for (let r = 0; r < rows; r++) {
     const dir = norm(sub(line[Math.min(rows - 1, r + 1)], line[Math.max(0, r - 1)]));
@@ -109,7 +120,14 @@ function tubeSkin(x: ArrayLike<number>, t: Tube, full: (i: number) => number, fl
     let n = sub(side, [dir[0] * dotOf(side, dir), dir[1] * dotOf(side, dir), dir[2] * dotOf(side, dir)]);
     if (Math.hypot(...n) < 0.05) n = cross(dir, Math.abs(dir[1]) > 0.8 ? [1, 0, 0] : [0, 1, 0]);
     side = norm(n);
-    const wide = cross(dir, side);
+    let deep = side;
+    if (worn && r > hangs) {
+      // And it lies flat on the chest.
+      const o = norm(sub(worn.out, mul(dir, dotOf(worn.out, dir))));
+      const u = worn.k * Math.min(1, (r - hangs) / 3);
+      deep = norm(lerp3(dotOf(side, o) < 0 ? mul(side, -1) : side, o, u));
+    }
+    const wide = cross(dir, deep);
     const u = r / step;
     const [a, b] = [Math.floor(u), Math.min(t.n - 1, Math.floor(u) + 1)];
     const mix = (l: number[]) => lerp(l[a], l[b], u - a);
@@ -119,7 +137,7 @@ function tubeSkin(x: ArrayLike<number>, t: Tube, full: (i: number) => number, fl
     const [w, d] = [lerp(mix(t.wide), mix(t.full), f) * tip * end, lerp(mix(t.flat), mix(t.deep ?? t.full), f) * tip * end];
     for (let i = 0; i < AROUND; i++) {
       const q = (i / AROUND) * Math.PI * 2;
-      for (let k = 0; k < 3; k++) pos[(r * AROUND + i) * 3 + k] = line[r][k] + wide[k] * Math.cos(q) * w + side[k] * Math.sin(q) * d;
+      for (let k = 0; k < 3; k++) pos[(r * AROUND + i) * 3 + k] = line[r][k] + wide[k] * Math.cos(q) * w + deep[k] * Math.sin(q) * d;
     }
   }
   return pos;
@@ -141,6 +159,8 @@ function build(h: Held, f: number, style: Style, front: Vec3, step: 1 | 2): Surf
   const AROUND = step === 2 ? ROUND : 8;
   const { pattern: p, x, inside, worn } = h.at(f, style);
   const out: Surface[] = [];
+  // In ink, folds that a fist bunches together get thinner lines, or they grow into one black spot.
+  const cells = p.sheet && style === '2d' && worn < 0.99 ? bunched(p.sheet, x) : undefined;
   const lining = p.lining || tone(p.color, -0.34);
   if (p.sheet) {
     const s = p.sheet;
@@ -166,12 +186,13 @@ function build(h: Held, f: number, style: Style, front: Vec3, step: 1 | 2): Surf
       }
       return { idx: new Uint32Array(idx), edges: edgesOf(idx), skin: new Uint8Array(idx.length / 3), uv, grid: { nu, nv, loop: s.loop, from } };
     });
-    out.push({ ...shape, kind: 'sheet', pos, open: true, skins: [{ color: p.color, ink: 1, shine: 0 }], lining, raised: false });
+    const crush = cells && Float32Array.from({ length: nu * nv }, (_, i) => cells[Math.min(s.nv - 1, Math.floor(Math.floor(i / nu) / step)) * s.nu + Math.min(s.nu - 1, Math.floor((i % nu) / step))]);
+    out.push({ ...shape, kind: 'sheet', pos, crush, open: true, skins: [{ color: p.color, ink: 1, shine: 0 }], lining, raised: false });
   }
   for (const [n, t] of p.tubes.entries()) {
     const go = t.side ? inside[t.side] : 0;
     const full = t.side ? (i: number) => { const s = (1 - go) * 1.03 + (t.reach! * i) / (t.n - 1); return go <= 0 ? 0 : Math.max(0, Math.min(1, (1.04 - s) * 9)); } : () => worn;
-    const pos = tubeSkin(x, t, full, front, step);
+    const pos = tubeSkin(x, t, full, front, step, !t.side && worn > 0 ? { out: h.outAt(f, 0.47), k: worn } : undefined);
     const rows = pos.length / 3 / AROUND;
     const shape = shapeOf(p, `tube${n}/${step}`, () => {
       const idx: number[] = [];
@@ -185,7 +206,7 @@ function build(h: Held, f: number, style: Style, front: Vec3, step: 1 | 2): Surf
       }
       return { idx: new Uint32Array(idx), edges: edgesOf(idx), skin: new Uint8Array(skin) };
     });
-    out.push({ ...shape, kind: 'tube', pos, open: true, skins: [{ color: p.color, ink: 0.95, shine: 0 }, { color: p.tip ?? p.color, ink: 0.95, shine: 0 }], lining: tone(p.color, -0.45), arm: t.side && go > 0.02 ? { side: t.side, go, on: go > 0.97 } : undefined, raised: false });
+    out.push({ ...shape, kind: 'tube', pos, open: true, skins: [{ color: p.color, ink: 0.95, shine: 0 }, { color: p.tip ?? p.color, ink: 0.95, shine: 0 }], lining: tone(p.color, -0.45), round: t.side ? undefined : worn, arm: t.side && go > 0.02 ? { side: t.side, go, on: go > 0.97 } : undefined, raised: false });
   }
   if (p.details && p.sheet) {
     const coarse = style === '2d';
@@ -197,8 +218,10 @@ function build(h: Held, f: number, style: Style, front: Vec3, step: 1 | 2): Surf
         const edges = mesh.pieces.flatMap((_, i) => Array.from(mesh.edges[i]));
         return { idx: mesh.idx, edges: new Int32Array(edges), skin };
       });
-      const { pos, away } = carried(p.details.bind(coarse), p.sheet, x);
-      out.push({ ...shape, kind: 'detail', pos, away, lift: liftOf(mesh, pos.length / 3), open: false, skins: mesh.pieces.map((q) => ({ color: q.color, ink: q.ink, shine: q.shine })), lining, raised: true });
+      const tied = p.details.bind(coarse);
+      const { pos, away } = carried(tied, p.sheet, x);
+      const crush = cells && Float32Array.from(tied.u, (_, i) => cells[tied.cell[i * 2 + 1] * p.sheet!.nu + tied.cell[i * 2]]);
+      out.push({ ...shape, kind: 'detail', pos, away, crush, lift: liftOf(mesh, pos.length / 3), open: false, skins: mesh.pieces.map((q) => ({ color: q.color, ink: q.ink, shine: q.shine })), lining, raised: true });
     }
   }
   return out;

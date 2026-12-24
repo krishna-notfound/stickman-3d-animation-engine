@@ -40,7 +40,6 @@ const ROUNDS = 5;
 const PULL = 0.1;
 /** The fastest free cloth moves in one frame. */
 const TOP = 0.17;
-const aim = [0, 0, 0];
 
 export class Simulation {
   readonly cloth: Cloth;
@@ -51,12 +50,16 @@ export class Simulation {
   private before: Hold;
   readonly start: number;
   private calm: number;
+  private live: Int32Array;
+  private pulls: Float64Array;
   private threads: { ends: Int32Array; long: Float64Array; stiff: Float64Array; kind: Uint8Array };
 
   constructor(cloth: Cloth, start: number, first: Float64Array, hold: (f: number) => Hold, o: { settle?: number; calm?: number } = {}) {
     this.cloth = cloth;
     const L = cloth.links;
     this.threads = { ends: Int32Array.from(L.flatMap((l) => [l.a, l.b])), long: Float64Array.from(L, (l) => l.d), stiff: Float64Array.from(L, (l) => l.k), kind: Uint8Array.from(L, (l) => l.kind) };
+    this.live = new Int32Array(L.length);
+    this.pulls = new Float64Array(cloth.n);
     this.start = start;
     this.x = Float64Array.from(first);
     this.old = Float64Array.from(first);
@@ -88,23 +91,33 @@ export class Simulation {
     const dt2 = G / (STEPS * STEPS);
     const keep = 1 - (0.02 * this.calm * drag * 6) / STEPS;
     const most = 0.2 / STEPS;
+    const firm = next.firm;
+    const wasFirm = was.firm;
+    const wasTo = was.to;
+    const { ends, long, stiff, kind } = this.threads;
+    // Threads between two points that are both held do nothing: while something is worn that is most of them.
+    let live = 0;
+    const threads = this.live;
+    for (let l = 0; l < kind.length; l++) if (2 - firm[ends[l * 2]] - firm[ends[l * 2 + 1]] >= 1e-6) threads[live++] = l;
+    const { thick } = c;
+    const w = next.wind;
+    // The pull of a hand or body in one round.
+    const pulls = this.pulls;
+    for (let i = 0; i < N; i++) pulls[i] = firm[i] <= 0 ? 0 : firm[i] >= 0.999 ? 1 : 1 - (1 - firm[i]) ** (1.6 / ROUNDS);
     for (let s = 1; s <= STEPS; s++) {
       const u = s / STEPS;
-      for (let i = 0; i < N; i++) {
-        const j = i * 3;
-        const w = next.wind;
-        for (let k = 0; k < 3; k++) {
-          let v = (x[j + k] - old[j + k]) * keep;
-          if (w) v += (w[k] / (30 * STEPS) - v) * 0.03;
-          old[j + k] = x[j + k];
-          x[j + k] += clamp(v, -most, most) - (k === 1 ? dt2 : 0);
-        }
+      for (let j = 0; j < N * 3; j++) {
+        let v = (x[j] - old[j]) * keep;
+        const k = j % 3;
+        if (w) v += (w[k] / (30 * STEPS) - v) * 0.03;
+        old[j] = x[j];
+        x[j] += (v < -most ? -most : v > most ? most : v) - (k === 1 ? dt2 : 0);
       }
       for (let r = 0; r < ROUNDS; r++) {
-        const { ends, long, stiff, kind } = this.threads;
-        const firm = next.firm;
-        for (let l = 0, e = kind.length; l < e; l++) {
-          const [pa, pb] = [ends[l * 2], ends[l * 2 + 1]];
+        for (let n = 0; n < live; n++) {
+          const l = threads[n];
+          const pa = ends[l * 2];
+          const pb = ends[l * 2 + 1];
           const a = pa * 3;
           const b = pb * 3;
           const X = x[b] - x[a];
@@ -117,9 +130,7 @@ export class Simulation {
           const d = Math.sqrt(d2) || 1e-6;
           const fa = 1 - firm[pa];
           const fb = 1 - firm[pb];
-          const sum = fa + fb;
-          if (sum < 1e-6) continue;
-          const q = ((d - want) / d) * (stiff[l] / sum);
+          const q = ((d - want) / d) * (stiff[l] / (fa + fb));
           const qa = q * fa;
           const qb = q * fb;
           x[a] += X * qa; x[a + 1] += Y * qa; x[a + 2] += Z * qa;
@@ -159,38 +170,42 @@ export class Simulation {
         }
         // Hands and the body it is put on. The pull is spread over the steps, so nothing jerks.
         for (let i = 0; i < N; i++) {
-          const w = next.firm[i];
-          if (w <= 0) continue;
+          const q = pulls[i];
+          if (q === 0) continue;
           const j = i * 3;
-          const q = w >= 0.999 ? 1 : 1 - (1 - w) ** (1.6 / ROUNDS);
           // Where a point was not held before there is nothing to travel from.
-          const go = was.firm[i] > 0;
-          let far = 0;
-          let own = 0;
-          for (let k = 0; k < 3; k++) {
-            const t = go ? was.to[j + k] + (to[j + k] - was.to[j + k]) * u : to[j + k];
-            aim[k] = (t - x[j + k]) * q;
-            far += aim[k] * aim[k];
-            if (go && w >= 0.999 && was.firm[i] >= 0.999) own += (to[j + k] - was.to[j + k]) ** 2;
-          }
+          const go = wasFirm[i] > 0;
+          const mx = to[j] - wasTo[j];
+          const my = to[j + 1] - wasTo[j + 1];
+          const mz = to[j + 2] - wasTo[j + 2];
+          const ax = ((go ? wasTo[j] + mx * u : to[j]) - x[j]) * q;
+          const ay = ((go ? wasTo[j + 1] + my * u : to[j + 1]) - x[j + 1]) * q;
+          const az = ((go ? wasTo[j + 2] + mz * u : to[j + 2]) - x[j + 2]) * q;
+          const far = ax * ax + ay * ay + az * az;
+          const own = go && firm[i] >= 0.999 && wasFirm[i] >= 0.999 ? mx * mx + my * my + mz * mz : 0;
           // What is far from its place comes there quickly, but never in one jump.
           const reach = (PULL + Math.sqrt(own) * 1.3) / STEPS / (ROUNDS * 0.6);
           const cut = far > reach * reach ? reach / Math.sqrt(far) : 1;
-          for (let k = 0; k < 3; k++) x[j + k] += aim[k] * cut;
+          x[j] += ax * cut; x[j + 1] += ay * cut; x[j + 2] += az * cut;
         }
       }
       for (let i = 0; i < N; i++) {
         const j = i * 3;
         // A thread that was pulled tight and let go does not shoot off.
-        const d = Math.hypot(x[j] - old[j], x[j + 1] - old[j + 1], x[j + 2] - old[j + 2]);
-        const cap = (next.firm[i] >= 0.999 && was.firm[i] >= 0.999 ? 9 : TOP + 0.08 * next.firm[i]) / STEPS;
-        if (d > cap) for (let k = 0; k < 3; k++) x[j + k] = old[j + k] + ((x[j + k] - old[j + k]) * cap) / d;
-        if (next.push && next.firm[i] < 0.6 && next.push(x, j, c.thick[i])) {
+        const dx = x[j] - old[j];
+        const dy = x[j + 1] - old[j + 1];
+        const dz = x[j + 2] - old[j + 2];
+        const cap = (firm[i] >= 0.999 && wasFirm[i] >= 0.999 ? 9 : TOP + 0.08 * firm[i]) / STEPS;
+        if (dx * dx + dy * dy + dz * dz > cap * cap * 0.999999) {
+          const d = Math.hypot(dx, dy, dz);
+          if (d > cap) { x[j] = old[j] + (dx * cap) / d; x[j + 1] = old[j + 1] + (dy * cap) / d; x[j + 2] = old[j + 2] + (dz * cap) / d; }
+        }
+        if (next.push && firm[i] < 0.6 && next.push(x, j, thick[i])) {
           // Cloth that touches something slides slowly.
           for (let k = 0; k < 3; k++) old[j + k] += (x[j + k] - old[j + k]) * 0.35;
         }
-        if (next.floor !== undefined && x[j + 1] < next.floor + c.thick[i]) {
-          x[j + 1] = next.floor + c.thick[i];
+        if (next.floor !== undefined && x[j + 1] < next.floor + thick[i]) {
+          x[j + 1] = next.floor + thick[i];
           for (let k = 0; k < 3; k++) old[j + k] += (x[j + k] - old[j + k]) * 0.6;
         }
       }
