@@ -5,7 +5,7 @@ import { Actions, CastSheet, GALLERY_FRAMES, Turnaround } from './sheets/Sheets'
 import { Heads, Options, Poses, Talking, Wardrobe } from './sheets/Studio';
 import { Loose, Pairs, Solo } from './sheets/Acting';
 import { GripSheet, HeldCrowd, HeldSheet, WearSheet } from './sheets/Wear';
-import { FightView, MobView } from './sheets/Fights';
+import { FightView, MobView, WeaponSheet } from './sheets/Fights';
 import { HerdSpeed, RideCam, Strip, Turn, Zoo } from './sheets/Animals';
 import { BeastFaces, BeastGrid, BeastRow } from './sheets/Beasts';
 import { Crowd } from './examples/Crowd';
@@ -44,6 +44,7 @@ export const RemotionRoot: React.FC = () => (
     <Folder name="Fights">
       {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Fight-${style}`} component={FightView} width={960} height={640} fps={30} durationInFrames={400} defaultProps={{ style }} />)}
       {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Mob-${style}`} component={MobView} width={960} height={540} fps={30} durationInFrames={500} defaultProps={{ style }} />)}
+      {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Weapons-${style}`} component={WeaponSheet} width={1600} height={1200} fps={30} durationInFrames={60} defaultProps={{ style }} />)}
     </Folder>
     <Folder name="Sheets">
       <Composition id="GripSheet" component={GripSheet as never} width={2100} height={400} fps={30} durationInFrames={30} defaultProps={{ style: '2d' as const }} />
