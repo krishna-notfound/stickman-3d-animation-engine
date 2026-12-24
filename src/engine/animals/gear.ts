@@ -14,7 +14,7 @@ export interface GearDef {
   about: string;
   color: string; accent: string;
   /** How far above the back somebody sits on it, in metres at size 1, and where: 0 at the hips, 1 at the withers. */
-  seat?: { high: number; place: number };
+  seat?: { high: number; place: number; /** It has a floor: they sit with folded legs instead of astride. */ floor?: boolean };
   stirrups?: boolean;
   draw: (o: Loft, pose: AnimalPose, g: GearInfo) => void;
 }
@@ -243,7 +243,7 @@ export function pullOf(team: Creature | Creature[], frame: number): Pull {
 }
 
 defineGear('howdah', {
-  about: 'seat with rails and a roof for an elephant, on a decorated cloth', color: '#b3262e', accent: '#f0b93a', seat: { high: 0.16, place: 0.5 },
+  about: 'seat with rails and a roof for an elephant, on a decorated cloth', color: '#b3262e', accent: '#f0b93a', seat: { high: 0.16, place: 0.5, floor: true },
   draw: (o, pose, g) => {
     gearOf('blanket').draw(o, pose, g);
     const s = trunkAt(pose, 0.5);

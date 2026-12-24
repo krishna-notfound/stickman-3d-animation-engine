@@ -35,7 +35,7 @@ export const RemotionRoot: React.FC = () => (
       <Composition id="BeastRow" component={BeastRow} width={1920} height={640} fps={30} durationInFrames={300} defaultProps={{}} />
       <Composition id="BeastFaces" component={BeastFaces} width={1600} height={800} fps={30} durationInFrames={300} defaultProps={{}} />
       <Composition id="Strip" component={Strip} width={1920} height={500} fps={30} durationInFrames={2} defaultProps={{}} />
-      <Composition id="RideCam" component={RideCam} width={900} height={900} fps={30} durationInFrames={400} defaultProps={{}} />
+      <Composition id="RideCam" component={RideCam} width={900} height={900} fps={30} durationInFrames={600} defaultProps={{}} />
     </Folder>
     <Folder name="Sheets">
       <Composition id="Cast" component={CastSheet} width={1920} height={1320} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: false }} />

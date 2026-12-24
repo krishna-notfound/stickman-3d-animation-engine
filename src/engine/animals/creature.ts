@@ -910,6 +910,10 @@ export abstract class Creature {
   get seatHigh(): number {
     return Math.max(0, ...(this.look.wear ?? []).map((g) => gearOf(g.style).seat?.high ?? 0)) * this.size;
   }
+  /** It carries a platform on which people sit with folded legs. */
+  get platform(): boolean {
+    return !!this.look.wear?.some((g) => gearOf(g.style).seat?.floor);
+  }
   get stirrups(): boolean {
     return !!this.look.wear?.some((g) => gearOf(g.style).stirrups);
   }
@@ -939,7 +943,14 @@ export abstract class Creature {
     const p = this.pose(t);
     const k = side === 'L' ? 1 : -1;
     const n = p.neck.length - 1;
-    const on = (place: number, v: number, far = 0.16) => skinAt(trunkAt(p, place - slide * far), v);
+    // On a tall animal the hand goes to where a person can reach.
+    const on = (place: number, v: number, far = 0.16) => {
+      const s = trunkAt(p, place - slide * Math.min(far, 0.2 / (p.build.length * this.size)));
+      let q = skinAt(s, v);
+      const top = p.root[1] + 1;
+      for (let i = 1; i < 24 && q.at[1] > top && Math.abs(v - 0.5) > 0.06; i++) q = skinAt(s, lerp(v, 0.5 - k * 0.32, i / 23));
+      return q;
+    };
     switch (name) {
       case 'neck': return skinAt(stationAt(p.neck, n * (0.45 - slide * 0.24)), 0.5 - k * 0.2);
       case 'shoulder': return on(0.95, 0.5 - k * 0.2, 0.1);

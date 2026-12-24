@@ -29,16 +29,34 @@ export function smoothLine(p: Vec3[], n: number, tight = 0.5): Vec3[] {
   out.push(p[p.length - 1]);
   return out;
 }
-/** Hoops along a line, with a round or flat section. `side` is the direction of its width. */
+/**
+ * Hoops along a line, with a round or flat section. `side` is the direction of its width. In a sharp bend the inner half is
+ * drawn in, so that the rings never cut through each other and the skin does not turn inside out.
+ */
 function along(line: Vec3[], side: Vec3, wide: (t: number) => number, deep: (t: number) => number): Hoop[] {
+  const n = line.length - 1;
+  const dirs = line.map((_, i) => norm(sub(line[Math.min(n, i + 1)], line[Math.max(0, i - 1)])));
   let x = side;
-  return line.map((c, i) => {
-    const dir = norm(sub(line[Math.min(line.length - 1, i + 1)], line[Math.max(0, i - 1)]));
+  const inner: [number, number][] = [];
+  const out = line.map((c, i) => {
+    const dir = dirs[i];
     let s = sub(x, mul(dir, dot(x, dir)));
     if (dot(s, s) < 1e-6) s = cross(dir, [0, 1, 0]);
     x = norm(s);
-    const t = i / (line.length - 1);
-    return { c, x: mul(x, wide(t)), u: mul(cross(dir, x), deep(t)), t };
+    const y = cross(dir, x);
+    const t = i / n;
+    const r = deep(t);
+    const [p, q] = [Math.max(0, i - 1), Math.min(n, i + 1)];
+    const long = Math.max(1e-6, Math.hypot(...sub(line[q], line[p])));
+    const bend = dot(sub(dirs[q], dirs[p]), y) / long;
+    const room = Math.abs(bend) > 1e-6 ? 0.8 / Math.abs(bend) : Infinity;
+    inner.push([bend > 0 ? Math.min(1, room / Math.max(1e-6, r)) : 1, bend < 0 ? Math.min(1, room / Math.max(1e-6, r)) : 1]);
+    return { c, x: mul(x, wide(t)), y, r, t };
+  });
+  // Spread each narrow place over its neighbours, or it would be seen as a notch.
+  return out.map(({ c, x: w, y, r, t }, i) => {
+    const near = (k: 0 | 1) => Math.min(inner[i][k], 0.5 * (inner[Math.max(0, i - 1)][k] + 1), 0.5 * (inner[Math.min(n, i + 1)][k] + 1));
+    return { c, x: w, u: mul(y, r * near(0)), d: mul(y, r * near(1)), t };
   });
 }
 
@@ -96,6 +114,20 @@ function earBone(pose: AnimalPose, k: 1 | -1): Bone {
   return turnBone(b, -turn);
 }
 
+/** Rounds the hairpins of a folded leg. Where the line bends little, it stays as it is. */
+export function unfold(line: Vec3[]): Vec3[] {
+  const n = line.length - 1;
+  const sharp = line.map((p, i) => {
+    if (i === 0 || i === n) return 0;
+    const [a, b] = [norm(sub(p, line[i - 1])), norm(sub(line[i + 1], p))];
+    return clamp((Math.acos(clamp(dot(a, b), -1, 1)) - 0.55) / 0.8, 0, 1);
+  });
+  const near = sharp.map((_, i) => Math.max(...sharp.map((s, k) => s * Math.max(0, 1 - Math.abs(k - i) / 5))));
+  if (Math.max(...near) <= 0) return line;
+  let out = line;
+  for (let pass = 0; pass < 10; pass++) out = out.map((p, i) => (i === 0 || i === n ? p : lerp3(p, lerp3(out[i - 1], out[i + 1], 0.5), 0.6 * near[i])));
+  return out;
+}
 function drawLeg(o: Loft, pose: AnimalPose, d: AnimalDesign, l: AnimalLeg): void {
   const z = pose.size;
   const b = pose.build;
@@ -103,7 +135,7 @@ function drawLeg(o: Loft, pose: AnimalPose, d: AnimalDesign, l: AnimalLeg): void
   const thick = hind ? b.hindThick : b.foreThick;
   const j = l.joints;
   const start = hind ? j[0] : lerp3(j[0], j[1], 0.45);
-  const line = smoothLine([start, j[1], j[2], j[3]], 5);
+  const line = unfold(smoothLine([start, j[1], j[2], j[3]], 5));
   const side = (l.name[0] === 'L' ? pose.hips : pose.withers).x;
   const last = line.length - 1;
   const radius = (t: number) => share(thick, t) * z;

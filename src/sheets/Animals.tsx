@@ -190,6 +190,12 @@ export const ACTS: Record<string, Act> = {
     c.heldBy(h, 0, 160);
     return Object.assign([a, b, h], { more: (f: number) => <PloughFigure plough={c} frame={f} /> });
   },
+  sit: (kind, o) => {
+    const a = beast(kind, o) as Pawed;
+    const s = a.scratch(a.sit(4, { until: 60 }).end + 6);
+    a.bark(s + 4);
+    return [a];
+  },
   herd: (kind) => herd(kind, 12, { at: [0, 0], wide: 7, young: 5 }) as never,
   drive: (kind) => herd(kind, 12, { at: [-3, 0], wide: 5, to: [6, 0], doing: 'run', young: 5 }) as never,
   moves: (kind, o) => {

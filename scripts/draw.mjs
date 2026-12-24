@@ -12,7 +12,9 @@ if (!id) {
   process.exit(1);
 }
 const gl = { chromiumOptions: { gl: process.env.RENDER_GL ?? 'angle' }, chromeMode: process.env.RENDER_CHROME ?? 'headless-shell', logLevel: 'error', port: 20000 + (process.pid % 20000) };
-const serveUrl = await bundle({ entryPoint: path.resolve('src/index.ts'), onProgress: () => {} });
+// Always the same folder, so that drawing often does not fill the disk. One drawing at a time.
+const outDir = path.resolve(process.env.RENDER_TMP ?? 'out', 'character-sheets');
+const serveUrl = await bundle({ entryPoint: path.resolve('src/index.ts'), outDir, onProgress: () => {} });
 const browser = await openBrowser('chrome', gl);
 fs.mkdirSync('out/shots', { recursive: true });
 const list = JSON.parse(props);

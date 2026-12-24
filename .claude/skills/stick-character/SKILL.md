@@ -1,6 +1,6 @@
 ---
 name: stick-character
-description: Design cartoon stick characters and direct their acting with this repo's character engine (flat 2D ink or solid 3D, from the same code). Use it whenever the user wants a character, actor, mascot, hero, villain, animal, robot or crowd; wants to change clothes, hair, colours or body; wants a new hat, dress or prop to wear; wants a character to walk, talk, dance, fall, hug, throw or react; or asks for a stickman animation, even if they do not mention the engine.
+description: Design cartoon stick characters and direct their acting with this repo's character engine (flat 2D ink or solid 3D, from the same code). Use it whenever the user wants a character, actor, mascot, hero, villain, robot or crowd; an animal, a rider or a herd; wants to change clothes, hair, colours or body; wants a new hat, dress or prop to wear; wants a character to walk, talk, dance, fall, hug, throw or react; or asks for a stickman animation, even if they do not mention the engine.
 ---
 
 # Stick characters
@@ -19,6 +19,7 @@ Run every command from the folder with `package.json`. If `node_modules` is miss
 | Clothes or an accessory that do not exist | `defineWearable` | `references/wearables.md` |
 | Characters who do something | `npm run new -- Greeting scene`, then edit the acting | `references/acting.md` |
 | Several related characters, or a type with its own habits | A class | `references/classes.md` |
+| A horse, cow, dog, bird or any other animal; riding, leading, a herd | `horse()`, `animal('cow')`, `hero.ride(h, 0)` | `references/animals.md` |
 | Something not human, new faces, walks or moves | `definePart`, `defineEyes`, `defineWalk`, `defineAction` | `references/custom.md` |
 
 **Take the first row that fits.** A ready character with one good change looks better than a rushed new one.

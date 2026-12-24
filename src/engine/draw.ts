@@ -1586,7 +1586,23 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     }
   };
   if (o.only === 'L' || o.only === 'R') {
+    // The leg comes out from under the clothes: nothing of it is drawn above their hem.
+    const cloth = worn.some((w) => w.on === 'body' && partSculpt(w, b, true)?.hangs) ? 0.07 : 0.03;
+    const down = px(add(pose.hips, mul(F.y, -cloth)));
+    const [t0, t1] = [px(pose.hips), px(pose.torsoTop)];
+    const long = Math.max(1, Math.hypot(t1.x - t0.x, t1.y - t0.y));
+    const [ux, uy] = [(t1.x - t0.x) / long, (t1.y - t0.y) / long];
+    const far = ctx.canvas.width + H0;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(down.x - uy * far, down.y + ux * far);
+    ctx.lineTo(down.x + uy * far, down.y - ux * far);
+    ctx.lineTo(down.x + uy * far - ux * far, down.y - ux * far - uy * far);
+    ctx.lineTo(down.x - uy * far - ux * far, down.y + ux * far - uy * far);
+    ctx.closePath();
+    ctx.clip();
     drawLeg(o.only);
+    ctx.restore();
     return;
   }
   bodyParts('behind');
