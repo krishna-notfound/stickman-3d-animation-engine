@@ -14,7 +14,8 @@ export type Mount = Rider | ({ who: Actor; on: Creature } & RiderOptions);
 export function mounted(m: Mount, name: string, weapon: RiderOptions['weapon'], seed = 1): Rider {
   if (m instanceof Rider) return m;
   const { who, on, ...o } = m;
-  return new Rider(who, on, { name, weapon, seed, ...o });
+  // An option that is there but empty counts as not given; `null` means empty hands.
+  return new Rider(who, on, { ...o, name: o.name ?? name, weapon: o.weapon === undefined ? weapon : o.weapon, seed: o.seed ?? seed });
 }
 /** The lance waits under the arm. */
 const UNDER = { right: 0.27, up: 0.27, forward: 0.12 };

@@ -1,6 +1,7 @@
 // Fights on horseback, measured with numbers: node scripts/test-mounted.ts [scene] [seeds]
 import assert from 'node:assert/strict';
-import { SCENES } from './mounted-scenes.ts';
+import { charge } from '../src/engine/fight/mounted/charge.ts';
+import { man, SCENES, steed } from './mounted-scenes.ts';
 import { measureMounted, type MountedMeasured } from '../src/engine/fight/mounted/check.ts';
 import { offBeat } from '../src/engine/fight/mounted/blows.ts';
 import type { MountedFight } from '../src/engine/fight/mounted/result.ts';
@@ -42,6 +43,11 @@ if (!only || only === 'broken') {
     for (const [name, k] of [['duel', 2], ['joust', 1], ['charge', 1], ['charge', 2], ['gaits', 3], ['gaits', 4]] as const) { const s = SCENES[name](k); for (const h of s.hits) { const r = s.riders.find((x) => x.name === h.by); if (r && !h.missed && ['clash', 'block', 'blade'].includes(h.kind)) off.push(offBeat(r.horse, h.frame)); } }
     const mean = off.reduce((a, b) => a + b, 0) / off.length;
     assert.ok(off.length > 10 && mean < 0.35, `${off.length} blows, ${mean.toFixed(2)} away from the beat; by chance it is 0.5`);
+  });
+  check('an empty option is the usual weapon, null is none', () => {
+    const one = (weapon?: null) => charge([{ who: man('king'), on: steed(-9, 0), weapon }], [man('thief', 2, [0, 0], -Math.PI / 2)], { from: 2 }).riders[0].weapon?.weapon.name;
+    assert.equal(one(undefined), 'sword');
+    assert.equal(one(null), undefined);
   });
   // Every measure has to notice its own fault, or it says nothing.
   const broken = (name: string, key: keyof MountedMeasured, scene: string, spoil: (s: MountedFight) => void, from: number, to: number) => check(`the measure notices: ${name}`, () => {
