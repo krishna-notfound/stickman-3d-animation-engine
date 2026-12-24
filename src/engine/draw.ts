@@ -15,7 +15,8 @@ import { dressLimb, limbPath, type Band, type Cuff, type Dressed } from './bands
 import { custom, type Brush, type ClothBrush, type PartInfo } from './custom.ts';
 import { drawPieces, pictureOf, pieces, type Piece } from './held/ink.ts';
 import { surfaces } from './held/mesh.ts';
-import { boxy, drape, limbFrame, partSculpt, sketch, torsoFrame, turn3, wornParts, type WornPart } from './shape.ts';
+import { saddleOf, type Trail } from './held/saddle.ts';
+import { boxy, drape, limbFrame, partSculpt, sketch, torsoFrame, trailOf, turn3, wornParts, type WornPart } from './shape.ts';
 
 export const HAIRS = ['none', 'short', 'bun', 'bald', 'curly', 'long', 'spiky', 'afro', 'ponytail'] as const;
 export const HATS = ['none', 'cap', 'beanie', 'bowler', 'tophat', 'police', 'turban', 'cowboy', 'hardhat', 'crown', 'chef', 'headband'] as const;
@@ -157,6 +158,12 @@ export function poseArea(pose: Pose, view: View, look?: Look): Area {
           const [u, v] = [Math.sin(a) * e.wide * F.fat, Math.cos(a) * e.wide * F.fat];
           grow([0, 1, 2].map((k) => F.at[k] + F.y[k] * y * F.tall + F.x[k] * u + F.z[k] * v) as Vec3, swing + 0.02, swing + 0.02, swing + 0.02);
         }
+        const S = saddleOf(pose);
+        if (S && (e.skirt || partSculpt(w, pose.build, true)?.trails)) {
+          // Room for cloth that lies over the croup or blows behind the rider.
+          const long = Math.max(0.35, 0.3 + (e.high - e.low));
+          for (const h of [0.25, -0.35]) grow([0, 1, 2].map((k) => F.at[k] + F.y[k] * h - S.ahead[k] * long) as Vec3, 0.12, 0.12, 0.12);
+        }
         if (e.skirt) for (const p of [pose.legL.mid, pose.legR.mid, pose.footL.ankle, pose.footR.ankle]) grow(p, e.skirt + 0.02, 0.1, 0.06);
       } else {
         const r = Math.max(e.wide, e.high, -e.low) + 0.03;
@@ -186,6 +193,32 @@ export function poseArea(pose: Pose, view: View, look?: Look): Area {
   return { x, y, w: Math.ceil(x1 / g) * g - x, h: Math.ceil(y1 / g) * g - y };
 }
 
+/** The other cards of a rider in ink: each leg on its own side of the animal, and before both the cloth that lies nearer to us, over the croup. */
+export interface RiderCard { only: 'L' | 'R' | 'croup'; view: View; area: Area; /** Cloth nearer than this belongs on the card, in metres before the hips. */ beyond?: number }
+export function riderCards(pose: Pose, camera: Vec3, look: Look): RiderCard[] {
+  const n = cameraView(pose.root, camera, 0).n;
+  const deep = (p: Vec3) => (p[0] - pose.root[0]) * n[0] + (p[2] - pose.root[2]) * n[2];
+  const S = saddleOf(pose);
+  const loose = !!S && wornParts(look, pose.build).some((w) => { const s = w.on === 'body' ? partSculpt(w, pose.build, true) : null; return s?.hangs || s?.trails; });
+  let near = -Infinity;
+  const cards: RiderCard[] = (['L', 'R'] as const).map((s) => {
+    const [l, foot] = s === 'L' ? [pose.legL, pose.footL] : [pose.legR, pose.footR];
+    const [a, b] = [deep(l.mid), deep(foot.ankle)];
+    // Cloth over the leg lies over the stirrup too.
+    const at = a + b > 0 ? Math.max(a, b) + (loose ? 0.08 : 0.05) : Math.min(a, b) + 0.02;
+    near = Math.max(near, at);
+    const view = cameraView(pose.root, camera, at);
+    return { only: s, view, area: poseArea(pose, view, look) };
+  });
+  if (S && loose) {
+    let most = near + 0.01;
+    for (const a of [-0.55, -0.4, -0.2, 0, 0.2]) for (const c of [-0.35, -0.15, 0.15, 0.35]) most = Math.max(most, deep(S.skin(Math.max(a, -S.back), c).at) + 0.08);
+    const view = cameraView(pose.root, camera, most);
+    cards.push({ only: 'croup', view, area: poseArea(pose, view, look), beyond: near - deep(pose.hips) - 0.03 });
+  }
+  return cards;
+}
+
 /** Azimuth and elevation of each eye, and the height of the mouth. */
 export const faceSpots = (look: Look) => ({
   eye: 0.33 * (look.face?.gap ?? 1),
@@ -205,6 +238,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 type P2 = { x: number; y: number };
 
+type Trailed = (t: Trail) => (p: Vec3) => { x: number; y: number; z: number };
 type At = (az: number, el: number, r?: number) => { x: number; y: number; z: number };
 
 /**
@@ -590,7 +624,7 @@ export function brushFor(ctx: CanvasRenderingContext2D, w: { info: PartInfo }, o
   };
 }
 
-export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: Look, view: View, area: Area, o: { lightFrom?: number; art?: Art; /** Only the outline matters: for shadows. */ shadow?: boolean; /** One leg alone, or everything but the legs: for riders, whose legs hang on both sides of the animal. */ only?: 'L' | 'R' | 'body' } = {}): void {
+export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: Look, view: View, area: Area, o: { lightFrom?: number; art?: Art; /** Only the outline matters: for shadows. */ shadow?: boolean; /** One leg alone, or everything but the legs: for riders, whose legs hang on both sides of the animal. */ only?: 'L' | 'R' | 'body' | 'croup'; /** For `croup`: cloth nearer than this, in metres before the hips. */ beyond?: number } = {}): void {
   const art = dressedArt(look, o.art);
   const INK = art.inkColor ?? INK_COLOR;
   const FAR = art.inkColor ? shade(art.inkColor, 0.25) : FAR_INK;
@@ -1082,16 +1116,17 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     }
   };
   /** One custom part: its own 2D drawing if it has one, or else its solid shape drawn as ink. */
-  const drawWorn = (w: WornPart, half: 'behind' | 'front', brush: Brush, project: (p: Vec3) => { x: number; y: number; z: number }, hang?: typeof project) => {
+  const drawWorn = (w: WornPart, half: 'behind' | 'front', brush: Brush, project: (p: Vec3) => { x: number; y: number; z: number }, hang?: typeof project, trail?: Trailed | null, side?: 1 | -1 | 0, beyond?: number) => {
     ctx.save();
     if (w.def.draw || w.def.behind) (half === 'behind' ? w.def.behind : w.def.draw)?.(brush);
     else {
       const s = partSculpt(w, b, true);
       if (s && !s.empty) {
         const size = w.on === 'head' ? b.head : 1;
-        const spin = w.def.move?.({ frame: pose.frame, lag: pose.hairLag, pose });
+        // The cape of a rider falls and blows by itself.
+        const spin = trail && s.trails ? undefined : w.def.move?.({ frame: pose.frame, lag: pose.hairLag, pose });
         const c = spin && mul(w.def.pivot?.(w.info) ?? [0, 0, 0], size);
-        sketch(ctx, s, { half, eps: 0.02 * M, near: half === 'front', around: w.on === 'head' ? b.head * M * scale * 0.4 : 0.12 * M, hang, solid: o.shadow, line, ink: INK, lit, flat: shading < 0.05, project: spin && c ? (p) => project(add(c, turn3(sub(p, c), spin))) : project });
+        sketch(ctx, s, { half, eps: 0.02 * M, near: half === 'front', around: w.on === 'head' ? b.head * M * scale * 0.4 : 0.12 * M, hang, trail: trail ?? undefined, side, beyond, solid: o.shadow, line, ink: INK, lit, flat: shading < 0.05, project: spin && c ? (p) => project(add(c, turn3(sub(p, c), spin))) : project });
       }
     }
     ctx.restore();
@@ -1932,6 +1967,12 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     const s = px(q.at);
     return { x: s.x, y: s.y, z: (depth(q.at) - depth(q.core)) * M };
   };
+  const loosely = saddleOf(pose) ? trailOf(pose, F) : null;
+  /** Capes and scarf ends of a rider. */
+  const trail: Trailed | null = loosely && ((t) => {
+    const put = loosely(t);
+    return (p) => { const q = put(p); const s = px(q); return { x: s.x, y: s.y, z: depth(q) * M }; };
+  });
   const bodyParts = (half: 'behind' | 'front') => {
     for (const w of worn) {
       if (w.on !== 'body') continue;
@@ -1940,9 +1981,20 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
         const s = px(q);
         return { x: s.x, y: s.y, z: depth(q) * M };
       };
-      drawWorn(w, half, brushFor(ctx, w, { R: M * scale, line, ink: INK, pose, look, turn: wrap(pose.torsoYaw - view.yaw), at: (az, h, off) => project(w.info.on(az, h, off)) }), project, hang);
+      drawWorn(w, half, brushFor(ctx, w, { R: M * scale, line, ink: INK, pose, look, turn: wrap(pose.torsoYaw - view.yaw), at: (az, h, off) => project(w.info.on(az, h, off)) }), project, hang, trail);
     }
   };
+  /** The loose cloth of a rider, on a card of its own before the animal. */
+  const clothBefore = (side?: 1 | -1, beyond?: number) => {
+    for (const w of worn) if (w.on === 'body' && !w.def.draw && !w.def.behind) {
+      const s = partSculpt(w, b, true);
+      if (s?.hangs || s?.trails) drawWorn(w, 'front', undefined as never, (p) => ({ ...px(bodyPoint(p)), z: 0 }), hang, trail, side ?? 0, beyond);
+    }
+  };
+  if (o.only === 'croup') {
+    if (saddleOf(pose)) clothBefore(undefined, (o.beyond ?? 0) * M);
+    return;
+  }
   if (o.only === 'L' || o.only === 'R') {
     // The leg comes out from under the clothes: nothing of it is drawn above their hem.
     const cloth = worn.some((w) => w.on === 'body' && partSculpt(w, b, true)?.hangs) ? 0.07 : 0.03;
@@ -1961,6 +2013,17 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     ctx.clip();
     drawLeg(o.only);
     ctx.restore();
+    // On an animal the clothes fall over the leg on this side, before its flank.
+    if (saddleOf(pose)) {
+      ctx.save();
+      ctx.beginPath();
+      // From the top edge of the saddle down: the body behind this card is hidden there.
+      const low = px(pose.hips).y - 0.035 * M;
+      ctx.rect(-far, low, far * 3, far * 3);
+      ctx.clip();
+      clothBefore(o.only === 'L' ? 1 : -1);
+      ctx.restore();
+    }
     return;
   }
   // Cloth in the hands, or half put on, goes between the parts of the body by its distance from us.

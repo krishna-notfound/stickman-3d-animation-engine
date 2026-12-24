@@ -1,0 +1,24 @@
+import React, { useMemo } from 'react';
+import { useCurrentFrame } from 'remotion';
+import { actor, Figure, FigureSettings, horse, type FigureStyle, type Wear } from '../engine';
+import { Stage } from '../demo/Stage';
+const WEAR: Wear[][] = [[{ style: 'gown', color: '#d46a9f', accent: '#ffe9c9' }], [{ style: 'long kurta', color: '#e8e2d0' }, { style: 'scarf' }], [{ style: 'trench coat' }], [{ style: 'shirt' }, { style: 'cape', color: '#c02a40' }] as Wear[]];
+const GAIT = ['stand', 'gallop'];
+const VIEW = [0, 0.9, Math.PI - 0.8];
+const at = 70;
+const Case: React.FC<{ n: number }> = ({ n }) => {
+  const style: FigureStyle = n % 2 ? '3d' : '2d';
+  const [w, g, v] = [WEAR[Math.floor(n / 12) % 4], GAIT[Math.floor(n / 6) % 2], VIEW[Math.floor(n / 2) % 3]];
+  const [h, who] = useMemo(() => {
+    const h = horse({ coat: 'chestnut', wear: ['saddle', 'bridle'] });
+    const who = actor({ look: { hair: { style: 'short', color: '#4a2c1d' }, hat: { style: 'none' }, outfit: { style: 'plain', color: '#dfe6f0' }, wear: w } } as never);
+    if (g !== 'stand') h.go([[0, 9], [0, 60]], 0, { gait: g });
+    who.ride(h, 0);
+    return [h, who];
+  }, [n]);
+  const q = who.pose(at).hips;
+  const a = Math.PI / 2 + v;
+  return <FigureSettings style={style}><Stage shots={[{ f: 0, pos: [q[0] + Math.sin(a) * 6, 1.7, q[2] + Math.cos(a) * 6], look: [q[0], 1.05, q[2]] }]} span={4} focus={[q[0], 1, q[2]]}><Figure actor={h} frame={at} /><Figure actor={who} frame={at} /></Stage></FigureSettings>;
+};
+const PolishTmp: React.FC = () => { const n = useCurrentFrame(); return <Case key={n} n={n} />; };
+export const demo = { id: 'PolishTmp', width: 800, height: 800, frames: 48, component: PolishTmp };

@@ -5,6 +5,7 @@
 import type { Actor, Carrier, Core, FootPose, Side } from '../actor.ts';
 import { add, clamp, dist, dot, forwardOf, lerp, lerp3, mul, norm, ramp, rightOf, sub, wrapPi, type Vec3 } from '../math.ts';
 import type { Creature } from './creature.ts';
+import { sitOn, type Saddle } from '../held/saddle.ts';
 import { stirrupAt, trunkAt } from './gear.ts';
 import { onBone, skinAt, type AnimalPose } from './pose.ts';
 
@@ -119,7 +120,57 @@ export class Riding implements Carrier {
     };
   }
 
+  /** What clothes need to know of the animal: its back, its flanks and the air of the ride. */
+  private under(t: number, sits: number): Saddle {
+    const p = this.animal.pose(t);
+    const s = this.animal.seat(t, this.o.seat);
+    const place = this.animal.seatPlace(this.o.seat);
+    const long = Math.max(0.05, dist(p.hips.at, p.withers.at));
+    const step = 0.02;
+    // The way down over the skin at a place of the back, one point for every two centimetres.
+    const ways = new Map<number, { at: Vec3; out: Vec3 }[]>();
+    const way = (ahead: number, side: Side) => {
+      const key = Math.round(ahead * 1000) * 2 + (side === 'L' ? 1 : 0);
+      let list = ways.get(key);
+      if (list) return list;
+      const ring = trunkAt(p, place + ahead / long);
+      const k = side === 'L' ? 1 : -1;
+      list = [skinAt(ring, 0.5)];
+      let last = list[0];
+      let gone = 0;
+      for (let v = 0.006; v < 0.24; v += 0.006) {
+        const q = skinAt(ring, 0.5 - k * v);
+        const d = dist(q.at, last.at);
+        while (gone + d >= list.length * step) { const u = (list.length * step - gone) / d; list.push({ at: lerp3(last.at, q.at, u), out: lerp3(last.out, q.out, u) }); }
+        gone += d;
+        last = q;
+      }
+      ways.set(key, list);
+      return list;
+    };
+    // From the widest part of the body it hangs straight down.
+    const skin = (ahead: number, round: number) => {
+      const list = way(ahead, round >= 0 ? 'L' : 'R');
+      const x = Math.abs(round) / step;
+      const i = Math.floor(x);
+      if (i < list.length - 1) return { at: lerp3(list[i].at, list[i + 1].at, x - i), out: norm(lerp3(list[i].out, list[i + 1].out, x - i)) };
+      const end = list[list.length - 1];
+      return { at: add(end.at, [0, -(x - list.length + 1) * step, 0]), out: norm([end.out[0], 0, end.out[2]]) };
+    };
+    // Air follows the speed a little late, so cloth rises and sinks softly.
+    let v = 0;
+    for (const [d, w] of [[0, 0.3], [4, 0.3], [8, 0.25], [12, 0.15]]) v += w * this.animal.speedAt(t - d);
+    const high = s.at[1] - skinAt(trunkAt(p, place), 0.5).at[1];
+    return { sits, at: s.at, ahead: s.dir, left: p.hips.x, up: s.up, high: Math.max(0, high), size: this.animal.size, skin, front: Math.max(0.1, (0.98 - place) * long), back: (place + 0.3) * long, wind: ramp(v, 0.035, 0.24, 'linear') };
+  }
+
   body(t: number, own: Core): Core {
+    const c = this.sitting(t, own);
+    // On a platform with a floor they sit as on the ground.
+    if (!this.animal.platform) sitOn(c.hips, () => this.under(t, ramp(this.on(t).u, 0.72, 1)));
+    return c;
+  }
+  private sitting(t: number, own: Core): Core {
     const S = this.seated(t);
     const { u, way } = this.on(t);
     if (u >= 1) return S;

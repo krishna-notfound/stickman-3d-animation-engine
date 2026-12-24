@@ -1,0 +1,119 @@
+diff --git a/src/engine/Character.tsx b/src/engine/Character.tsx
+index 36297e4..40716f8 100644
+--- a/src/engine/Character.tsx
++++ b/src/engine/Character.tsx
+@@ -3,7 +3,7 @@ import React, { createContext, useContext, useEffect, useMemo, useRef } from 're
+ import * as THREE from 'three';
+ import { useThree } from '@react-three/fiber';
+ import type { Actor, Pose } from './actor';
+-import { cameraView, drawCharacter, lightView, poseArea, type Area, type Art, type Look, type View } from './draw';
++import { cameraView, drawCharacter, lightView, poseArea, riderCards, type Area, type Art, type Look, type View } from './draw';
+ import type { Vec3 } from './math';
+ import { wornParts } from './shape';
+ import { Bedding } from './Bedding';
+@@ -132,13 +132,7 @@ export const Character: React.FC<CharacterProps> = (props) => {
+   // With a blanket it stands before the cloth, whose covered part is left out of the drawing.
+   // A rider is drawn on three cards: the body in the middle, and each leg on its own side of the animal.
+   const view = cameraView(pose.root, camera, pose.blanket ? 0.6 : pose.carried ? 0.1 : pose.nearer ? 0.32 + pose.nearer : undefined);
+-  const legs = pose.carried && (['L', 'R'] as const).map((s) => {
+-    const [l, foot] = s === 'L' ? [pose.legL, pose.footL] : [pose.legR, pose.footR];
+-    const deep = (p: Vec3) => (p[0] - pose.root[0]) * view.n[0] + (p[2] - pose.root[2]) * view.n[2];
+-    const [a, b] = [deep(l.mid), deep(foot.ankle)];
+-    const own = cameraView(pose.root, camera, a + b > 0 ? Math.max(a, b) + 0.05 : Math.min(a, b) + 0.02);
+-    return { side: s, view: own, area: poseArea(pose, own, look) };
+-  });
++  const legs = pose.carried && riderCards(pose, camera, look);
+   const side = light[0] * view.u[0] + light[2] * view.u[2];
+   const area = poseArea(pose, view, look);
+   const key = `${frame}|${camera.join()}|${light.join()}|${sharpness}|${visible}`;
+@@ -149,14 +143,14 @@ export const Character: React.FC<CharacterProps> = (props) => {
+     drawCharacter(parts.art.ctx, pose, look, view, area, { lightFrom: side, art: stage.art, only: legs ? 'body' : undefined });
+     parts.art.texture.needsUpdate = true;
+     if (legs) {
+-      parts.legs ??= legs.map(() => {
++      while ((parts.legs ??= []).length < legs.length) {
+         const card = makeCard(8);
+-        return { card, material: new THREE.MeshBasicMaterial({ map: card.texture, transparent: true, alphaTest: 0.02, toneMapped: false, side: THREE.DoubleSide }) };
+-      });
++        parts.legs.push({ card, material: new THREE.MeshBasicMaterial({ map: card.texture, transparent: true, alphaTest: 0.02, toneMapped: false, side: THREE.DoubleSide }) });
++      }
+       legs.forEach((l, i) => {
+         const { card } = parts.legs![i];
+         fitCard(card, l.area, sharpness);
+-        drawCharacter(card.ctx, pose, look, l.view, l.area, { lightFrom: side, art: stage.art, only: l.side });
++        drawCharacter(card.ctx, pose, look, l.view, l.area, { lightFrom: side, art: stage.art, only: l.only, beyond: l.beyond });
+         card.texture.needsUpdate = true;
+       });
+     }
+@@ -178,8 +172,8 @@ export const Character: React.FC<CharacterProps> = (props) => {
+       <mesh visible={visible} position={cardPosition(view, area)} rotation={[0, view.yaw, 0]} material={parts.material} renderOrder={10}>
+         <planeGeometry args={[area.w, area.h]} />
+       </mesh>
+-      {visible && legs?.map((l, i) => parts.legs && (
+-        <mesh key={l.side} position={cardPosition(l.view, l.area)} rotation={[0, l.view.yaw, 0]} material={parts.legs[i].material} renderOrder={10}>
++      {visible && legs?.map((l, i) => parts.legs?.[i] && (
++        <mesh key={l.only} position={cardPosition(l.view, l.area)} rotation={[0, l.view.yaw, 0]} material={parts.legs[i].material} renderOrder={10}>
+           <planeGeometry args={[l.area.w, l.area.h]} />
+         </mesh>
+       ))}
+diff --git a/src/engine/Character3D.tsx b/src/engine/Character3D.tsx
+index 1bc84d0..44fb7a8 100644
+--- a/src/engine/Character3D.tsx
++++ b/src/engine/Character3D.tsx
+@@ -8,7 +8,7 @@ import type { Build, Pose } from './actor';
+ import { clamp, mul, wrapPi, type Vec3 } from './math';
+ import { Bedding } from './Bedding';
+ import { clothPainters, dressedArt, hatLine } from './wear';
+-import { boxy, drape, limbFrame, partSculpt, torsoFrame, wornParts, type Place, type WornPart } from './shape';
++import { boxy, drape, limbFrame, partSculpt, torsoFrame, trailOf, wornParts, type Place, type WornPart } from './shape';
+ import { HeldSolid } from './held/HeldSolid';
+ import { buildGear, buildSkull, buildTail, FACE_SPAN, TAIL_AT } from './solid/head';
+ import { limbColors, makeLimbs, normals, poseLimbs, solidHand } from './solid/limbs';
+@@ -225,10 +225,12 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
+   /** Custom parts: a component, a sculpted shape, or a 2D drawing standing up as a card. */
+   const inv = new THREE.Matrix4().compose(V(pose.hips), body, new THREE.Vector3(F.fat, F.tall, F.fat)).invert();
+   const hanging = drape(pose, F);
++  // The cape and scarf of a rider fall and blow by themselves.
++  const trail = trailOf(pose, F);
+   /** This character's own copy of a skirt, laid over the legs for this frame. */
+   const draped = (w: WornPart): THREE.BufferGeometry | null => {
+     const s = partSculpt(w, b);
+-    if (!s?.hangs) return null;
++    if (!s?.hangs && !(s?.trails && trail)) return null;
+     let g = own.skirts.get(s);
+     const { pos, idx, pieces } = s.mesh();
+     if (!g) {
+@@ -238,14 +240,19 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
+     const P = g.getAttribute('position') as THREE.BufferAttribute;
+     const N = g.getAttribute('normal') as THREE.BufferAttribute;
+     const v = new THREE.Vector3();
+-    for (const p of pieces) if (p.hang) for (let i = p.v0; i < p.v1; i++) {
+-      v.fromArray(hanging([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]).at).applyMatrix4(inv);
+-      P.setXYZ(i, v.x, v.y, v.z);
++    for (const p of pieces) {
++      const blown = p.trail && trail ? trail(p.trail) : null;
++      if (p.hang || p.trail) for (let i = p.v0; i < p.v1; i++) {
++        const q: Vec3 = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
++        if (!p.hang && !blown) { P.setXYZ(i, ...q); continue; }
++        v.fromArray(p.hang ? hanging(q).at : blown!(q)).applyMatrix4(inv);
++        P.setXYZ(i, v.x, v.y, v.z);
++      }
+     }
+     // The waist, buttons and trims keep their own normals.
+     const kept = Float32Array.from(N.array);
+     normals(P.array as Float32Array, N.array as Float32Array, idx);
+-    for (const p of pieces) if (!p.hang) (N.array as Float32Array).set(kept.subarray(p.v0 * 3, p.v1 * 3), p.v0 * 3);
++    for (const p of pieces) if (!p.hang && !(p.trail && trail)) (N.array as Float32Array).set(kept.subarray(p.v0 * 3, p.v1 * 3), p.v0 * 3);
+     P.needsUpdate = N.needsUpdate = true;
+     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.6);
+     return g;
+@@ -255,7 +262,8 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
+     if (Solid) return <Solid key={i} frame={frame} pose={pose} part={w.info} size={b.head} />;
+     const g = (on === 'body' && draped(w)) || partGeometry(w, b);
+     if (!g) return null;
+-    if (!move) return <React.Fragment key={i}>{part(g, own.solid.material)}</React.Fragment>;
++    // A cape that blows by itself does not swing as a whole.
++    if (!move || (trail && partSculpt(w, b)?.trails)) return <React.Fragment key={i}>{part(g, own.solid.material)}</React.Fragment>;
+     const c = mul(pivot?.(w.info) ?? [0, 0, 0], on === 'head' ? b.head : 1);
+     return (
+       <group key={i} position={c} rotation={move({ frame, lag, pose })}>

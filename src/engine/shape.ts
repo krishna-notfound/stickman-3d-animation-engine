@@ -2,9 +2,10 @@
 import type { Build, Pose } from './actor.ts';
 import { custom, type PartDef, type PartInfo } from './custom.ts';
 import type { Look } from './draw.ts';
+import { overSaddle, saddleOf, trailing, type Trail } from './held/saddle.ts';
 import { openOver, wearing } from './wear.ts';
-import { clamp, dot, forwardOf, lerp, len, norm, sub, type Vec3 } from './math.ts';
-import { Sculpt, tone } from './solid/sculpt.ts';
+import { clamp, dot, forwardOf, lerp, lerp3, len, norm, sub, type Vec3 } from './math.ts';
+import { Sculpt, smooth, tone } from './solid/sculpt.ts';
 
 /** A point on the round head. `r` is 1 on the skin. */
 export function skull(az: number, el: number, r = 1): Vec3 {
@@ -130,6 +131,10 @@ export function drape(p: Pose, F: Frame): (q: Vec3) => { at: Vec3; core: Vec3 } 
     return v;
   };
   const B = beanOf(p.build);
+  // On an animal it lies over the saddle and falls to both sides.
+  const S = saddleOf(p);
+  const ring = B.at(0);
+  const astride = S && S.sits > 0 ? overSaddle(p, S, [ring[0] * F.fat, ring[1] * F.fat]) : null;
   const lies = clamp((0.75 - Math.abs(F.y[1])) / 0.45, 0, 1);
   return (q) => {
     const v = level(Math.min(0, q[1]));
@@ -148,8 +153,30 @@ export function drape(p: Pose, F: Frame): (q: Vec3) => { at: Vec3; core: Vec3 } 
     }
     const at: Vec3 = [v.c[0] + dir[0] * reach, v.c[1] + dir[1] * reach, v.c[2] + dir[2] * reach];
     if (q[1] > 0) for (let i = 0; i < 3; i++) at[i] += F.y[i] * q[1] * F.tall;
+    if (astride && q[1] < 0) {
+      const w = S!.sits * smooth(-q[1], 0, 0.09);
+      const there = astride(ux, uz, d * F.fat, -q[1] * F.tall);
+      for (let i = 0; i < 3; i++) at[i] = lerp(at[i], there[i], w);
+      at[1] = Math.max(at[1], floor);
+      return { at, core: lerp3(v.c, p.hips, S!.sits) };
+    }
     at[1] = Math.max(at[1], floor);
     return { at, core: v.c };
+  };
+}
+
+/** Capes and scarf ends of a rider, or null for everybody else: they hang and swing as they always do. */
+export function trailOf(p: Pose, F: Frame = torsoFrame(p)): ((t: Trail) => (q: Vec3) => Vec3) | null {
+  const S = saddleOf(p);
+  if (!S || S.sits <= 0) return null;
+  const free = trailing(p, F, S);
+  const w = S.sits;
+  return (t) => {
+    const put = free(t);
+    return (q) => {
+      const at = put(q);
+      return w >= 1 ? at : ([0, 1, 2].map((k) => lerp(F.at[k] + F.x[k] * q[0] * F.fat + F.y[k] * q[1] * F.tall + F.z[k] * q[2] * F.fat, at[k], w)) as Vec3);
+    };
   };
 }
 
@@ -251,12 +278,12 @@ export function turn3(p: Vec3, r: Vec3): Vec3 {
  * Draw a sculpted part as ink art: soft flat colour with an outline round every piece.
  * This is how one 3D definition also appears on the 2D figure.
  */
-export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; /** For cloth that hangs: `z` measured from the middle of the skirt. */ hang?: (p: Vec3) => { x: number; y: number; z: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; eps?: number; /** Pieces deeper than this, in pixels, that go round the wearer are split into a far and a near side. */ around?: number; /** Leave out faces on the far side: the inside of a belt or skirt behind the body. */ near?: boolean; flat?: boolean; /** For shadows: the outline shape only. */ solid?: boolean }): void {
+export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; /** For cloth that hangs: `z` measured from the middle of the skirt. */ trail?: (t: Trail) => (p: Vec3) => { x: number; y: number; z: number }; hang?: (p: Vec3) => { x: number; y: number; z: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; eps?: number; /** Pieces deeper than this, in pixels, that go round the wearer are split into a far and a near side. */ around?: number; /** Leave out faces on the far side: the inside of a belt or skirt behind the body. */ near?: boolean; flat?: boolean; /** For shadows: the outline shape only. */ solid?: boolean; /** Only the loose cloth on the left (1) or right (-1) of a rider, for the card on that side of the animal. */ side?: 1 | -1 | 0; /** Only what is nearer than this, in pixels. */ beyond?: number }): void {
   const { pos, idx, pieces, edges } = s.mesh();
   const n = pos.length / 3;
   const q = new Float32Array(n * 3);
   for (const piece of pieces) {
-    const put = (piece.hang && o.hang) || o.project;
+    const put = (piece.hang && o.hang) || (piece.trail && o.trail?.(piece.trail)) || o.project;
     for (let i = piece.v0; i < piece.v1; i++) {
       const p = put([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]);
       q[i * 3] = p.x;
@@ -265,7 +292,10 @@ export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (
     }
   }
   const front = new Uint8Array(idx.length);
-  const order = pieces.map((p, at) => {
+  const only = o.side !== undefined;
+  const own = only ? pieces.filter((p) => p.hang || p.trail) : pieces;
+  const order = own.map((p) => {
+    const at = pieces.indexOf(p);
     let z = 0;
     let [low, high] = [Infinity, -Infinity];
     for (let i = p.from; i < p.to; i++) { const v = q[idx[i] * 3 + 2]; z += v; low = Math.min(low, v); high = Math.max(high, v); }
@@ -274,7 +304,7 @@ export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (
 const round = !hangs && !!o.around && s.round[at] && high - low > o.around;
     // A skirt always goes in front of the legs inside it.
     return { p, at, round, span: high - low, z: hangs ? 0 : z / Math.max(1, p.to - p.from) };
-  }).filter((e) => e.round || (o.half === 'behind' ? e.z < -(o.eps ?? 0) : e.z >= -(o.eps ?? 0))).sort((a, b) => a.z - b.z);
+  }).filter((e) => e.round || only || (o.half === 'behind' ? e.z < -(o.eps ?? 0) : e.z >= -(o.eps ?? 0))).sort((a, b) => a.z - b.z);
   // Two rounds of nearly the same depth keep the order in which they were put on, or a ribbon would come and go on its hat.
   for (let n = 0; n < order.length; n++) for (let i = 1; i < order.length; i++) {
     const [a, b] = [order[i - 1], order[i]];
@@ -295,6 +325,7 @@ const round = !hangs && !!o.around && s.round[at] && high - low > o.around;
       // Canvas y runs down, so the sign is flipped for faces that look at us.
       const nz = -(ux * vy - uy * vx);
       if (nz <= 0) continue;
+      if (only && ((pos[a] + pos[b] + pos[c]) * o.side! < -1e-4 || (o.beyond !== undefined && q[a + 2] + q[b + 2] + q[c + 2] < 3 * o.beyond))) { front[i] = 2; continue; }
       // What the other half draws is no edge.
       if (round) front[i] = 2;
       if (round && o.half === 'behind' && q[a + 2] + q[b + 2] + q[c + 2] >= -3 * (o.eps ?? 0)) continue;
