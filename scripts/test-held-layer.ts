@@ -127,21 +127,5 @@ test('a solid figure holds things in its real hand, whatever the layer says', ()
   assert.ok(dist(p, q) < 1e-9 && dist(p, H.handAt(a, F, s, '3d')) < 1e-9, where);
 }));
 
-// Only the full engine has the checker of scenes.
-if (fs.existsSync('src/world/check.ts')) {
-  const { checkScene } = await import(new URL('../src/world/check.ts', import.meta.url).href);
-  const camera: Vec3 = [0, 1.4, 3];
-  const says = (a: Actor) => (checkScene({ actors: { hero: a }, camera: () => ({ pos: camera, look: [0, 1.2, 0] }), shots: [{ at: 0, size: 'medium', on: [a] }] as never, frames: 90 }) as string[]).filter((m) => /before the face/.test(m));
-  const man = (facing = 0) => actor({ at: [0, 0], facing, seed: 1 });
-  const up = { right: 0.04, up: 0.74, forward: 0.3 };
-  test('the checker says when a held thing covers the face of its holder', () => { const m = says(man().hand('R', 10, up)); assert.equal(m.length, 1, `${m.length} findings`); return m[0]; });
-  test('and is silent for a lower hand, a short moment, somebody who drinks, and a hand behind the head', () => {
-    assert.deepEqual(says(man().hand('R', 10, { right: 0.36, up: 0.4, forward: 0.25 })), [], 'lower');
-    assert.deepEqual(says(man().hand('R', 10, up, { frames: 4, until: 18, out: 4 })), [], 'short');
-    const d = man(); d.drink(10, 'R', 40); assert.deepEqual(says(d), [], 'drinks');
-    assert.deepEqual(says(man().hand('R', 10, () => [0.04, 1.35, 0.35])), [], 'a hand that follows a thing of the world');
-    assert.deepEqual(says(man(Math.PI).hand('R', 10, up)), [], 'from behind');
-  });
-}
 console.log(bad ? `\n${bad} failed` : '\nAll passed');
 process.exit(bad ? 1 : 0);

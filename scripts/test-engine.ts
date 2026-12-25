@@ -61,7 +61,7 @@ for (const style of Object.keys(GAITS) as WalkStyle[]) {
   const p = a.pose(end + 20);
   check(`${style}: planted feet do not slide`, slide < 0.0005, `worst ${mm(slide)}`);
   check(`${style}: legs reach the feet`, gap < 0.002, `worst gap ${mm(gap)}`);
-  check(`${style}: no sudden jumps`, jump < (style === 'run' ? 0.45 : 0.26), `fastest joint ${mm(jump)} per frame`);
+  check(`${style}: no sudden jumps`, jump < ((GAITS[style]?.air ?? 0) > 0 ? 0.45 : 0.26), `fastest joint ${mm(jump)} per frame`);
   check(`${style}: arrives`, dist(p.root, [1.2, 0, 0.5]) < 0.01, `off by ${mm(dist(p.root, [1.2, 0, 0.5]))}, body rises ${mm(hi - lo)}`);
 }
 
