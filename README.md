@@ -52,11 +52,13 @@ wizard.face('happy', pick.end).dance(pick.end + 10, 200);
 - **Two styles from one script.** Flat ink cards or solid figures with outlines, soft shading and real shadows.
 - **Feet that never slide.** Steps are planned first, and the body travels over them.
 - **Real contact.** Hands land on objects, on each other and on the beat, on an exact frame.
-- **48 ready characters and 108 things to wear**, all recolourable, on any body.
+- **52 ready characters and 113 things to wear**, all recolourable, on any body.
 - **Make your own** clothes, hair, faces, animals, robots, walks and moves, without touching the engine.
 - **Characters with a nature.** Each has a walk, a resting face, energy and habits. Build families of them with classes.
 - **56 kinds of animals** with their own gaits, faces and gear. Ride them, lead them, pet them, feed them.
-- **Fights that write themselves.** Boxing, martial arts, throws, heroes, one against many, 20 weapons, jousts on horseback: every blow lands on an exact frame. Cartoon fights: nobody bleeds.
+- **Fights that write themselves.** Boxing, martial arts, throws, heroes, one against many, 28 weapons, jousts on horseback: every blow lands on an exact frame. Cartoon fights: nobody bleeds.
+- **Weapons that are worn.** One line in the design hangs a sword, bow or revolver on the body, with scabbard and strap. It is drawn along its line and put back the same way.
+- **Shots with an answer.** Guns, arrows, thrown stars and knives leave a mark in wood, glass or metal, and people react.
 - **Clothes as real cloth** in the hands: held up, shaken, put on one arm after the other.
 - **Every frame depends only on its number**, so frames can be drawn in any order and in parallel.
 
@@ -81,7 +83,7 @@ No Node on your computer yet? `setup.cmd` on Windows, `bash setup.sh` on Mac and
 | `npm run shot -- Baker` | Full-size picture: four angles, both styles, five faces |
 | `npm run look -- Greeting` | The whole performance in one picture |
 | `npm run look -- Greeting 40 60` | Every frame from 40 to 60 |
-| `npm run check` and `npm test` | Checks the types and more than 500 rules of movement, contact and drawing |
+| `npm run check` and `npm test` | Checks the types and more than 900 rules of movement, contact and drawing |
 
 ### Examples
 
@@ -97,6 +99,8 @@ No Node on your computer yet? `setup.cmd` on Windows, `bash setup.sh` on Mac and
 | [`Duel`](src/examples/Duel.tsx) | A fight written as nine lines of plain words |
 | [`SwordDuel`](src/examples/SwordDuel.tsx) | Twenty seconds with swords: blades lock, one is lost, a stick has to do |
 | [`StaffAgainstFour`](src/examples/StaffAgainstFour.tsx) | A monk with a staff against four armed men |
+| [`Ninja`](src/examples/Ninja.tsx) | Throwing stars, two swords at the hip, and a ninja who is gone in smoke |
+| [`QuickDraw`](src/examples/QuickDraw.tsx) | Shots into a board and through a hat; everybody reacts, nobody is hurt |
 | [`MassFight`](src/examples/MassFight.tsx) | One against five, written by the engine |
 | [`Ride`](src/examples/Ride.tsx) | A rider mounts, trots and gallops past a herd |
 | [`Runaway`](src/examples/Runaway.tsx) | A stubborn ox, a rope, and a farmer who does not let go |
@@ -107,7 +111,7 @@ No Node on your computer yet? `setup.cmd` on Windows, `bash setup.sh` on Mac and
 
 ### Pick a ready one
 
-![All 48 characters](docs/characters-3d.jpg)
+![All 52 characters](docs/characters-3d.jpg)
 
 ```ts
 role('grandmother', { at: [0, 0] })   // the look, and how she walks, rests and reacts
@@ -272,7 +276,38 @@ const duel = fight(a, b, { from: 4, weapons: ['katana', 'talwar'], beats: ['b cu
 <FightEffects of={duel} frame={f} />
 ```
 
-![Fights with weapons, in 2D and in 3D](docs/weapons.jpg)
+![Fights with weapons, and weapons worn on the body, in 2D and in 3D](docs/weapons.jpg)
+
+Weapons are worn, drawn and put away:
+
+```ts
+const ken = actor({ look: ROLES.warrior.extend({ carry: [{ weapon: 'katana' }, { weapon: 'wakizashi' }] }) });
+const out = ken.draws(20);          // hand to the grip, the blade out along its scabbard
+ken.sheathes(out.end + 40);         // and back
+```
+
+`back` `hip` `belt` `low back` `thigh` `boot` `pouch`, for swords, daggers, axes, staffs, bows, rifles and revolvers, on every body and over every coat.
+
+```ts
+const shinobi = role('ninja', { at: [-3, 0], facing: FACE.right });
+const there = shinobi.walkTo([0, 0], 0, { style: 'ninja run' });
+const stars = shinobi.throwsStars([1.6, 1.1, -0.5], there + 8, { count: 3 });
+shinobi.vanishes(stars[2].hit + 20);
+```
+
+![Four ninjas, a star in the air, a sword drawn from the back, and a ball of smoke](docs/ninja.jpg)
+
+Shots hit something, a mark stays, and people react:
+
+```tsx
+const board = target({ stuff: 'wood', box: [0.9, 1.5, 0.05], on: [1, 0, -0.9] });
+const fire = [shot({ from: sheriff, to: board, at: 40, times: 3, every: 12, spread: 0.3 }), shot({ from: sheriff, to: thief, at: 110, part: 'hat' })];
+// ...
+<Struck of={board} frame={f} />
+<Shots of={fire} frame={f} />
+```
+
+![A revolver out of its holster, holes in wood, and a hat that flies off](docs/shots.jpg)
 
 On horseback, on camels and on elephants:
 
@@ -283,7 +318,7 @@ const m = joust({ who: knight, on: white }, { who: king, on: black }, { from: 4,
 
 `joust` `mountedDuel` `charge` `archers` `against` `jumpOffAndFight`
 
-Full reference: [fights](.claude/skills/stick-character/references/fights.md), [weapons and effects](.claude/skills/stick-character/references/weapons.md), [on horseback](.claude/skills/stick-character/references/mounted.md)
+Full reference: [fights](.claude/skills/stick-character/references/fights.md), [weapons, ninjas and effects](.claude/skills/stick-character/references/weapons.md), [shots and hits](.claude/skills/stick-character/references/shots.md), [on horseback](.claude/skills/stick-character/references/mounted.md)
 
 ## 2D or 3D
 
