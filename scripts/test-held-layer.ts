@@ -139,6 +139,7 @@ if (fs.existsSync('src/world/check.ts')) {
     assert.deepEqual(says(man().hand('R', 10, { right: 0.36, up: 0.4, forward: 0.25 })), [], 'lower');
     assert.deepEqual(says(man().hand('R', 10, up, { frames: 4, until: 18, out: 4 })), [], 'short');
     const d = man(); d.drink(10, 'R', 40); assert.deepEqual(says(d), [], 'drinks');
+    assert.deepEqual(says(man().hand('R', 10, () => [0.04, 1.35, 0.35])), [], 'a hand that follows a thing of the world');
     assert.deepEqual(says(man(Math.PI).hand('R', 10, up)), [], 'from behind');
   });
 }
