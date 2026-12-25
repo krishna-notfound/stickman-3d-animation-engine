@@ -156,7 +156,7 @@ towel.throwOver(10);                         // over the shoulder
 - Do not move the same hands with other commands during an act.
 - Built-in outfits such as `suit` and `jacket` cannot be held. Use the wardrobe: `leather jacket`, `blazer`, `trench coat`.
 
-Fingers close round things by themselves in `<InHand>`, `<HeldTool>` and `<Carried>`. If the hold is wrong, say it: `grip="handle"` (or `thick flat rim rope cloth`). `grip={false}` draws none.
+Fingers close round things by themselves in `<InHand>`, `<HeldTool>` and `<Carried>`. If the hold is wrong, say it: `grip="handle"` (or `thick flat rim rope cloth`). `grip={false}` draws none. In the drawn style a held thing is before or behind the body together with its arm, so the far hand never covers the face. To show it all the same: `layer="front"`.
 
 ## The stage
 

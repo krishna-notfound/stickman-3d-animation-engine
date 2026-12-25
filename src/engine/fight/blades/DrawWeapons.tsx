@@ -3,7 +3,7 @@ import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { useStage } from '../../Character';
-import { INK, type Art } from '../../draw';
+import { cardOffset, heldBehind, INK, type Art } from '../../draw';
 import { useFigureStyle, type FigureStyle } from '../../Figure';
 import { add, clamp, dot, lerp, mul, norm, sub, type Vec3 } from '../../math';
 import { inkMaterial, solidMaterial } from '../../solid/materials';
@@ -128,17 +128,19 @@ const One: React.FC<{ tool: Tool; frame: number; style: FigureStyle; camera: Vec
   const seen = (at: Vec3) => new THREE.Vector3(...at).applyMatrix4(cam.matrixWorldInverse).z;
   // In ink: before or behind the card of the one who holds it.
   const eye: Vec3 = norm([camera[0] - pose.root[0], 0, camera[2] - pose.root[2]]);
-  const place = (d: CardDepth, at: Vec3, held: boolean) => {
+  // A weapon goes with the arm as everything people hold: when every hand on it is drawn behind the body, it is behind too.
+  const far = flat && where.kind === 'hand' && heldBehind(pose, !tool.off && tool.heldByBoth(frame) > 0.5 ? ['L', 'R'] : [where.side], camera);
+  const place = (d: CardDepth, at: Vec3, held: boolean, hidden = false) => {
     d.on.value = flat && held ? 1 : 0;
-    const off = 0.32 + (pose.nearer ?? 0);
+    const off = hidden ? cardOffset(pose) : 0.32 + (pose.nearer ?? 0);
     d.origin.value.set(pose.root[0] + eye[0] * off, pose.root[1] + 0.8, pose.root[2] + eye[2] * off);
     d.normal.value.set(...eye);
     const middle = mul(add(pose.hips, pose.torsoTop), 0.5);
     d.mid.value = seen(at);
-    d.pull.value = dot(sub(at, middle), eye) > -0.03 ? 0.07 : -0.07;
+    d.pull.value = !hidden && dot(sub(at, middle), eye) > -0.03 ? 0.07 : -0.07;
   };
   const held = where.kind === 'hand' || where.kind === 'worn';
-  place(own.depth, add(spot.at, mul(spot.y, w.long * 0.3)), held);
+  place(own.depth, add(spot.at, mul(spot.y, w.long * 0.3)), held, far);
   const body = (g: THREE.BufferGeometry, m: { plain: THREE.Material; edge: THREE.Material } = own) => (
     <>
       <mesh geometry={g} material={flat ? m.plain : own.solid.material} castShadow={shadow} receiveShadow={!flat} />
@@ -167,8 +169,8 @@ const One: React.FC<{ tool: Tool; frame: number; style: FigureStyle; camera: Vec
     s.tube(tool.lash(frame), (t) => 0.0128 - 0.006 * t, { color: w.accent ?? '#8a5a36', ink: 0.9 }, { sides: 7 });
     own.lash.g = s.build();
     // Before everything it winds itself round.
-    place(second.d, add(spot.at, mul(spot.y, w.long)), held);
-    second.d.pull.value = 0.14;
+    place(second.d, add(spot.at, mul(spot.y, w.long)), held, far);
+    second.d.pull.value = far ? -0.07 : 0.14;
     lash = body(own.lash.g, second);
   }
   const hand = art.hands ?? (art.arms || art.inkColor || INK);

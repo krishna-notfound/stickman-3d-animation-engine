@@ -107,6 +107,30 @@ export function cameraView(root: Vec3, camera: Vec3, offset = 0.32): View {
   };
 }
 
+/** Is this arm drawn before the body or behind it? `n` points from the person to the camera. What the hand holds goes with it. */
+export function armInFront(pose: Pose, s: 'L' | 'R', n: Vec3): boolean {
+  const a = s === 'L' ? pose.armL : pose.armR;
+  const depth = (p: Vec3) => dot(sub(p, pose.hips), n);
+  return depth(a.end) + depth(a.a) * 0.8 > depth(pose.torsoTop) * 0.7 - 0.015;
+}
+
+/** How far before the feet the drawn card stands, in metres toward the camera. */
+export const cardOffset = (pose: Pose): number => (pose.blanket ? 0.6 : pose.carried ? 0.1 : 0.32 + (pose.nearer ?? 0));
+/**
+ * How far before the feet a held thing stands. Behind the card it keeps its true depth where that is deeper, so that a wide box
+ * does not come through the back.
+ */
+export function heldOffset(pose: Pose, camera: Vec3, point: Vec3, behind: boolean): number {
+  if (!behind) return pose.blanket ? 0.68 : 0.4 + (pose.nearer ?? 0);
+  const n = norm([camera[0] - pose.root[0], 0, camera[2] - pose.root[2]]);
+  return Math.min(cardOffset(pose) - 0.14, dot(sub(point, pose.root), n));
+}
+/** Where a held thing stands: before the card, or behind it when every arm that holds it is behind the body. The one rule for all that people hold. */
+export function heldBehind(pose: Pose, sides: ('L' | 'R')[], camera: Vec3): boolean {
+  const n = norm([camera[0] - pose.root[0], 0, camera[2] - pose.root[2]]);
+  return !pose.blanket && sides.every((s) => !armInFront(pose, s, n));
+}
+
 /** View along a light direction, used to cast a true shadow of the 3D pose. */
 export function lightView(root: Vec3, toLight: Vec3, offset = 0.4): View {
   const n = norm([toLight[0], 0, toLight[2]]);
@@ -1015,10 +1039,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     ctx.restore();
     o.again(last.top);
   };
-  const handFront = (s: 'L' | 'R') => {
-    const a = s === 'L' ? pose.armL : pose.armR;
-    return depth(a.end) + depth(a.a) * 0.8 > depth(pose.torsoTop) * 0.7 - 0.015;
-  };
+  const handFront = (s: 'L' | 'R') => armInFront(pose, s, view.n);
   /** The sleeve of a garment that is being put on, drawn on its arm. */
   const sleeveOn = (s: 'L' | 'R', far = false) => {
     const a = s === 'L' ? pose.armL : pose.armR;

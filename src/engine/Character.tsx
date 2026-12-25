@@ -3,7 +3,7 @@ import React, { createContext, useContext, useEffect, useMemo, useRef } from 're
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import type { Actor, Pose } from './actor';
-import { cameraView, drawCharacter, lightView, poseArea, riderCards, type Area, type Art, type Look, type View } from './draw';
+import { cameraView, cardOffset, drawCharacter, heldOffset, lightView, poseArea, riderCards, type Area, type Art, type Look, type View } from './draw';
 import type { Vec3 } from './math';
 import { wornParts } from './shape';
 import { Bedding } from './Bedding';
@@ -131,7 +131,7 @@ export const Character: React.FC<CharacterProps> = (props) => {
   // The card stays on the ground while the body jumps, so shadows and contact stay right.
   // With a blanket it stands before the cloth, whose covered part is left out of the drawing.
   // A rider is drawn on three cards: the body in the middle, and each leg on its own side of the animal.
-  const view = cameraView(pose.root, camera, pose.blanket ? 0.6 : pose.carried ? 0.1 : pose.nearer ? 0.32 + pose.nearer : undefined);
+  const view = cameraView(pose.root, camera, cardOffset(pose));
   const legs = pose.carried && riderCards(pose, camera, look);
   const side = light[0] * view.u[0] + light[2] * view.u[2];
   const area = poseArea(pose, view, look);
@@ -210,10 +210,10 @@ export const Character: React.FC<CharacterProps> = (props) => {
   );
 };
 
-/** Position and scale that keep a world point in the same place on screen, just in front of a character. */
-export function onCard(actor: Actor, frame: number, camera: Vec3, point: Vec3): { position: Vec3; scale: number } {
+/** Position and scale that keep a world point in the same place on screen, just in front of a character, or with `behind` just behind them. */
+export function onCard(actor: Actor, frame: number, camera: Vec3, point: Vec3, behind = false): { position: Vec3; scale: number } {
   const p = actor.pose(frame);
-  const v = cameraView(p.root, camera, p.blanket ? 0.68 : 0.4 + (p.nearer ?? 0));
+  const v = cameraView(p.root, camera, heldOffset(p, camera, point, behind));
   const q = v.project(point);
   return {
     position: [v.origin[0] + v.u[0] * q.x, v.origin[1] + q.y, v.origin[2] + v.u[2] * q.x],
