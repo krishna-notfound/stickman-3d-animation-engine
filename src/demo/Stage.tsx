@@ -3,7 +3,7 @@ import React, { useMemo } from 'react';
 import * as THREE from 'three';
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
 import { ThreeCanvas } from '@remotion/three';
-import { StageContext, type Actor, type Vec3 } from '../engine';
+import { Actor, StageContext, type Vec3 } from '../engine';
 import { Camera, cameraAt, type CameraKey } from './kit';
 
 export const LIGHT: Vec3 = [-0.6, 1, 0.8];
@@ -69,6 +69,12 @@ export const Stage: React.FC<StageProps> = ({ shots, fov = 30, wall = '#f3d9b8',
   );
 };
 
-/** Runs a directing function once and keeps its result. */
-export const usePlay = <T,>(direct: () => T): T => useMemo(direct, []);
-export type { Actor };
+/** Says what the actors themselves found wrong with their orders, such as a walk that begins before the last one ends. */
+const tell = (made: unknown, name = '', deep = 0): void => {
+  if (!made || typeof made !== 'object' || deep > 2) return;
+  if (made instanceof Actor) { for (const p of made.problems) console.log(`SCENE CHECK | ${name}: ${p}`); return; }
+  for (const [k, v] of Object.entries(made)) tell(v, k, deep + 1);
+};
+/** Runs a directing function once and keeps its result. `npm run look` prints what is wrong with it. */
+export const usePlay = <T,>(direct: () => T): T => useMemo(() => { const made = direct(); tell(made); return made; }, []);
+export { Actor };

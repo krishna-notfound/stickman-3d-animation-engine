@@ -31,6 +31,9 @@ if (errors) stop(`Fix these code errors first:\n${errors.split('\n').slice(0, 15
 // A port of its own, so several renders can run on one computer.
 const gl = { chromiumOptions: { gl: 'angle' }, logLevel: 'error', port: 20000 + (process.pid % 20000) };
 const reason = (e) => String(e.stack ?? e.message ?? e).split('\n').filter((l) => l.trim() && !/node_modules|remotion-studio/.test(l)).slice(0, 14).join('\n');
+// What the engine itself finds wrong, such as a shot that meets nothing. Each sentence once.
+const said = new Set();
+const heard = (l) => { if (/^SCENE CHECK/.test(l.text) && !said.has(l.text)) { said.add(l.text); console.log(l.text); } };
 const comp = await selectComposition({ serveUrl, id, ...gl }).catch((e) => stop(reason(e)));
 
 // Small canvas instead of a shrunken large one: far fewer pixels to draw.
@@ -46,7 +49,7 @@ fs.rmSync(dir, { recursive: true, force: true });
 fs.mkdirSync(dir, { recursive: true });
 await renderFrames({
   serveUrl, composition, inputProps: {}, outputDir: dir, imageFormat: 'jpeg', frameRange: [a, b], everyNthFrame: step,
-  concurrency: 2, muted: true, onStart: () => {}, onFrameUpdate: () => {}, ...gl,
+  concurrency: 2, muted: true, onStart: () => {}, onFrameUpdate: () => {}, onBrowserLog: heard, ...gl,
 }).catch((e) => stop(`Drawing failed:\n${reason(e)}`));
 
 const files = fs.readdirSync(dir).filter((f) => f.endsWith('.jpeg')).sort((x, y) => x.localeCompare(y, 'en', { numeric: true }));
