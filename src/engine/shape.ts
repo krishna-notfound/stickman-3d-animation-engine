@@ -168,7 +168,7 @@ export function drape(p: Pose, F: Frame, legs = 0): (q: Vec3) => { at: Vec3; cor
       reach = lerp(reach, Math.min(reach, round), v.level * smooth(-q[1], 0.05, 0.16));
     }
     if (q[1] < 0 && v.flat > 0) {
-      const lap = Math.abs(dot(v.half, v.x)) + 0.06;
+      const lap = Math.abs(dot(v.half, v.x)) + 0.055;
       // What is worn on top stays on top.
       const over = 0.18 * Math.max(0, d * F.fat - 0.12);
       reach = lerp(reach, Math.min(reach, 1 / Math.max(1e-6, Math.hypot(ux / lap, uz / lying)) + over), v.flat);
