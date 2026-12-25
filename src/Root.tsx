@@ -2,10 +2,10 @@
 import React from 'react';
 import { Composition, Folder } from 'remotion';
 import { Actions, CastSheet, GALLERY_FRAMES, Turnaround } from './sheets/Sheets';
-import { Heads, Options, Poses, Talking, Wardrobe } from './sheets/Studio';
+import { Heads, Options, Poses, Talking, Wardrobe, wardrobeHeight } from './sheets/Studio';
 import { Loose, Pairs, Solo } from './sheets/Acting';
 import { GripSheet, HeldCrowd, HeldSheet, WearSheet } from './sheets/Wear';
-import { FightView, MobView, WeaponSheet } from './sheets/Fights';
+import { CarrySheet, FightView, MobView, WEAPON_ROWS, WeaponSheet } from './sheets/Fights';
 import { HerdSpeed, RideCam, Strip, Turn, Zoo } from './sheets/Animals';
 import { BeastFaces, BeastGrid, BeastRow, BeastSheet } from './sheets/Beasts';
 import { Crowd } from './examples/Crowd';
@@ -45,7 +45,8 @@ export const RemotionRoot: React.FC = () => (
     <Folder name="Fights">
       {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Fight-${style}`} component={FightView} width={960} height={640} fps={30} durationInFrames={900} defaultProps={{ style }} />)}
       {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Mob-${style}`} component={MobView} width={960} height={540} fps={30} durationInFrames={500} defaultProps={{ style }} />)}
-      {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Weapons-${style}`} component={WeaponSheet} width={1600} height={1200} fps={30} durationInFrames={60} defaultProps={{ style }} />)}
+      {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Weapons-${style}`} component={WeaponSheet} width={1600} height={WEAPON_ROWS * 400} fps={30} durationInFrames={60} defaultProps={{ style }} />)}
+      {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Carry-${style}`} component={CarrySheet} width={1920} height={880} fps={30} durationInFrames={60} defaultProps={{ style }} />)}
     </Folder>
     <Folder name="Sheets">
       <Composition id="GripSheet" component={GripSheet as never} width={2100} height={400} fps={30} durationInFrames={30} defaultProps={{ style: '2d' as const }} />
@@ -64,7 +65,7 @@ export const RemotionRoot: React.FC = () => (
       <Composition id="Heads" component={Heads} width={1600} height={900} fps={30} durationInFrames={90} defaultProps={{ solid: true, who: 'shopkeeper,king,student', angle: 0.4 }} />
       {(['2d', '3d'] as const).map((style) => (
         <React.Fragment key={style}>
-          {[0, 1, 2, 3].map((page) => <Composition key={page} id={`Wardrobe-${page + 1}-${style}`} component={Wardrobe} width={1920} height={page === 3 ? 440 : 1320} fps={30} durationInFrames={60} defaultProps={{ style, page }} />)}
+          {[0, 1, 2, 3].map((page) => <Composition key={page} id={`Wardrobe-${page + 1}-${style}`} component={Wardrobe} width={1920} height={wardrobeHeight(page)} fps={30} durationInFrames={60} defaultProps={{ style, page }} />)}
           <Composition id={`Talking-${style}`} component={Talking} width={1920} height={990} fps={30} durationInFrames={40} defaultProps={{ style }} />
           {(['hair', 'hat', 'outfit'] as const).map((part) => <Composition key={part} id={`${part}-${style}`} component={Options} width={1920} height={1000} fps={30} durationInFrames={60} defaultProps={{ style, part, facing: 0.5 }} />)}
           {(['hair', 'hat', 'outfit'] as const).map((part) => <Composition key={part} id={`${part}-back-${style}`} component={Options} width={1920} height={1000} fps={30} durationInFrames={60} defaultProps={{ style, part, facing: 2.5 }} />)}

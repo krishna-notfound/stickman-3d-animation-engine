@@ -57,6 +57,8 @@ export const Talking: React.FC<{ style: FigureStyle }> = ({ style }) => {
   );
 };
 
+/** Height of a page: as many rows of eight as it has pieces for. */
+export const wardrobeHeight = (page: number): number => Math.min(3, Math.max(1, Math.ceil((wardrobeList().filter((w) => !w.tags.includes('built-in')).length - page * 24) / 8))) * 440;
 /** The whole wardrobe on one kind of figure, labelled. Pages of 24. Things worn on the back are shown from behind. */
 export const Wardrobe: React.FC<{ style: FigureStyle; page: number; back?: boolean }> = ({ style, page, back }) => {
   const f = useCurrentFrame();

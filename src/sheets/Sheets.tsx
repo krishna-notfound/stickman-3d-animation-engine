@@ -83,13 +83,13 @@ export const Turnaround: React.FC<{ solid?: boolean }> = ({ solid }) => {
   return <Rows solid={solid} items={items} perRow={8} frame={useCurrentFrame()} />;
 };
 
-/** The whole library, labelled, in rows of twelve. Each stands with their own resting face and hands. */
+/** The whole library, labelled, in rows of thirteen. Each stands with their own resting face and hands. */
 export const CastSheet: React.FC<{ solid?: boolean; facing?: number; shadow?: boolean }> = ({ solid, facing = 0.42 }) => {
   const f = useCurrentFrame();
   const names = Object.keys(ROLES) as RoleName[];
-  const COLS = 12;
+  const COLS = 13;
   const H = 330;
-  const people = usePlay(() => names.map((n, i) => role(n, { at: [((i % COLS) - (COLS - 1) / 2) * 1.02, 0], facing, seed: i })));
+  const people = usePlay(() => names.map((n, i) => role(n, { at: [((i % COLS) - (COLS - 1) / 2) * 0.96, 0], facing, seed: i })));
   return (
     <AbsoluteFill style={{ backgroundColor: '#efe6da' }}>
       {Array.from({ length: Math.ceil(names.length / COLS) }, (_, row) => (
@@ -97,7 +97,7 @@ export const CastSheet: React.FC<{ solid?: boolean; facing?: number; shadow?: bo
           <Stage shots={[{ f: 0, pos: [0, 1.35, 16], look: [0, 0.9, 0] }]} fov={7.75} fog={[40, 60]} height={H} span={6} wall="#efe6da" floor="#e2d4c2">
             {people.map((a, i) => (Math.floor(i / COLS) === row ? <Figure key={i} actor={a} frame={f} style={solid ? '3d' : '2d'} /> : null))}
           </Stage>
-          {names.map((n, i) => (Math.floor(i / COLS) === row ? <div key={n} style={{ position: 'absolute', bottom: 3, left: 960 + ((i % COLS) - (COLS - 1) / 2) * 155 - 90, width: 180, textAlign: 'center', font: '700 19px Arial', color: '#3a2a33' }}>{n}</div> : null))}
+          {names.map((n, i) => (Math.floor(i / COLS) === row ? <div key={n} style={{ position: 'absolute', bottom: 3, left: 960 + ((i % COLS) - (COLS - 1) / 2) * 146 - 90, width: 180, textAlign: 'center', font: '700 19px Arial', color: '#3a2a33' }}>{n}</div> : null))}
         </div>
       ))}
     </AbsoluteFill>

@@ -1,7 +1,7 @@
 /** Fights for looking: one list of beats or a written fight, from the side or from three quarters, in ink and solid. */
 import React from 'react';
 import { getInputProps, useCurrentFrame } from 'remotion';
-import { actor, fight, Figure, mob, role, type MobOptions, type Fight, type FightOptions, type FigureStyle, type Vec3, FightEffects, Weapons, weaponNames, weaponOf, Tool, Fighter } from '../engine';
+import { actor, fight, Figure, mob, role, ROLES, type MobOptions, type RoleName, type WeaponHold, type WornWeapon, type Fight, type FightOptions, type FigureStyle, type Vec3, FightEffects, Weapons, weaponNames, weaponOf, Tool, Fighter } from '../engine';
 import { Stage, usePlay } from '../demo/Stage';
 
 export interface FightSheet { style?: FigureStyle; angle?: number; options?: Partial<FightOptions>; gap?: number; who?: [string, string]; far?: number; /** Look at this point, for close pictures. */ at?: Vec3; fov?: number }
@@ -56,11 +56,13 @@ export const MobView: React.FC<{ style?: FigureStyle; angle?: number; options?: 
   );
 };
 
+const inHands = weaponNames().filter((n) => n !== 'arrow');
+export const WEAPON_ROWS = Math.ceil(inHands.length / 6);
 /** Every weapon in the hand of somebody, for looking at shapes. */
 export const WeaponSheet: React.FC<{ style?: FigureStyle; turn?: number }> = (given) => {
   const f = useCurrentFrame();
   const props = { ...given, ...(getInputProps() as object) } as typeof given;
-  const list = usePlay(() => weaponNames().filter((n) => n !== 'arrow').map((n, i) => {
+  const list = usePlay(() => inHands.map((n, i) => {
     const w = weaponOf(n);
     const a = role((['athlete', 'pirate', 'king', 'cowboy'] as const)[i % 4], { at: [(i % 6) * 1.35 - 3.4, 0], facing: props.turn ?? 0.6, seed: i });
     const g = new Fighter(a, 0, { name: 'a' });
@@ -73,11 +75,41 @@ export const WeaponSheet: React.FC<{ style?: FigureStyle; turn?: number }> = (gi
   const style = props.style ?? '2d';
   return (
     <>
-      {[0, 1, 2].map((r) => (
+      {Array.from({ length: WEAPON_ROWS }, (_, r) => (
         <div key={r} style={{ position: 'absolute', left: 0, top: r * 400, width: 1600, height: 400, overflow: 'hidden' }}>
           <Stage height={400} shots={[{ f: 0, pos: [0, 1.3, 9], look: [0, 0.95, 0] }]} fov={14} fog={[20, 40]}>
             {list.filter((q) => q.row === r).map(({ a, t }, i) => <React.Fragment key={i}><Figure actor={a} frame={f} style={style} /><Weapons of={[t]} frame={f} style={style} /></React.Fragment>)}
           </Stage>
+        </div>
+      ))}
+    </>
+  );
+};
+
+/** Weapons worn on the body, each at a place where it hangs well. `turn` looks from another side, `act` draws them all at frame 10, held as `hold` says. */
+const WORN: [RoleName, WornWeapon[], string][] = [
+  ['warrior', [{ weapon: 'katana' }, { weapon: 'wakizashi' }], 'hip'], ['king', [{ weapon: 'sword', cover: '#7a2f3b' }], 'hip'], ['student', [{ weapon: 'katana', at: 'back' }], 'back'], ['ninja', [{ weapon: 'ninja sword' }, { weapon: 'throwing star' }], 'back'],
+  ['pirate', [{ weapon: 'dagger', at: 'belt' }], 'belt'], ['athlete', [{ weapon: 'dagger', at: 'boot' }], 'boot'], ['cowboy', [{ weapon: 'revolver' }], 'thigh'], ['officer', [{ weapon: 'wakizashi', at: 'low back' }], 'low back'],
+  ['viking', [{ weapon: 'axe' }], 'back'], ['monk', [{ weapon: 'staff' }], 'back'], ['farmer', [{ weapon: 'rifle' }], 'back'], ['fisher', [{ weapon: 'spear' }], 'back'],
+  ['child', [{ weapon: 'sword' }], 'a small one'], ['warrior', [{ weapon: 'nodachi' }], 'back'], ['princess', [{ weapon: 'sword', at: 'back' }, { weapon: 'sword', at: 'back' }], 'two on the back'], ['archer', [{ weapon: 'bow' }], 'back'],
+];
+export const CarrySheet: React.FC<{ style?: FigureStyle; turn?: number; act?: boolean; hold?: WeaponHold; from?: number; count?: number }> = (given) => {
+  const f = useCurrentFrame();
+  const props = { ...given, ...(getInputProps() as object) } as typeof given;
+  const list = WORN.slice(props.from ?? 0, (props.from ?? 0) + (props.count ?? 16));
+  const people = usePlay(() => list.map(([who, carry], i) => {
+    const a = actor({ look: ROLES[who].extend({ carry }), at: [((i % 8) - 3.5) * 1.02, 0], facing: props.turn ?? 0.5, seed: i + 1 });
+    if (props.act) a.draws(10, { hold: props.hold });
+    return a;
+  }));
+  return (
+    <>
+      {Array.from({ length: Math.ceil(list.length / 8) }, (_, row) => (
+        <div key={row} style={{ position: 'absolute', top: row * 440, left: 0, width: 1920, height: 440, overflow: 'hidden' }}>
+          <Stage shots={[{ f: 0, pos: [0, 1.3, 16], look: [0, 0.94, 0] }]} fov={8} fog={[40, 60]} height={440} span={6} wall="#efe6da" floor="#e2d4c2">
+            {people.map((a, i) => (Math.floor(i / 8) === row ? <Figure key={i} actor={a} frame={f} style={props.style ?? '3d'} /> : null))}
+          </Stage>
+          {list.map(([, carry, at], i) => (Math.floor(i / 8) === row ? <div key={i} style={{ position: 'absolute', bottom: 4, left: 960 + ((i % 8) - 3.5) * 200.6 - 110, width: 220, textAlign: 'center', font: '700 19px Arial', color: '#4a3b36' }}>{carry[0].weapon}: {at}</div> : null))}
         </div>
       ))}
     </>
