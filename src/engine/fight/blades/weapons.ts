@@ -31,12 +31,18 @@ export interface WeaponDef {
   sheath?: { color: string; accent?: string; wide?: number };
   /** Shields: half of the width and of the height. */
   face?: [number, number];
+  /** What it is carried in, if not a sheath: a holster, two loops of leather (the default), or a pouch. */
+  cover?: 'sheath' | 'holster' | 'loops' | 'pouch';
+  /** Loops: where they hold it, along Y. */
+  hold?: [number, number];
+  /** A gun: its barrel points up, its grip stands out to -X. And how far its barrel or stock lies beside the grip, toward +X. */
+  gun?: boolean; mid?: number;
   color: string; accent?: string;
   /** Other names. */
   words?: string[];
   sculpt: (s: Sculpt, c: { color: string; accent: string }) => void;
 }
-export interface Weapon extends WeaponDef { name: string }
+export interface Weapon extends WeaponDef { name: string; /** Made smaller or larger, to suit a child or a giant. */ scale?: number }
 const weapons = new Map<string, Weapon>();
 /** Add a weapon: size, colours and shape. `defineWeapon('ladle', { as: 'mace', long: 0.4, end: 0.1, blunt: true, color: '#c9d3df', sculpt: (s, c) => { ... } })`. */
 export function defineWeapon(name: string, def: WeaponDef): string { weapons.set(name, { ...def, name }); return name; }
@@ -48,6 +54,19 @@ export function weaponOf(word: string): Weapon {
   const near = nearest(k, weaponNames());
   throw new Error(`Unknown weapon "${word}".${near ? ` Did you mean "${near}"?` : ''} Use one of: ${weaponNames().join(', ')}. Or make your own with defineWeapon('${word}', ...).`);
 }
+const sizes = new Map<string, { of: Weapon; made: Weapon }>();
+/** The same weapon in another size, with all its measures. */
+export function sized(w: Weapon, k: number): Weapon {
+  if (Math.abs(k - 1) < 0.005) return w;
+  k = Math.round(k * 100) / 100;
+  const name = `${w.name}*${k}`;
+  const had = sizes.get(name);
+  if (had?.of === w) return had.made;
+  const m = (v?: number) => (v === undefined ? undefined : v * k);
+  const made: Weapon = { ...w, name, scale: (w.scale ?? 1) * k, long: w.long * k, end: w.end * k, grip2: m(w.grip2), round: m(w.round), thick: m(w.thick), mid: m(w.mid), wide: m(w.wide), metal: w.metal && [w.metal[0] * k, w.metal[1] * k], bend: w.bend && ((y) => w.bend!(y / k) * k) };
+  sizes.set(name, { of: w, made });
+  return made;
+}
 const shapes = new Map<string, Sculpt>();
 /** The finished shape of a weapon in its colours. Built once. */
 export function weaponShape(w: Weapon, c: WeaponColors = {}): Sculpt {
@@ -55,7 +74,7 @@ export function weaponShape(w: Weapon, c: WeaponColors = {}): Sculpt {
   const accent = c.accent ?? w.accent ?? tone(color, -0.3);
   const key = `${w.name}|${color}|${accent}`;
   let s = shapes.get(key);
-  if (!s) { s = new Sculpt(1); w.sculpt(s, { color, accent }); shapes.set(key, s); }
+  if (!s) { s = new Sculpt(w.scale ?? 1); w.sculpt(s, { color, accent }); shapes.set(key, s); }
   return s;
 }
 

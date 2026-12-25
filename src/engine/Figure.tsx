@@ -1,6 +1,8 @@
 /** One component for both styles, and the setting that chooses between them. */
 import React, { createContext, useContext, useMemo } from 'react';
 import type { Actor } from './actor';
+import { SmokePuffs } from './Smoke';
+import { Weapons } from './fight/blades/DrawWeapons';
 import { Character, StageContext, useStage, type CharacterProps } from './Character';
 import { Character3D } from './Character3D';
 import type { Art } from './draw';
@@ -30,5 +32,14 @@ export function useFigureStyle(actor?: { style?: FigureStyle }, style?: FigureSt
 export const Figure: React.FC<Omit<CharacterProps, 'actor'> & { actor: Actor | Creature; style?: FigureStyle }> = ({ style, actor, ...props }) => {
   const kind = useFigureStyle(actor, style);
   if (actor instanceof Creature) return <Beast animal={actor} frame={props.frame} style={kind} tint={props.tint} shadow={props.shadow} light={props.light} />;
-  return kind === '3d' ? <Character3D {...props} actor={actor} /> : <Character {...props} actor={actor} />;
+  const body = kind === '3d' ? <Character3D {...props} actor={actor} /> : <Character {...props} actor={actor} />;
+  // A weapon that is worn and drawn with `draws()` is in the hand without another component.
+  const drawn = actor.look.carry?.length || actor.wears().loose.length ? actor.wears().shown(props.frame) : [];
+  if (!drawn.length && !actor.smokes.length) return body;
+  const hidden = actor.hidden(props.frame);
+  return <>
+    {!hidden && body}
+    {drawn.length > 0 && <Weapons of={hidden ? drawn.filter((t) => actor.wears().loose.includes(t)) : drawn} frame={props.frame} style={kind} shadow={props.shadow ?? true} />}
+    {actor.smokes.map((s, i) => <SmokePuffs key={i} of={s} frame={props.frame} />)}
+  </>;
 };

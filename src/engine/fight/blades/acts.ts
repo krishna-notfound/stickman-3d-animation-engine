@@ -12,14 +12,93 @@ import { meet, swing } from './cuts.ts';
 import { square, type Spot } from './space.ts';
 import { Tool } from './tool.ts';
 import { weaponOf } from './weapons.ts';
+import { coverOf } from './covers.ts';
+import { alongIt, carriedWay, gripOn, keeps, pulled, viaOf, type Pull } from '../../carry/gear.ts';
+import type { Trunk } from '../../carry/places.ts';
 
 const other = (s: 'L' | 'R') => (s === 'L' ? 'R' : 'L');
 /** Take the stance that belongs to what is in the hand now. */
 export const takeStance = (f: Fighter, t: number, g?: 'high' | 'low' | 'back'): void => { f.stance = stanceWith(f, t, g); };
 
+/** The same for what hangs on the design (`carry`): it runs out of its own scabbard, on the back, at the hip or in the boot. */
+function drawWorn(f: Fighter, t: number, tool: Tool): number {
+  const h = tool.place!;
+  const main = tool.hand;
+  const via = viaOf(h);
+  const [grab, free] = [t + 7, t + 13];
+  const show = free + (via ? 9 : 7);
+  const k = f.side(main) === f.side('back') ? 1 : -1;
+  const low = h.place === 'boot';
+  const tall = f.build.torso / 0.5;
+  const pull: Pull = { grab, free, out: true };
+  tool.pulls.push(pull);
+  const trunk = (q: number) => ({ ...f.core(q), build: f.build }) as unknown as Trunk;
+  const w = (q: number) => (q <= grab ? 0 : pulled(pull, q));
+  f.key('alive', t, t + 3, 0);
+  f.set(t, grab, low ? { lean: 0.7, h: f.build.hip * 0.6 } : h.place === 'back' ? { lean: 0.08, twist: 0.1 } : { lean: 0.1, twist: 0.25 * k, h: f.build.hip - 0.06 });
+  if (coverOf(h.weapon) === 'sheath' && !low && !shieldOf(f, t)) f.hand(other(main), t, grab, (q) => keeps(h, tool.sheathAt(q)), { elbow: [1, -0.3, -0.4] });
+  f.hand(main, t, grab, (q) => gripOn(h, f.build, tool.sheathAt(q), 0, trunk(q)), { elbow: h.place === 'back' ? [1, 0.6, 0] : [0.9, -0.2, 0.3] });
+  tool.take(grab, main);
+  tool.guided.push({ t0: grab, t1: free });
+  const blade = (q: number) => alongIt(h, f.actor, tool.sheathAt(q), w(q));
+  tool.turn(grab - 0.02, grab - 0.01, blade, 'linear');
+  f.hand(main, grab, grab + 0.01, (q) => gripOn(h, f.build, tool.sheathAt(q), w(q), trunk(q)), { ease: 'linear', elbow: [1, 0.5, 0] });
+  f.set(grab, free, { lean: 0, twist: -0.12 * k, h: f.build.hip - 0.03 }, 'in');
+  // A wide arc, so that everybody has seen it. From the back it goes over the shoulder.
+  const R = (v: { right: number; up: number; forward: number }) => ({ right: v.right * k * Math.min(1, tall), up: v.up * tall, forward: v.forward * Math.min(1, tall) });
+  if (via) {
+    f.hand(main, free, free + 5, R(via.hand), { ease: via.late ? 'in' : 'out', elbow: [1, 0.2, -0.2] });
+    const body = (q: number) => f.bones(q).body;
+    tool.turn(free, free + 4, carriedWay(f.actor, tool, via.ways.slice(0, 1), free, body), 'in').turn(free + 4, show, carriedWay(f.actor, tool, via.ways, free, body), 'linear');
+  } else {
+    f.hand(main, free, show, R({ right: 0.36, up: 0.62, forward: 0.2 }), { ease: 'out', elbow: [1, -0.2, -0.3] });
+    tool.turn(free, show, { y: [0.45, 0.85, 0.1] }, 'out');
+  }
+  if (!shieldOf(f, t)) f.hand(other(main), free + 1, show, { right: -0.24 * k, up: 0.14, forward: 0.08 });
+  f.face('angry', grab, 0.5);
+  takeStance(f, show);
+  guard(f, show + 1, show + 12);
+  plant(f, show, 11);
+  return show + 12;
+}
+function putAwayWorn(f: Fighter, t: number, tool: Tool): number {
+  const h = tool.place!;
+  const main = tool.hand;
+  const via = viaOf(h);
+  const found = t + (via ? 18 : 14);
+  const inn = found + 14;
+  const k = f.side(main) === f.side('back') ? 1 : -1;
+  const tall = f.build.torso / 0.5;
+  const low = h.place === 'boot';
+  const pull: Pull = { grab: found, free: inn, out: false, slow: true };
+  tool.both(t, t + 4, 0);
+  tool.pulls.push(pull);
+  tool.guided.push({ t0: found, t1: inn });
+  const trunk = (q: number) => ({ ...f.core(q), build: f.build }) as unknown as Trunk;
+  const w = (q: number) => (q <= found ? 1 : pulled(pull, q));
+  const blade = (q: number) => alongIt(h, f.actor, tool.sheathAt(q), w(q));
+  f.set(t, found, low ? { lean: 0.7, h: f.build.hip * 0.6, alive: 0 } : { lean: 0.05, twist: 0, hip: -0.1, h: f.build.hip - 0.02, sway: 0, alive: 0 });
+  plant(f, t, 12, { wide: 0.8 });
+  if (coverOf(h.weapon) === 'sheath' && !low && !shieldOf(f, t)) f.hand(other(main), t, found - 2, (q) => keeps(h, tool.sheathAt(q)), { elbow: [1, -0.3, -0.4] });
+  const mid = via ? t + 9 : t + 1;
+  if (via) {
+    f.hand(main, t, mid, { right: via.hand.right * k * Math.min(1, tall), up: via.hand.up * tall, forward: via.hand.forward * Math.min(1, tall) }, { ease: 'in', elbow: [1, 0.3, -0.2] });
+    const body = (q: number) => f.bones(q).body;
+    tool.turn(t, mid, carriedWay(f.actor, tool, via.ways, found, body), 'in').turn(mid, found - 4, carriedWay(f.actor, tool, via.ways.slice(0, 1), found, body), 'linear').turn(found - 4, found, blade, 'out');
+  } else tool.turn(t, found - 3, blade);
+  f.hand(main, mid, found, (q) => gripOn(h, f.build, tool.sheathAt(q), w(q), trunk(q)), { ease: via ? 'out' : 'inOut', elbow: h.place === 'back' ? [1, 0.8, 0] : [0.9, 0.2, 0.2] });
+  f.hand(main, found, found + 0.01, (q) => gripOn(h, f.build, tool.sheathAt(q), w(q), trunk(q)), { ease: 'linear', elbow: h.place === 'back' ? [1, 0.8, 0] : [0.9, 0.2, 0.2] });
+  tool.sheathe(inn);
+  f.pulse('headPitch', inn - 3, 0.1, 5, 6, 6);
+  f.face('bored', inn - 2, 0.2);
+  if (low) f.set(inn, inn + 12, { lean: 0.03, h: f.build.hip - 0.02 });
+  for (const s of ['front', 'back'] as const) if (!shieldOf(f, t) || f.side(s) === main) f.hand(s, inn + 2, inn + 12, { right: s === 'front' ? -0.2 : 0.2, up: 0.0, forward: 0.07 });
+  return inn + 12;
+}
 /** The sword comes out of its sheath: hand to the grip, a long pull, a turn over the head, and the guard. */
 export function draw(f: Fighter, t: number, tool = armsOf(f)?.main): number {
   if (!tool || tool.whereAt(t).kind !== 'worn') return t;
+  if (tool.place) return drawWorn(f, t, tool);
   const main = tool.hand;
   const back = tool.worn === 'back';
   const grab = t + 8;
@@ -50,6 +129,7 @@ export function draw(f: Fighter, t: number, tool = armsOf(f)?.main): number {
 /** Back into the sheath: the eyes stay on the other one. */
 export function putAway(f: Fighter, t: number, tool = armsOf(f)?.main): number {
   if (!tool || !tool.inHand(t) || !tool.worn) return t;
+  if (tool.place) return putAwayWorn(f, t, tool);
   const main = tool.hand;
   const back = tool.worn === 'back';
   tool.both(t, t + 4, 0);

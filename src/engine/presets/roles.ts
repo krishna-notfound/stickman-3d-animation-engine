@@ -9,6 +9,7 @@
  */
 import '../parts.ts';
 import '../wardrobe.ts';
+import { NINJAS } from './ninja.ts';
 import type { Actor, ActorOptions, Personality } from '../actor.ts';
 import { character, type ActorClass, type CharacterDesign } from '../design.ts';
 import { fur, Person } from '../person.ts';
@@ -26,6 +27,7 @@ function beast(color: string, light: string, o: { build: Partial<CharacterDesign
 }
 
 export const ROLES = {
+  ...NINJAS,
   student: character({ hair: { style: 'short', color: '#4a2c1d' }, hat: { style: 'cap', color: '#2c4a86', accent: '#1c3160' }, outfit: { style: 'hoodie', color: '#e4573f', accent: '#fff3df' }, glasses: true }),
   manager: character({ hair: { style: 'bun', color: '#3a221a' }, outfit: { style: 'polo', color: '#1f9d8f', accent: '#f6c945' } }),
   shopkeeper: character({ hair: { style: 'short', color: '#2b2226' }, hat: { style: 'turban', color: '#e8952e', accent: '#a85a12' }, outfit: { style: 'apron', color: '#7a4fb0', accent: '#f4e6c8' }, moustache: '#2b2226' }),
@@ -92,6 +94,10 @@ type Info = { about: string; tags: string[]; personality?: Partial<Personality> 
 export const ROLE_INFO: Record<RoleName, Info> = {
   student: { about: 'Boy in a red hoodie, cap and glasses', tags: ['everyday', 'young', 'city', 'modern', 'friendly'], personality: { restFace: 'neutral', energy: 1.1 } },
   manager: { about: 'Capable woman with a bun and a teal polo', tags: ['everyday', 'job', 'office', 'modern', 'calm', 'woman'], personality: { restFace: 'neutral' } },
+  ninja: { about: 'Ninja in a dark suit with hood, sash, a sword on the back and throwing stars', tags: ['ninja', 'japan', 'history', 'warrior', 'night', 'quick', 'sneaky', 'action'], personality: { walkStyle: 'prowl', restFace: 'bored', quickness: 1.3, energy: 1.1 } },
+  'blue ninja': { about: 'Ninja in dark blue with a pale sash', tags: ['ninja', 'japan', 'history', 'warrior', 'night', 'water', 'quick'], personality: { walkStyle: 'prowl', restFace: 'bored', quickness: 1.3, energy: 1.1 } },
+  'winter ninja': { about: 'Ninja in white for the snow', tags: ['ninja', 'japan', 'history', 'warrior', 'winter', 'snow', 'quick'], personality: { walkStyle: 'prowl', restFace: 'bored', quickness: 1.3, energy: 1.1 } },
+  'ninja leader': { about: 'Leader of the ninjas in red with a golden plate and two swords', tags: ['ninja', 'japan', 'history', 'warrior', 'villain', 'strong', 'proud'], personality: { walkStyle: 'strut', restFace: 'angry', quickness: 1.2, energy: 1 } },
   shopkeeper: { about: 'Tea seller with a turban, apron and moustache', tags: ['india', 'village', 'city', 'job', 'food', 'friendly'], personality: { restFace: 'smile', energy: 1.15 } },
   officer: { about: 'Police officer with a peaked cap and moustache', tags: ['job', 'police', 'law', 'strict', 'city', 'modern'], personality: { walkStyle: 'strut', restFace: 'bored', energy: 0.8 } },
   tycoon: { about: 'Rich round man in a top hat and suit', tags: ['rich', 'villain', 'business', 'history', 'proud'], personality: { walkStyle: 'strut', restFace: 'smug', quickness: 0.85 } },

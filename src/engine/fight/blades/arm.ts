@@ -5,7 +5,8 @@ import type { StanceName } from '../moves.ts';
 import type { Fighter } from '../rig.ts';
 import { defineStance, type Stance } from '../stances.ts';
 import { defineReady, Tool, type Way } from './tool.ts';
-import { weaponOf, type WeaponColors, type WeaponKind } from './weapons.ts';
+import { weaponOf, type Weapon, type WeaponColors, type WeaponKind } from './weapons.ts';
+import { holstersOf, type Holster } from '../../carry/places.ts';
 
 /** `'sword'`, `'sword and shield'`, or with more to say: `{ main: 'katana', worn: 'back', color: '#8e2f2b' }`. */
 export type Arming = string | ({ main: string; off?: string; /** Where the sheath hangs, or `hand` for a weapon that is drawn already. */ worn?: 'belt' | 'back' | 'hand'; offColors?: WeaponColors } & WeaponColors);
@@ -53,7 +54,17 @@ export function stanceWith(f: Fighter, t: number, guard?: 'high' | 'low' | 'back
   return guard && (base === 'sword' || base === 'katana') ? `${base} ${guard}` : base;
 }
 const parse = (a: Arming) => { if (typeof a !== 'string') return a; const [main, off] = a.split(/\s*(?:\+|&|,|\band\b|\bwith\b)\s*/i).filter(Boolean); return { main, off }; };
-/** Give somebody weapons. A blade with a sheath hangs at the belt until it is drawn; everything else is in the hand. */
+/** The place where this one hangs, if the design carries it. In a fight the near hand draws, so what hangs on the wrong side changes over. */
+function hangs(f: Fighter, w: Weapon, hand: Side): Holster | undefined {
+  const a = f.actor;
+  const at = () => holstersOf(a.look, a.build).findIndex((h) => !h.entry.empty && weaponOf(h.entry.weapon) === w);
+  const i = at();
+  if (i < 0) return undefined;
+  const list = holstersOf(a.look, a.build);
+  if ((list[i].k > 0 ? 'R' : 'L') !== hand) (a as { look: typeof a.look }).look = { ...a.look, carry: list.map((h) => ({ ...h.entry, hand: h.k > 0 ? 'L' as const : 'R' as const })) };
+  return holstersOf(a.look, a.build)[i];
+}
+/** Give somebody weapons. What the design carries (`carry`) comes out of its own scabbard. Any other blade with a sheath hangs at the belt until it is drawn; everything else is in the hand. */
 export function arm(f: Fighter, what: Arming, o: { drawn?: boolean } = {}): Arms {
   const w = parse(what) as Exclude<Arming, string>;
   const main = weaponOf(w.main);
@@ -62,7 +73,11 @@ export function arm(f: Fighter, what: Arming, o: { drawn?: boolean } = {}): Arms
   const free = f.side(main.as === 'bow' ? 'back' : 'front');
   const worn = w.worn === 'hand' || !main.sheath ? undefined : w.worn ?? (main.as === 'sword' || main.as === 'dagger' ? 'belt' : undefined);
   const arms: Arms = { all: [], kind: main.as };
-  arms.main = new Tool(f, main, { hand, worn, drawn: o.drawn || !worn, colors: { color: w.color, accent: w.accent } });
+  const own = hangs(f, main, hand);
+  if (own) {
+    arms.main = new Tool(f, own.weapon, { hand, worn: own.place === 'back' ? 'back' : 'belt', place: own, drawn: o.drawn || w.worn === 'hand', colors: { color: w.color ?? own.entry.color, accent: w.accent ?? own.entry.accent } });
+    f.actor.wears().lend(own.index, arms.main, -Infinity);
+  } else arms.main = new Tool(f, main, { hand, worn, drawn: o.drawn || !worn, colors: { color: w.color, accent: w.accent } });
   arms.all.push(arms.main);
   for (const fn of whenArmed) fn(arms.main);
   if (w.off) { arms.off = new Tool(f, w.off, { hand: free, off: true, drawn: true, colors: w.offColors }); arms.all.push(arms.off); }

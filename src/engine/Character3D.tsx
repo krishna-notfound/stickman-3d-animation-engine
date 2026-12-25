@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
+import { GearSolid } from './carry/Solid';
 import { contactTexture, dressedFor, useStage, type CharacterProps } from './Character';
 import { brushFor, INK, paintFace, towardViewer, type Art, type Look } from './draw';
 import { soberly, type Build, type Pose } from './actor';
@@ -288,6 +289,7 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
         {part(D.outfit, own.solid.material)}
         {mine('body')}
       </group>
+      {!!look.carry?.length && <GearSolid look={look} pose={pose} draw={(g) => part(g, own.solid.material)} />}
       {pose.held?.map((h, i) => h.shows(frame) && <HeldSolid key={i} held={h} pose={pose} look={look} art={art} line={own.line.material} setup={lit} shadow={shadow} headYaw={headYaw} />)}
       {(pose.blanket || pose.bed) && <Bedding pose={pose} actor={actor} frame={frame} camera={camera} />}
       <group position={pose.headCenter} rotation={head} scale={1 + pose.headPop} visible={!pose.blanket?.hides}>

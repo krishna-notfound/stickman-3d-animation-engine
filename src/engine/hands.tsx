@@ -27,6 +27,12 @@ export interface HeldProps {
   children: React.ReactNode;
 }
 
+/**
+ * Says that a group goes with a person, or on a way of its own: whoever blurs quick movement moves it along between two frames, so that a thing
+ * in a hand does not smear while the arm stands still. `frame` is the frame it was drawn at.
+ */
+export const goesWith = (way: { rootAt: (f: number) => Vec3 } | ((f: number) => Vec3), frame: number) => ({ goes: { way, frame } });
+
 /** World position of a hand as it is drawn. In 3D a hand resting on a round belly lies on it, not inside it. */
 export const handAt = (actor: Actor, frame: number, side: Side, style: FigureStyle): Vec3 =>
   style === '3d' ? solidHand(actor.pose(frame), side) : actor.handPoint(frame, side);
@@ -49,7 +55,7 @@ export const InHand: React.FC<HeldProps & { side: Side; face?: 'body' | 'camera'
   if (kind === '3d') {
     // When drinking, the top of the object tips back toward the mouth.
     return (
-      <group position={at} rotation={[0, face === 'camera' ? view : yaw, 0]}>
+      <group position={at} rotation={[0, face === 'camera' ? view : yaw, 0]} userData={goesWith(actor, frame)}>
         <group rotation={[-1.75 * actor.tipAt(frame, side), 0, 0]}><Gripped kind={grip} pose={pose} side={side} hand={p} turn={face === 'camera' ? view : yaw} art={art} flat={false} settle={settle}>{children}</Gripped></group>
       </group>
     );
@@ -57,7 +63,7 @@ export const InHand: React.FC<HeldProps & { side: Side; face?: 'body' | 'camera'
   const tip = actor.tipAt(frame, side) * (Math.sin(yaw - view) < 0 ? -1.75 : 1.75);
   const behind = layer ? layer === 'behind' : heldBehind(pose, [side], camera);
   return (
-    <group {...onCard(actor, frame, camera, at, behind)}>
+    <group {...onCard(actor, frame, camera, at, behind)} userData={goesWith(actor, frame)}>
       <group rotation={[0, view, 0]}><group rotation={[0, 0, tip]}><Gripped kind={grip} pose={pose} side={side} hand={p} turn={view} art={art} flat>{children}</Gripped></group></group>
     </group>
   );
@@ -80,7 +86,7 @@ export const HeldTool: React.FC<{ actor: Actor; frame: number; strike: Strike; s
   const lean = toolAngle(strike, frame);
   if (kind === '3d') {
     return (
-      <group position={handAt(actor, frame, strike.side, '3d')} rotation={[0, yaw - Math.PI / 2, 0]}>
+      <group position={handAt(actor, frame, strike.side, '3d')} rotation={[0, yaw - Math.PI / 2, 0]} userData={goesWith(actor, frame)}>
         <group rotation={[0, 0, -lean]}><Gripped kind={grip} pose={actor.pose(frame)} side={strike.side} hand={handAt(actor, frame, strike.side, '3d')} turn={yaw - Math.PI / 2} art={dressedArt(dressedFor(actor.pose(frame), actor.look), stage.art)} flat={false}>{children}</Gripped></group>
       </group>
     );
@@ -103,7 +109,7 @@ export const Carried: React.FC<HeldProps> = ({ actor, frame, camera: own, offset
   const eye = own ?? stage.camera;
   // Seen from behind, a box before the chest is hidden by the back.
   const where = kind === '3d' ? { position: at } : onCard(actor, frame, eye, at, layer ? layer === 'behind' : heldBehind(actor.pose(frame), ['L', 'R'], eye));
-  return <group {...where}><group rotation={[0, actor.pose(frame).torsoYaw, 0]}><Gripped kind={grip} pose={actor.pose(frame)} side="R" hand={p} turn={actor.pose(frame).torsoYaw} art={dressedArt(dressedFor(actor.pose(frame), actor.look), stage.art)} flat={kind !== '3d'}>{children}</Gripped></group></group>;
+  return <group {...where} userData={goesWith(actor, frame)}><group rotation={[0, actor.pose(frame).torsoYaw, 0]}><Gripped kind={grip} pose={actor.pose(frame)} side="R" hand={p} turn={actor.pose(frame).torsoYaw} art={dressedArt(dressedFor(actor.pose(frame), actor.look), stage.art)} flat={kind !== '3d'}>{children}</Gripped></group></group>;
 };
 
 /** An object thrown with `throwAt()`: in the hand, then flying, then resting where it landed. */
@@ -112,5 +118,6 @@ export const Thrown: React.FC<{ actor: Actor; frame: number; toss: Throw; spin?:
   if (frame <= toss.release) return <InHand actor={actor} frame={frame} side={toss.side} style={style} layer={layer} settle={1 - ramp(frame, toss.release - 5, toss.release)}>{children}</InHand>;
   if (toss.caught && frame >= toss.land) return <InHand actor={toss.caught.by} frame={frame} side={toss.caught.side} style={style} layer={layer} settle={ramp(frame, toss.land, toss.land + 5)}>{children}</InHand>;
   const t = Math.min(frame, toss.land);
-  return <group position={toss.at(frame, kind === '3d' ? handAt(actor, toss.release, toss.side, '3d') : undefined)} rotation={[(t - toss.release) * spin, 0, 0]}>{children}</group>;
+  const from = kind === '3d' ? handAt(actor, toss.release, toss.side, '3d') : undefined;
+  return <group position={toss.at(frame, from)} rotation={[(t - toss.release) * spin, 0, 0]} userData={goesWith((f) => toss.at(f, from), frame)}>{children}</group>;
 };

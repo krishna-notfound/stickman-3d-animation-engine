@@ -7,6 +7,10 @@
  *  - `pose()` is a pure function of the frame number, so Remotion can render frames in any order.
  *  - Eyes move first, the head follows, then the body.
  */
+import { drawIt, Gear, holdIt, putBack, type DrawOptions, type Hold } from './carry/gear.ts';
+import type { GearState } from './carry/places.ts';
+import type { StarThrow } from './carry/throws.ts';
+import type { Smoke } from './Smoke.tsx';
 import { custom, customNames, nearest } from './custom.ts';
 import { DEFAULT_BUILD, designOf, mergeDesign, type DesignChanges } from './design.ts';
 import type { Look } from './draw.ts';
@@ -83,6 +87,8 @@ export interface Pose {
   blanket?: Blanket;
   /** Clothes and cloth in the hands, drawn with the figure. */
   held?: Held[];
+  /** For every entry of `carry` in the design: is the weapon out, and how does its scabbard hang now? */
+  gear?: GearState[];
 }
 
 /**
@@ -156,6 +162,8 @@ export interface Gait {
   width: number; air: number;
   /** Body rock from side to side, extra hop, and head bob on every step. */
   sway?: number; bounce?: number; nod?: number;
+  /** Arms laid back behind the body, or held out to the sides for balance, in radians. */
+  back?: number; out?: number;
 }
 export const GAITS: Record<string, Gait> = {
   walk: { step: 0.62, frames: 12, lift: 0.075, lean: 0.07, crouch: 0, arms: 1, width: 0.055, air: 0 },
@@ -305,7 +313,7 @@ export class Actor implements Personality {
   private faces: { t: number; e: Expression }[] = [];
   private lines: Speech[] = [];
   private overrides: { t0: number; t1: number; fn: (p: Pose, t: number) => void }[] = [];
-  private armSwing: { t0: number; t1: number; amount: number }[] = [];
+  private armSwing: { t0: number; t1: number; amount: number; back?: number; out?: number }[] = [];
   private ground: (x: number, z: number) => number;
   private berth?: ActorOptions['berth'];
   private seatBelow?: ActorOptions['seat'];
@@ -504,7 +512,7 @@ export class Actor implements Personality {
     this.pulse('lean', t - 2, g.lean, 7, end - t - 9, 9);
     if (g.crouch) this.pulse('crouch', t - 2, g.crouch, 9, end - t - 10, 10);
     this.pulse('lean', end - 3, -0.035, 4, 0, 9);
-    this.armSwing.push({ t0: t, t1: end, amount: o.armSwing ?? g.arms * this.trait('energy') });
+    this.armSwing.push({ t0: t, t1: end, amount: o.armSwing ?? g.arms * this.trait('energy'), back: g.back, out: g.out });
     this.busyUntil = end;
     this.note('walk', t, end);
     return this.touch(), end;
@@ -545,7 +553,7 @@ export class Actor implements Personality {
    * Jump to another place, higher or lower, with both feet: off a platform, over a puddle, onto a stage. The heights are
    * those of the ground there. Returns the frame when they stand again. `walkTo` does this by itself at an edge.
    */
-  jumpTo(to: [number, number], t: number, o: { height?: number } = {}): number {
+  jumpTo(to: [number, number], t: number, o: { height?: number; /** Lands without a sound: deep in the knees, one hand on the ground. */ quiet?: boolean } = {}): number {
     const from: Vec3 = [monotone(this.pathX, t), 0, monotone(this.pathZ, t)];
     const goal: Vec3 = [to[0], 0, to[1]];
     const D = dist(from, goal);
@@ -568,6 +576,15 @@ export class Actor implements Personality {
     this.pulse('crouch', t, 0.16, 6, 1, 3).pulse('lean', t, 0.2, 6, 1, 5);
     this.pulse('crouch', land - 1, 0.08 + 0.12 * Math.min(1, top - y1), 3, 2, 9).pulse('lean', land - 2, 0.16, 4, 2, 9);
     for (const s of ['L', 'R'] as const) this.pulse(`out${s}`, t0 - 3, 0.5, 9, Math.max(0, air - 9), 12).pulse(`swing${s}`, t0 - 3, 1.3, 9, Math.max(0, air - 9), 12);
+    if (o.quiet) {
+      // The knees take the whole fall, and the fingers of one hand touch the ground.
+      const low = 0.3 * (this.build.hip / 0.67);
+      this.pulse('crouch', land - 2, low, 5, 7, 16).pulse('lean', land - 2, 0.34, 5, 7, 14);
+      this.hand('R', land - 3, (f) => { const p = this.bodyPoint(f, 0.16, 0, 0.3); return [p[0], this.level(p[0], p[2]) + 0.05, p[2]]; }, { frames: 6, until: land + 8, out: 12 });
+      this.note('quiet jump', t, land + 20);
+      this.busyUntil = land + 16;
+      return this.touch(), land + 16;
+    }
     this.note('jump', t, land + 8);
     this.busyUntil = land + 6;
     return this.touch(), land + 6;
@@ -748,6 +765,43 @@ export class Actor implements Personality {
   }
 
   // ---------------------------------------------------------------- action presets
+
+  /**
+   * Draw a weapon that is worn (`carry` in the design): hand to the grip, the other one on the scabbard, the blade out along its line. Also while
+   * walking or running. `draws(20, { speed: 'fast', hold: 'low' })`. The figure draws the weapon by itself.
+   */
+  draws(t: number, o?: DrawOptions): { grab: number; free: number; end: number } { const r = drawIt(this, t, o); this.note('draws', t, r.end); return r; }
+  /** Put it back the same way: `sheathes(90)` with a short look, `{ as: 'master' }` without one and the last piece slowly. */
+  sheathes(t: number, o?: DrawOptions): { found: number; in: number; end: number } { const r = putBack(this, t, o); this.note('sheathes', t, r.end); return r; }
+  /** Throwing stars out of the pouch, in a flat spinning flight: they stick in the target, a point of the world. The figure draws them. */
+  throwsStars(target: Vec3 | ((n: number) => Vec3), t: number, o?: { count?: number; gap?: number; side?: Side; speed?: number; stick?: boolean }): StarThrow[] { return this.wears().stars(target, t, o); }
+  /** Puffs of smoke that belong to this actor, and when nobody is to be seen. The figure draws them. */
+  readonly smokes: Smoke[] = [];
+  private away: { t: number; gone: boolean }[] = [];
+  /** Gone in a ball of smoke: an arm goes up, something bursts at the feet, and when the smoke is gone nobody is there. Returns the frame of the burst. */
+  vanishes(t: number, o: { color?: string; size?: number } = {}): number {
+    const side: Side = 'R';
+    this.hand(side, t, { right: 0.42, up: this.build.torso * 1.62, forward: 0.1 }, { frames: 6, ease: 'out' }).hand(side, t + 7, { right: 0.24, up: -0.04, forward: 0.24 }, { frames: 3, ease: 'in', until: t + 30 });
+    this.pulse('crouch', t + 6, 0.12, 4, 12, 8);
+    const burst = t + 10;
+    this.smokes.push({ t: burst, at: this.rootAt(burst), color: o.color, size: (o.size ?? 1) * clamp((this.build.hip + this.build.torso) / 1.17, 0.6, 1.2), seed: this.seed + this.smokes.length });
+    this.away.push({ t: burst + 7, gone: true });
+    this.note('vanishes', t, burst + 40);
+    return this.touch(), burst;
+  }
+  /** The other way round: a burst of smoke, and out of it somebody stands there. Before it nobody was to be seen. */
+  appears(t: number, o: { color?: string; size?: number } = {}): number {
+    if (!this.away.length) this.away.push({ t: -Infinity, gone: true });
+    this.smokes.push({ t, at: this.rootAt(t), color: o.color, size: (o.size ?? 1) * clamp((this.build.hip + this.build.torso) / 1.17, 0.6, 1.2), seed: this.seed + this.smokes.length });
+    this.away.push({ t: t + 7, gone: false });
+    this.pulse('crouch', t, 0.2, 1, 12, 14);
+    this.note('appears', t, t + 30);
+    return this.touch(), t + 26;
+  }
+  /** Is nobody to be seen on this frame? */
+  hidden(t: number): boolean { let gone = false; for (const a of this.away) if (t >= a.t) gone = a.gone; return gone; }
+  /** Hold what is drawn in another way: `ready`, `low`, `high`, `out` or `back`. */
+  wields(t: number, hold: Hold, o?: { weapon?: string | number; frames?: number }): number { return holdIt(this, t, hold, o); }
 
   /** Bend down as far as needed, grab `target`, and stand up. Returns the grab and end frames. */
   pickUp(target: Vec3, t: number, o: { side?: Side; hold?: Target; frames?: number } = {}): { grab: number; end: number; side: Side } {
@@ -1650,6 +1704,7 @@ export class Actor implements Personality {
     if (near) pose.bed = near;
     if (this.covers.length) this.spread(pose, t);
     if (this.held.length) pose.held = this.held;
+    if (this.look.carry?.length) { this.wears().after(pose, t, (s) => !this.hands[s].some((h) => t > h.t && t < h.end + h.out)); pose.gear = this.wears().states(t); }
     return pose;
   }
 
@@ -1716,7 +1771,15 @@ export class Actor implements Personality {
     return null;
   }
 
+  private worn?: Gear;
+  /** Counts every change of the plan. */
+  edits = 0;
+  /** What hangs on this one, from `carry` in the design. */
+  wears(): Gear { return (this.worn ??= new Gear(this)); }
+  /** Something that belongs to this actor was changed from outside. */
+  changed(): this { return this.touch(); }
   private touch(): this {
+    this.edits++;
     this.coreCache.clear();
     for (const s of this.seats) s.solid = undefined;
     return this;
@@ -1903,7 +1966,8 @@ export class Actor implements Personality {
     const b = this.build;
     const c = this.core(t);
     let amount = 0;
-    for (const w of this.armSwing) amount += w.amount * ramp(t, w.t0, w.t0 + 7) * (1 - ramp(t, w.t1 - 5, w.t1 + 6));
+    let [laid, wide] = [0, 0];
+    for (const w of this.armSwing) { const on = ramp(t, w.t0, w.t0 + 7) * (1 - ramp(t, w.t1 - 5, w.t1 + 6)); amount += w.amount * on; if (w.back) laid += w.back * on; if (w.out) wide += w.out * on; }
     // Each arm swings with the opposite leg.
     // Averaging nearby frames turns the quick foot swing into a pendulum that trails it slightly.
     let rel = 0;
@@ -1914,16 +1978,16 @@ export class Actor implements Personality {
       }
       rel *= amount;
     }
-    const swing = this.channel(s === 'L' ? 'swingL' : 'swingR', t) + rel * 0.62 + c.lean * 0.15;
+    const swing = this.channel(s === 'L' ? 'swingL' : 'swingR', t) + rel * 0.62 + c.lean * 0.15 - laid;
     const bend = Math.max(0.05, this.channel(s === 'L' ? 'bendL' : 'bendR', t) + Math.max(0, rel) * 0.95 + Math.abs(rel) * 0.15);
-    const out = this.channel(s === 'L' ? 'outL' : 'outR', t);
+    const out = this.channel(s === 'L' ? 'outL' : 'outR', t) + wide;
     const f = forwardOf(c.torsoYaw);
     const r = mul(rightOf(c.torsoYaw), s === 'R' ? 1 : -1);
     const seg = (a: number): Vec3 => add(add(mul(f, Math.sin(a) * Math.cos(out)), mul(r, Math.sin(out))), [0, -Math.cos(a) * Math.cos(out), 0]);
     let p = add(this.shoulder(t, s), add(mul(seg(swing), b.arm), mul(seg(swing + bend), b.arm)));
     const rest = this.trait('restHands')[s];
     // Resting hands let go to swing while walking.
-    if (rest) p = lerp3(this.resolve(rest, t), p, clamp(amount * 1.5, 0, 1));
+    if (rest) p = lerp3(this.resolve(rest, t), p, clamp(amount * 1.5 + laid + wide, 0, 1));
     // A hanging hand stops at the floor when the body is low.
     p[1] = Math.max(p[1], Math.min(c.hips[1], this.level(p[0], p[2]) + 0.035));
     // Beside somebody who sits it lies on the seat.

@@ -4,6 +4,7 @@
  */
 import type { Actor, Build } from './actor.ts';
 import { custom, customNames, nearest } from './custom.ts';
+import { carryProblems } from './carry/places.ts';
 // Loaded for what they define: `character()` alone must know every ready-made part and piece of clothing, also in the short bundle of one scene.
 import './parts.ts';
 import './wardrobe.ts';
@@ -46,7 +47,7 @@ export type CharacterDesign = Look & {
 const HEX = /^#[0-9a-f]{6}$/i;
 const SHAPE = ['headWide', 'headTall', 'headSquare', 'bodySquare'];
 const SHAPES = { eyes: ['normal', 'wide', 'happy', 'closed', 'squint', 'wink', 'angry'], mouth: ['flat', 'smile', 'grin', 'open', 'gasp', 'worry', 'grit', 'frown'] };
-const KEYS = ['build', 'skin', 'hair', 'hat', 'outfit', 'glasses', 'sunglasses', 'eyepatch', 'headset', 'blush', 'moustache', 'beard', 'parts', 'wear', 'face', 'art'];
+const KEYS = ['build', 'skin', 'hair', 'hat', 'outfit', 'glasses', 'sunglasses', 'eyepatch', 'headset', 'blush', 'moustache', 'beard', 'parts', 'wear', 'carry', 'face', 'art'];
 const EYEWEAR = ['glasses', 'sunglasses', 'eyepatch', 'headset'] as const;
 const builtInWear = (): string[] => [...HATS.filter((h) => h !== 'none'), ...OUTFITS, ...EYEWEAR, ...customNames('hat'), ...customNames('outfit')];
 /** Everything that can be named in `wear`. */
@@ -82,6 +83,7 @@ export function designProblems(c: DesignChanges): string[] {
     one('outfit.style', c.outfit.style, [...OUTFITS, ...customNames('outfit')], 'defineOutfit');
     for (const k of ['color', 'accent', 'pants'] as const) color(`outfit.${k}`, c.outfit[k]);
   }
+  bad.push(...carryProblems(c.carry));
   color('moustache', c.moustache);
   color('beard', c.beard);
   color('skin', c.skin);

@@ -126,6 +126,8 @@ export interface WearableDef {
   /** For searching the wardrobe. */
   tags?: string[];
   about?: string;
+  /** A blanket or cloak that covers the arms too: they come out under its hem. */
+  overArms?: boolean;
   line?: PartDef['line'];
   move?: PartDef['move'];
   pivot?: PartDef['pivot'];

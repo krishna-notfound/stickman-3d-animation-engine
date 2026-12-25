@@ -10,7 +10,7 @@ export { bitAt, defineGear, drawPoint, pullOf, type Pull, gearNames, sheetOn, st
 export { boneAt, cross, onBone, skinAt, stationAt, turnBone, type AnimalLeg, type AnimalPose, type Bone, type Station } from './pose';
 export { Loft, type Hoop, type LoftPaint } from './loft';
 export { boneOf, drawAnimal, onHead, smoothLine } from './skin';
-export { Beast, type BeastProps } from './Beast';
+export { Beast, OVER_SKIN, type BeastProps } from './Beast';
 export * from './kinds/horse';
 export { riderAt, standBeside, type Ride, type RideOptions } from './ride';
 export * from './kinds/index';

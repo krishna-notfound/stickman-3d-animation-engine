@@ -21,6 +21,9 @@ export interface BeastProps {
   light?: Vec3;
 }
 
+/** What a richer picture lays over the skin, for example fur. Empty here; a project that has it puts it in once, before the first picture. */
+export const OVER_SKIN: { coat: React.FC<{ geometry: THREE.BufferGeometry; paint: THREE.Material; kind: string; tall: number; away: number }> | null } = { coat: null };
+
 /** Flat paint with one soft step of shade: the ink style. */
 function flatMaterial(map: THREE.Texture) {
   const material = new THREE.MeshBasicMaterial({ map, vertexColors: true, toneMapped: false });
@@ -124,6 +127,7 @@ export const Beast: React.FC<BeastProps> = ({ animal, frame, style, tint, shadow
   return (
     <group dispose={null}>
       <mesh geometry={g} material={flat ? own.flat.material : own.solid.material} castShadow={shadow} receiveShadow={!flat} />
+      {OVER_SKIN.coat && !pose.wings && <OVER_SKIN.coat kind={animal.look.kind} geometry={g} paint={flat ? own.flat.material : own.solid.material} tall={tall} away={away} />}
       {(art.ink ?? 1) > 0 && <mesh geometry={g} material={own.line.material} />}
       <mesh geometry={own.spots} renderOrder={1} frustumCulled={false}>
         <meshBasicMaterial map={contactTexture()} transparent vertexColors depthWrite={false} toneMapped={false} />

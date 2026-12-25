@@ -9,9 +9,11 @@ import { add, clamp, dot, lerp, lerp3, mul, norm, sub, type Vec3 } from './math.
 import { headSeen } from './rest.ts';
 import type { Pose } from './actor.ts';
 import { drawMouth } from './mouth.ts';
-import { clothPainters, dressedArt } from './wear.ts';
+import { clothPainters, dressedArt, wearing } from './wear.ts';
 import { tone } from './solid/sculpt.ts';
 import { dressLimb, limbPath, trouserRadius, type Band, type Cuff, type Dressed } from './bands.ts';
+import { inkGear } from './carry/ink.ts';
+import { gearIn, type Carry } from './carry/places.ts';
 import { custom, type Brush, type ClothBrush, type PartInfo } from './custom.ts';
 import { drawPieces, pictureOf, pieces, type Piece } from './held/ink.ts';
 import { surfaces } from './held/mesh.ts';
@@ -74,7 +76,7 @@ export interface FaceLayout {
   eyes?: string | Record<string, string>;
   mouth?: string | Record<string, string>;
 }
-export interface Look { skin?: string; hair: Hair; hat: Hat; outfit: Outfit; glasses?: boolean; sunglasses?: boolean; eyepatch?: boolean; headset?: boolean; blush?: boolean; moustache?: string; beard?: string; parts?: Worn[]; wear?: Wear[]; face?: FaceLayout; art?: Art }
+export interface Look { skin?: string; hair: Hair; hat: Hat; outfit: Outfit; glasses?: boolean; sunglasses?: boolean; eyepatch?: boolean; headset?: boolean; blush?: boolean; moustache?: string; beard?: string; parts?: Worn[]; /** Weapons worn on the body: `[{ weapon: 'katana', at: 'back' }]`. */ carry?: Carry[]; wear?: Wear[]; face?: FaceLayout; art?: Art }
 
 export const INK = '#20161a';
 const INK_COLOR = INK;
@@ -197,6 +199,7 @@ export function poseArea(pose: Pose, view: View, look?: Look): Area {
     const big = 0.06 * Math.max(0, (look.art?.limb ?? 1) - 1) + 0.05 * Math.max(0, (look.art?.handSize ?? 1) - 1, (look.art?.footSize ?? 1) - 1);
     if (big) for (const p of [pose.armL.end, pose.armR.end, pose.footL.toe, pose.footR.toe]) grow(p, 0.08 + big, 0.08 + big, 0.08 + big);
   }
+  if (look?.carry?.length) for (const { holster: h, spot: s, state } of gearIn(look, pose)) for (const y of [-h.weapon.end - (state.run ?? 0), h.weapon.long * 0.5, h.weapon.long]) for (const x of h.weapon.as === 'bow' ? [-0.15, 0.06] : [0]) grow([0, 1, 2].map((k) => s.at[k] + s.y[k] * y + s.x[k] * x) as Vec3, 0.1, 0.1, 0.1);
   for (const l of [pose.armL, pose.armR, pose.legL, pose.legR]) {
     grow(l.a, 0.09, 0.09, 0.09);
     grow(l.mid, 0.09, 0.09, 0.09);
@@ -1933,6 +1936,14 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       ctx.closePath();
       inked(accent, 0.7);
     } else if (T.style === 'police') {
+      // The dark peak over the eyes.
+      const peak = () => {
+        ctx.beginPath();
+        for (let i = 0; i <= 28; i++) { const j = i <= 14 ? i : 28 - i; const a = -0.85 + (1.7 * j) / 14; const p = i <= 14 ? at(a, 0.46, 1.04) : at(a, 0.33, 1.08 + 0.2 * Math.cos(a * 1.5)); if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); }
+        ctx.closePath();
+        inked('#262a38', 0.9);
+      };
+      if (Math.cos(phi) < 0) peak();
       above(() => 0.5, 1.02);
       inked(accent, 0.9);
       const y = at(0, 0.62, 1).y;
@@ -1952,6 +1963,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
         ctx.arc(p.x, p.y, R * 0.12, 0, Math.PI * 2);
         inked('#f2c33d', 0.6);
       }
+      if (Math.cos(phi) >= 0) peak();
     } else if (T.style === 'cowboy') {
       const y = at(0, 0.55, 1).y * 0.5 + at(Math.PI, 0.55, 1).y * 0.5;
       ctx.beginPath();
@@ -2161,11 +2173,35 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
   cloth.sort((p, q) => p.z - q.z);
   const drape0 = (from: number, to: number, raised?: boolean) => drawPieces(ctx, cloth.filter((c) => !c.arm && c.z >= from && c.z < to && (raised === undefined || raised === !!c.raised)));
   drape0(-Infinity, 0);
+  const gear = look.carry?.length ? gearIn(look, pose) : [];
+  const worn2 = (layer: 'behind' | 'middle' | 'over') => { if (gear.length) inkGear({ ctx, pose, items: gear, n: view.n, px, M, line, ink: INK, lit, flat: shading < 0.05, shadow: o.shadow }, layer); };
+  worn2('behind');
   bodyParts('behind');
   for (const s of arms) if (!handFront(s)) drawArm(s);
   if (!o.only) for (const s of legs) drawLeg(s);
   drawTorso();
+  // Under a poncho or a shawl the near arms are covered too, down to its hem. A hand that reaches out is drawn in its place, from the elbow on.
+  const cloak = wearing(look).some((w) => w.def.overArms);
+  if (cloak) for (const s of arms) if (handFront(s)) drawArm(s);
   bodyParts('front');
+  const nearArm = (s: 'L' | 'R') => {
+    if (!cloak) return drawArm(s);
+    const a = s === 'L' ? pose.armL : pose.armR;
+    const out = sub(a.end, pose.hips);
+    const up = dot(out, F.y);
+    if (Math.hypot(...sub(out, mul(F.y, up))) < 0.27 && up < b.torso) return;
+    const [p, q] = [px(a.mid), px(a.end)];
+    const l = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+    const [ux, uy] = [(q.x - p.x) / l, (q.y - p.y) / l];
+    const [cx, cy, D] = [p.x + (q.x - p.x) * 0.25, p.y + (q.y - p.y) * 0.25, 3 * M];
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx - uy * D, cy + ux * D); ctx.lineTo(cx + uy * D, cy - ux * D); ctx.lineTo(cx + uy * D + ux * D, cy - ux * D + uy * D); ctx.lineTo(cx - uy * D + ux * D, cy + ux * D + uy * D);
+    ctx.closePath();
+    ctx.clip();
+    drawArm(s);
+    ctx.restore();
+  };
   const over = pose.blanket;
   if (!over) {
     const veil = Math.max(0, ...loose.filter((h) => h.kind === 'clothes').map((h) => h.at(pose.frame, '2d').worn));
@@ -2177,8 +2213,10 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     } else drape0(0, faceAt);
     for (const h of hats) if (h.on > 0.01) drawHead({ ...h, half: 'behind' });
     drawHead();
+    worn2('middle');
     if (!cloth.length && !hats.length) {
-      for (const s of arms) if (handFront(s)) drawArm(s);
+      for (const s of arms) if (handFront(s)) nearArm(s);
+      worn2('over');
       return;
     }
     // What the hands hold covers the arms behind it. The fists close round its edge, in front.
@@ -2191,6 +2229,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     }
     for (const s of arms) if (holds.has(s)) fistOf(s);
     for (const s of arms) if (handFront(s) && !holds.has(s)) drawArm(s);
+    worn2('over');
     return;
   }
   if (!over.hides) drawHead();

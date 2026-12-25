@@ -57,11 +57,15 @@ defineWearable('sari', { slot: 'torso', color: '#c2264e', accent: '#f2c33d', tag
   t.fill(blouse).band(-0.1, 0.42, '#c98a5e').band(-0.1, 0.26, t.color);
   t.sleeves(blouse, { length: 0.34, wide: 1.2 }).skirt(t.color, { from: 0.26, to: -0.98, flare: 0.075, pleats: 14, hem: t.accent }).sash(t.color, { wide: 0.17, side: -1 });
   // The gold edge of the drape, and its loose end down the back.
+  let end: (from: number, to: number) => [(u: number, v: number) => Vec3, (u: number, v: number) => Vec3] = () => [() => [0, 0, 0], () => [0, 0, 0]];
   t.cord(around(40, (u) => { const a = u * PI * 2; return [a, 0.52 + 0.36 * Math.sin(a) - 0.17, 0.016]; }), 0.0085, t.accent, { ink: 0.3, loop: true });
   t.solid?.slab(...((): [(u: number, v: number) => Vec3, (u: number, v: number) => Vec3] => {
-    const f = (off: number) => (u: number, v: number): Vec3 => { const p = t.on(PI - 0.35 - u * 0.75, Math.max(0.1, 0.92 - v * 1.0), off + 0.03 * v); return [p[0], p[1] - Math.max(0, v - 0.82) * 1.0, p[2]]; };
-    return [f(0.03), f(0.018)];
-  })(), { color: t.color, ink: 0.8 }, 10, 10);
+    // Over the hip it lies on the skirt and goes with it, so that it does not stand out like a board when she bends or sits.
+    const f = (off: number, from: number, to: number) => (u: number, v0: number): Vec3 => { const v = lerp(from, to, v0); const p = t.on(PI - 0.35 - u * 0.75, Math.max(0.1, 0.92 - v * 1.0), off + 0.03 * v); return [p[0], p[1] - Math.max(0, v - 0.82) * 1.0, p[2]]; };
+    end = (from, to) => [f(0.03, from, to), f(0.018, from, to)];
+    return end(0, 0.74);
+  })(), { color: t.color, ink: 0.8 }, 10, 8);
+  if (t.solid) { t.solid.hang = true; t.solid.slab(...end(0.72, 1.12), { color: t.color, ink: 0.8 }, 10, 5); t.solid.slab(...end(1.1, 1.17), { color: t.accent, ink: 0.7 }, 10, 3); t.solid.hang = false; }
 } });
 defineWearable('tunic', { slot: 'torso', color: '#5b7a3a', accent: '#8a5a34', tags: ['history', 'fantasy', 'forest'], about: 'Belted tunic with a short skirt', make: (t) => {
   t.fill().vneck('#f1e3b2', 0.2, 0.32).line([[-0.14, 0.92], [0.14, 0.86]], t.accent, 0.8).line([[0.14, 0.92], [-0.14, 0.86]], t.accent, 0.8).skirt(t.color, { from: 0.18, to: -0.26, flare: 0.07, pleats: 8 }).belt(t.accent, { h: 0.2, pouch: t.tone(t.accent, -0.1) }).sleeves(t.tone(t.color, 0.16), { length: 0.84, wide: 1.1 });
@@ -69,7 +73,7 @@ defineWearable('tunic', { slot: 'torso', color: '#5b7a3a', accent: '#8a5a34', ta
 defineWearable('toga', { slot: 'torso', color: '#fbf7ee', accent: '#8c2f4f', tags: ['history'], about: 'White toga with a coloured edge', make: (t) => { t.fill().skirt(t.color, { from: 0.2, to: -0.72, flare: 0.08, pleats: 9, hem: t.accent }).sash(t.color, { wide: 0.15 }).cord(around(40, (u) => { const a = u * PI * 2; return [a, 0.52 - 0.36 * Math.sin(a) - 0.15, 0.014]; }), 0.009, t.accent, { ink: 0.3, loop: true }); } });
 defineWearable('plate armour', { slot: 'torso', color: '#b9c2d0', accent: '#c9342f', tags: ['history', 'fantasy', 'warrior'], about: 'Shining breastplate, shoulder plates and mail', make: (t) => {
   t.fill(t.color).band(0, 0.24, t.tone(t.color, -0.4)).logo(t.option('logo', 'cross'), { h: 0.62, size: 0.12 });
-  t.belt('#6b4a34', { h: 0.24 }).sleeves(t.tone(t.color, -0.3), { length: 0.93, wide: 1.05 }).trousers(t.tone(t.color, -0.3), { length: 0.7 });
+  t.belt('#6b4a34', { h: 0.24 }).sleeves(t.tone(t.color, -0.3), { length: 0.93, wide: 1.05 }).trousers(t.tone(t.color, -0.3), { length: 0.96 }).shoes(t.tone(t.color, -0.2), 1.35);
   const s = t.solid;
   if (s) for (const k of [-1, 1]) for (let i = 0; i < 3; i++) s.ball(t.on(k * PI * 0.5, 0.88 - i * 0.075, 0.014 + i * 0.01), [0.05, 0.034, 0.072 - i * 0.006], { color: t.color, shine: 0.9, ink: 0.7 }, { roll: -k * 0.55, detail: 18 });
   t.skirt(t.tone(t.color, -0.2), { from: 0.14, to: -0.16, flare: 0.05, pleats: 12 }).collar(t.color, 'stand');
@@ -98,20 +102,21 @@ defineWearable('trench coat', { slot: 'over', color: '#b58a55', accent: '#6b4a34
 defineWearable('hi-vis vest', { slot: 'over', color: '#ff8a1f', accent: '#f4f7d0', tags: ['job', 'road', 'building'], about: 'Bright safety vest', make: (t) => { t.fill(t.color, { open: 0.12 }); for (const h of [0.24, 0.5]) for (const k of [-1, 1]) t.patch([[k * 0.12, h - 0.045], [k * PI, h - 0.045], [k * PI, h + 0.045], [k * 0.12, h + 0.045]], t.accent, 0.4); for (const k of [-1, 1]) t.patch([[k * 0.62, 0.5], [k * 0.86, 0.5], [k * 0.86, 1.05], [k * 0.62, 1.05]], t.accent, 0.4); } });
 defineWearable('bandhgala', { slot: 'over', color: '#7a3b1e', accent: '#f2c33d', tags: ['india', 'festival', 'politics'], about: 'Sleeveless buttoned jacket with a stand collar', make: (t) => { t.fill().line([[0, 0], [0, 0.95]]).collar(t.color, 'stand').buttons(t.accent, { az: 0.08, from: 0.18, to: 0.86, count: 5 }).pocket(0.65, 0.62, { wide: 0.45, tall: 0.05 }).panel(0.5, 0.78, 0.64, 0.7, '#ffffff', 0.012); } });
 defineWearable('cardigan', { slot: 'over', color: '#c98a9e', accent: '#fff3df', tags: ['granny', 'winter', 'everyday'], about: 'Soft open cardigan', make: (t) => { t.fill(t.color, { open: 0.22 }).pocket(0.85, 0.2, { wide: 0.6, tall: 0.18 }).pocket(-0.85, 0.2, { wide: 0.6, tall: 0.18 }).buttons(t.accent, { az: 0.36, from: 0.2, to: 0.7, count: 3, size: 0.014 }).sleeves(t.color, { length: 0.9, wide: 1.4 }); } });
-defineWearable('poncho', { slot: 'over', color: '#d9693f', accent: '#f6e3b8', tags: ['travel', 'desert'], about: 'Striped blanket worn over the shoulders', make: (t) => { t.skirt(t.color, { from: 0.94, to: 0.12, flare: 0.1, stripes: t.accent }); } });
-defineWearable('shawl', { slot: 'over', color: '#a8343f', accent: '#f2c33d', tags: ['india', 'granny', 'winter', 'village'], about: 'Warm shawl round the shoulders', make: (t) => { t.skirt(t.color, { from: 0.94, to: 0.4, flare: 0.055, open: 0.14, hem: t.accent }); } });
+defineWearable('poncho', { slot: 'over', overArms: true, color: '#d9693f', accent: '#f6e3b8', tags: ['travel', 'desert'], about: 'Striped blanket worn over the shoulders', make: (t) => { t.skirt(t.color, { from: 0.94, to: 0.12, flare: 0.1, stripes: t.accent }); } });
+defineWearable('shawl', { slot: 'over', overArms: true, color: '#a8343f', accent: '#f2c33d', tags: ['india', 'granny', 'winter', 'village'], about: 'Warm shawl round the shoulders', make: (t) => { t.skirt(t.color, { from: 0.94, to: 0.4, flare: 0.055, open: 0.14, hem: t.accent }); } });
 
 // ================================================================= waist and legs
 defineWearable('trousers', { slot: 'legs', color: '#3f4a63', tags: ['everyday', 'office'], about: 'Long trousers. Options: length, wide', make: (t) => { t.band(-0.1, 0.13, t.color).line([[-PI, 0.13], [PI, 0.13]]).trousers(t.color, { length: t.option('length', 0.95), wide: t.option('wide', 1.1) }); } });
 defineWearable('shorts', { slot: 'legs', color: '#3565a8', tags: ['kid', 'summer', 'sport', 'school'], about: 'Knee-length shorts', make: (t) => { t.band(-0.1, 0.13, t.color).line([[-PI, 0.13], [PI, 0.13]]).trousers(t.color, { length: 0.46, wide: 1.5 }); } });
 defineWearable('skirt', { slot: 'legs', color: '#3565a8', tags: ['school', 'everyday'], about: 'Pleated skirt. Option: length', make: (t) => { t.band(-0.1, 0.16, t.color).skirt(t.color, { from: 0.15, to: -t.option('length', 0.36), flare: 0.1, pleats: 13 }); } });
-defineWearable('dhoti', { slot: 'legs', color: '#fbf4e4', accent: '#c2662d', tags: ['india', 'village', 'history'], about: 'Wrapped white cloth, full to the shin', make: (t) => { t.band(-0.1, 0.13, t.color).trousers(t.color, { length: 0.78, wide: 1.9 }).skirt(t.color, { from: 0.12, to: -0.32, flare: 0.045, pleats: 9 }).cord([[0, 0.12, 0.02], [0.05, -0.02, 0.05], [0, -0.3, 0.06]], 0.017, t.color, { ink: 0.7 }); } });
+defineWearable('dhoti', { slot: 'legs', color: '#fbf4e4', accent: '#c2662d', tags: ['india', 'village', 'history'], about: 'Wrapped white cloth, full to the shin', make: (t) => { t.band(-0.1, 0.13, t.color).trousers(t.color, { length: 0.78, wide: 1.9 }).skirt(t.color, { from: 0.12, to: -0.32, flare: 0.045, pleats: 9 }).cord([[0, 0.13, 0.026], [0.05, -0.02, 0.05], [0.02, -0.16, 0.068], [0, -0.3, 0.082]], 0.021, t.tone(t.color, -0.05), { ink: 0.7 }); } });
 defineWearable('lungi', { slot: 'legs', color: '#2f7fb0', accent: '#f1ece2', tags: ['india', 'village', 'summer', 'sea'], about: 'Checked cloth wrapped to the ankle', make: (t) => { t.band(-0.1, 0.14, t.color).skirt(t.color, { from: 0.14, to: -0.82, flare: 0.035, stripes: t.accent }); } });
 defineWearable('belt', { slot: 'waist', color: '#4a3226', tags: ['everyday'], about: 'Leather belt. Option: buckle', make: (t) => { t.belt(t.color, { buckle: t.option('buckle', GOLD) }); } });
 defineWearable('tool belt', { slot: 'waist', color: '#8a5a34', accent: '#c9ccd6', tags: ['job', 'building'], about: 'Belt with a pouch, a hammer and a spanner', make: (t) => {
   t.belt(t.color, { h: 0.12, pouch: t.tone(t.color, 0.12) });
-  t.cord([[-1.15, 0.16, 0.022], [-1.15, -0.14, 0.026]], 0.009, '#c98b3c', { ink: 0.5 }).ball(-1.15, 0.17, [0.036, 0.015, 0.016], t.accent, { off: 0.024, square: 0.4, shine: 1, ink: 0.5 });
-  t.cord([[-1.6, 0.14, 0.02], [-1.6, -0.08, 0.022]], 0.008, t.accent, { shine: 1, ink: 0.5 });
+  // A hammer with its head on the belt, and a spanner with its ring.
+  t.cord([[-1.0, 0.2, 0.034], [-1.0, -0.17, 0.038]], 0.0135, '#c98b3c', { ink: 0.6 }).ball(-1.0, 0.23, [0.056, 0.022, 0.022], t.accent, { off: 0.036, square: 0.4, shine: 1, ink: 0.6 });
+  t.cord([[-1.62, 0.16, 0.03], [-1.62, -0.12, 0.032]], 0.0125, t.accent, { shine: 1, ink: 0.6 }).ball(-1.62, 0.18, [0.028, 0.026, 0.014], t.accent, { off: 0.032, shine: 1, ink: 0.6 });
 } });
 
 // ================================================================= neck and chest
@@ -122,7 +127,7 @@ defineWearable('necklace', { slot: 'neck', color: '#f2c33d', accent: '#d8324a', 
 defineWearable('pearls', { slot: 'neck', color: '#fff8ee', tags: ['rich', 'granny', 'jewellery'], about: 'String of pearls', make: (t) => { for (let i = 0; i < 13; i++) { const a = lerp(-1.6, 1.6, i / 12); t.ball(a, 0.92 - 0.12 * Math.cos(a) ** 2, 0.0165, t.color, { off: 0.012, shine: 0.9, ink: 0.4 }); } } });
 defineWearable('garland', { slot: 'neck', color: '#ff9a1f', accent: '#ffd23f', tags: ['india', 'festival', 'wedding'], about: 'Marigold garland', make: (t) => { for (let i = 0; i < 25; i++) { const a = lerp(-1.75, 1.75, i / 24); t.ball(a, 0.94 - 0.52 * Math.max(0, Math.cos(a * 0.88)) ** 1.4, 0.026, i % 4 === 0 ? t.accent : t.color, { off: 0.018, ink: 0.55 }); } } });
 defineWearable('medal', { slot: 'neck', color: '#f2c33d', accent: '#2456c9', tags: ['sport', 'winner'], about: 'Medal on a ribbon', make: (t) => { for (const k of [-1, 1]) t.cord([[k * 0.8, 0.95, 0.008], [k * 0.4, 0.75, 0.01], [k * 0.05, 0.52, 0.012]], 0.0115, t.accent, { ink: 0.4 }); t.ball(0, 0.46, [0.042, 0.042, 0.012], t.color, { off: 0.014, shine: 1, ink: 0.6 }); } });
-defineWearable('stethoscope', { slot: 'neck', color: '#3c4660', accent: '#dfe5ee', tags: ['hospital', 'job'], about: 'Stethoscope round the neck', make: (t) => { t.cord([[-0.62, 0.55, 0.014], [-0.7, 0.75, 0.014], [-1.2, 0.93, 0.014], [-PI, 0.95, 0.016], [-PI * 2 + 1.2, 0.93, 0.014], [-PI * 2 + 0.66, 0.7, 0.014], [-PI * 2 + 0.5, 0.42, 0.014]], 0.0095, t.color, { ink: 0.4 }).ball(0.5, 0.39, [0.024, 0.024, 0.012], t.accent, { off: 0.014, shine: 1, ink: 0.6 }); } });
+defineWearable('stethoscope', { slot: 'neck', color: '#4c6396', accent: '#dfe5ee', tags: ['hospital', 'job'], about: 'Stethoscope round the neck', make: (t) => { t.cord([[-0.62, 0.55, 0.014], [-0.7, 0.75, 0.014], [-1.2, 0.93, 0.014], [-PI, 0.95, 0.016], [-PI * 2 + 1.2, 0.93, 0.014], [-PI * 2 + 0.66, 0.7, 0.014], [-PI * 2 + 0.5, 0.42, 0.014]], 0.0135, t.color, { ink: 0.5 }).ball(0.5, 0.39, [0.034, 0.034, 0.014], t.accent, { off: 0.018, shine: 1, ink: 0.6 }); } });
 defineWearable('neckerchief', { slot: 'neck', color: '#d8324a', tags: ['farm', 'scout', 'desert'], about: 'Small triangle of cloth tied at the neck', make: (t) => { t.patch([[-0.75, 1.02], [0, 0.66], [0.75, 1.02]], t.color, 0.9).collar(t.color, 'stand').ball(0, 0.86, 0.018, t.tone(t.color, -0.2), { off: 0.012, ink: 0.5 }); } });
 defineWearable('star badge', { slot: 'chest', color: '#f2c33d', tags: ['police', 'desert', 'job'], about: 'Metal star', make: (t) => { t.badge(0.6, 0.68, t.color, 'star', 0.034); } });
 defineWearable('flower', { slot: 'chest', color: '#ff6f9c', tags: ['party', 'wedding'], about: 'Flower in the buttonhole', make: (t) => { t.badge(0.62, 0.74, t.color, 'flower', 0.032); } });
@@ -137,13 +142,16 @@ defineWearable('school bag', { slot: 'back', color: '#3f7fd0', accent: '#ffd23f'
   s.ball(c, [0.12, 0.155, 0.072], { color: t.color, ink: 0.9 }, { square: 0.5, detail: 26 });
   s.ball([c[0], c[1] - 0.05, c[2] - 0.062], [0.08, 0.06, 0.03], { color: t.accent, ink: 0.7 }, { square: 0.45, detail: 18 });
   s.ball([c[0], c[1] + 0.095, c[2] - 0.016], [0.125, 0.055, 0.072], { color: t.tone(t.color, -0.18), ink: 0.8 }, { square: 0.4, detail: 22 });
-  for (const k of [-1, 1]) t.cord([[k * 2.75, 0.24, 0.012], [k * 2.1, 0.27, 0.01], [k * 1.25, 0.33, 0.008], [k * 0.78, 0.46, 0.006], [k * 0.7, 0.8, 0.008], [k * 1.1, 0.97, 0.01], [k * 2.3, 0.95, 0.012], [k * 2.7, 0.7, 0.012]], 0.013, t.tone(t.color, -0.18), { ink: 0.5 });
+  for (const k of [-1, 1]) t.cord([[k * 2.75, 0.24, 0.012], [k * 2.1, 0.27, 0.01], [k * 1.25, 0.33, 0.008], [k * 0.78, 0.46, 0.006], [k * 0.7, 0.8, 0.008], [k * 1.1, 0.97, 0.01], [k * 2.3, 0.95, 0.012], [k * 2.7, 0.7, 0.012]], 0.0145, t.tone(t.color, -0.18), { ink: 0.6 });
 } });
 defineWearable('quiver', { slot: 'back', color: '#8a5a34', accent: '#d8324a', tags: ['fantasy', 'forest', 'history', 'warrior'], about: 'Quiver of arrows with a chest strap', make: (t) => {
   const s = t.solid;
   if (!s) return;
-  const a = t.on(PI + 0.3, 0.12, 0.05);
-  const b = t.on(PI - 0.5, 1.0, 0.06);
+  // It leans to the right shoulder so far that the arrows stand beside the head, where the hand finds them.
+  const w = t.on(PI / 2, 0.45)[0];
+  const [p, q] = [t.on(PI, 0.12, 0.05), t.on(PI, 0.6, 0.06)];
+  const a: Vec3 = [w * 0.3, p[1], p[2]];
+  const b: Vec3 = [-0.2, t.on(0, 1)[1], Math.min(t.on(PI, 0.8, 0.06)[2], q[2] + 0.02)];
   const at = (u: number, x = 0, z = 0): Vec3 => [lerp(a[0], b[0], u) + x, lerp(a[1], b[1], u), lerp(a[2], b[2], u) + z];
   s.tube([at(0), at(0.5), at(0.95)], (u) => 0.042 + 0.012 * u, { color: t.color, shine: 0.3 }, { sides: 14 });
   for (const [x, z] of [[-0.02, 0], [0.02, 0.012], [0.004, -0.022]]) { s.tube([at(0.95, x, z), at(1.3, x * 1.6, z)], 0.0065, { color: '#e8d3a8', ink: 0.4 }, { sides: 6 }); s.ball(at(1.27, x * 1.6, z), [0.017, 0.04, 0.007], { color: t.accent, ink: 0.5 }, { detail: 10 }); }
@@ -156,7 +164,7 @@ defineWearable('jetpack', { slot: 'back', color: '#c9ccd6', accent: '#e4573f', t
     const p = t.on(PI, 0.5, 0.055);
     const x = k * 0.062;
     s.lathe([[0.004, 0.18], [0.03, 0.14], [0.05, 0.07], [0.052, -0.1], [0.036, -0.13], [0.046, -0.17], [0.02, -0.165]], { color: t.color, shine: 0.8 }, { sides: 20, warp: (q) => [q[0] + x, q[1] + p[1], q[2] + p[2]] });
-    s.lathe([[0.051, 0.04], [0.056, 0.03], [0.056, 0.0], [0.051, -0.01]], { color: t.accent, ink: 0.4 }, { sides: 20, loop: true, warp: (q) => [q[0] + x, q[1] + p[1], q[2] + p[2]] });
+    s.lathe([[0.051, 0.04], [0.056, 0.03], [0.056, 0.0], [0.051, -0.01]], { color: t.accent, ink: 0.4 }, { sides: 20, loop: true, warp: (q) => [q[0] + x, q[1] + p[1], q[2] + p[2] - 0.002] });
     t.cord([[k * 2.7, 0.26, 0.012], [k * 2.1, 0.28, 0.01], [k * 1.25, 0.33, 0.008], [k * 0.78, 0.45, 0.006], [k * 0.75, 0.82, 0.008], [k * 1.3, 0.97, 0.01], [k * 2.4, 0.9, 0.012]], 0.012, '#3c4660', { ink: 0.5 });
   }
 } });
@@ -166,7 +174,9 @@ defineWearable('wizard hat', { slot: 'head', line: 0.5, color: '#4b3aa0', accent
   const s = t.solid;
   if (!s) return;
   s.lathe([[0.02, 2.35], [0.14, 2.1], [0.42, 1.45], [0.74, 0.85], [0.93, 0.5], [0.6, 0.46]], { color: t.color }, { sides: 40, warp: ([x, y, z]) => { const k = Math.max(0, y - 1) ** 1.6; return [x + 0.3 * k, y - 0.12 * k, z - 0.32 * k]; } });
-  t.brim(t.color, { low: 0.48, wide: 1.6, dip: 0.08, curl: 0.06 }).ring(t.accent, { from: 0.5, to: 0.68, size: 1.06 });
+  t.brim(t.color, { low: 0.48, wide: 1.6, dip: 0.08, curl: 0.06 });
+  // The band lies on the cone, whose sides are steeper than a head.
+  s.lathe([[0.8, 0.49], [0.985, 0.5], [0.955, 0.6], [0.915, 0.7], [0.75, 0.7]], { color: t.accent, ink: 0.7 }, { loop: true, sides: 48 });
   for (const [x, y, z] of [[0.1, 1.0, 0.72], [-0.38, 1.25, 0.42], [0.5, 1.2, 0.3], [-0.6, 0.95, -0.1]]) s.ball([x, y, z], [0.075, 0.075, 0.05], { color: t.accent, ink: 0.5 }, { detail: 10 });
 } });
 defineWearable('pirate hat', { slot: 'head', line: 0.5, color: '#2b2430', accent: '#f4efe2', tags: ['sea', 'villain', 'history'], about: 'Hat with a turned-up brim and a skull', make: (t) => {
@@ -229,12 +239,12 @@ defineWearable('graduation cap', { slot: 'head', line: 0.55, color: '#262a3d', a
 } });
 defineWearable('party hat', { slot: 'head', line: 0.8, color: '#ff5d9e', accent: '#ffe14d', tags: ['party', 'kid', 'comedy'], about: 'Paper cone with a pompom', make: (t) => { const s = t.solid; if (!s) return; s.lathe([[0.02, 2.0], [0.5, 0.84], [0.42, 0.8]], { color: t.color }, { sides: 30 }); for (const [y, r] of [[1.12, 0.41], [1.48, 0.25]]) s.tube(curve(23, (u) => [Math.sin((u * PI * 2 * 23) / 24) * r, y, Math.cos((u * PI * 2 * 23) / 24) * r]), 0.045, { color: t.accent, ink: 0.3 }, { loop: true, sides: 8 }); s.ball([0, 2.04, 0], 0.14, { color: t.accent }, { detail: 14 }); } });
 defineWearable('flower crown', { slot: 'head', line: 9, color: '#ff7fa8', accent: '#ffd23f', tags: ['fantasy', 'festival', 'forest'], about: 'Ring of flowers', make: (t) => { t.ring('#5f9a4a', { from: 0.5, to: 0.62, size: 1.12 }); const hues = [t.color, '#ffffff', t.accent]; for (let i = 0; i < 12; i++) { const a = (i / 12) * PI * 2; t.ball(a, 0.57, [0.15, 0.15, 0.09], hues[i % 3], { off: 1.15, ink: 0.7 }).ball(a, 0.57, 0.055, i % 3 === 2 ? '#c2662d' : '#ffd23f', { off: 1.25, ink: 0.3 }); } } });
-defineWearable('tiara', { slot: 'head', line: 9, color: '#f2c33d', accent: '#5fc3ff', tags: ['royal', 'party', 'fantasy'], about: 'Small crown with a stone', make: (t) => { for (let i = -4; i <= 4; i++) { const h = 0.34 - Math.abs(i) * 0.06; t.cord([[i * 0.2, 0.62, 1.12], [i * 0.2, 0.62 + h * 0.6, 1.14], [i * 0.18, 0.62 + h, 1.13]], 0.04, t.color, { shine: 1, ink: 0.5 }).ball(i * 0.18, 0.62 + h, i ? 0.05 : 0.085, i ? t.color : t.accent, { off: 1.16, shine: 1, ink: 0.5 }); } t.cord(curve(12, (u) => [lerp(-1.3, 1.3, u), 0.6, 1.12]) as [number, number, number][], 0.045, t.color, { shine: 1, ink: 0.5 }); } });
+defineWearable('tiara', { slot: 'head', line: 9, color: '#f2c33d', accent: '#5fc3ff', tags: ['royal', 'party', 'fantasy'], about: 'Small crown with a stone', make: (t) => { for (let i = -4; i <= 4; i++) { const h = 0.34 - Math.abs(i) * 0.06; t.cord([[i * 0.2, 0.62, 1.12], [i * 0.2, 0.62 + h * 0.6, 1.14], [i * 0.18, 0.62 + h, 1.13]], 0.04, t.color, { shine: 1, ink: 0.5 }).ball(i * 0.18, 0.62 + h, i ? 0.05 : 0.085, i ? t.color : t.accent, { off: 1.135, shine: 1, ink: 0.5 }); } t.cord(curve(12, (u) => [lerp(-1.3, 1.3, u), 0.6, 1.12]) as [number, number, number][], 0.045, t.color, { shine: 1, ink: 0.5 }); } });
 defineWearable('headscarf', { slot: 'head', line: -0.6, color: '#3f8f8a', accent: '#f6e3b8', tags: ['everyday', 'village', 'faith'], about: 'Scarf that covers the hair and neck', make: (t) => {
   const s = t.solid;
   if (!s) return;
   const edge = (a: number) => { const k = Math.min(1, Math.abs(a) / 1.05); return lerp(0.68, -0.75, k ** 1.7); };
-  const f = (r: number) => (u: number, v: number): Vec3 => { const a = Math.atan2(Math.sin(u * PI * 2), Math.cos(u * PI * 2)); return t.on(a, lerp(1.55, Math.abs(a) > 1.05 ? lerp(-0.75, -1.15, Math.min(1, (Math.abs(a) - 1.05) * 1.5)) : edge(a), v), r + (r > 1 ? 0.012 * Math.sin(a * 6 + v * 3) - 0.04 * Math.max(0, v - 0.85) * 6 : 0)); };
+  const f = (r: number) => (u: number, v: number): Vec3 => { const a = lerp(-PI, PI, u); return t.on(a, lerp(1.55, Math.abs(a) > 1.05 ? lerp(-0.75, -1.15, Math.min(1, (Math.abs(a) - 1.05) * 1.5)) : edge(a), v), r + (r > 1 ? 0.012 * Math.sin(a * 6 + v * 3) - 0.04 * Math.max(0, v - 0.85) * 6 : 0)); };
   s.slab(f(1.12), f(0.99), { color: t.color }, 70, 16);
   s.tube(curve(40, (u) => { const a = lerp(-2.6, 2.6, u); return [Math.sin(a) * 0.62, -0.92 - 0.1 * Math.cos(a), Math.cos(a) * 0.62]; }), 0.2, { color: t.color }, { sides: 12 });
   s.tube(curve(8, (u) => [0.3 + 0.1 * u, -0.98 - 0.6 * u, 0.66 - 0.05 * u]), (u) => 0.12 + 0.05 * u, { color: t.accent }, { sides: 12, flat: 0.5, up: [0, 0, 1] });

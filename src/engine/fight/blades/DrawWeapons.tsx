@@ -5,6 +5,7 @@ import { useThree } from '@react-three/fiber';
 import { useStage } from '../../Character';
 import { cardOffset, heldBehind, INK, type Art } from '../../draw';
 import { useFigureStyle, type FigureStyle } from '../../Figure';
+import { goesWith } from '../../hands';
 import { add, clamp, dot, lerp, mul, norm, sub, type Vec3 } from '../../math';
 import { inkMaterial, solidMaterial } from '../../solid/materials';
 import { curve, Sculpt, tone } from '../../solid/sculpt';
@@ -13,6 +14,7 @@ import { cross } from '../space';
 import type { Spot } from './space';
 import type { Tool } from './tool';
 import { weaponShape } from './weapons';
+import { bowSculpt, bowStep, sheathSculpt } from './covers';
 
 /**
  * An ink figure is a flat card that stands a little before its body. What it holds keeps its true place on the screen, but takes
@@ -56,42 +58,19 @@ export function fist(color: string, round = 0.0155, big = 1): THREE.BufferGeomet
 }
 function sheathShape(tool: Tool): THREE.BufferGeometry {
   const w = tool.weapon;
-  const c = { color: tool.colors.color ?? w.sheath!.color, accent: tool.colors.accent ?? w.sheath!.accent ?? tone(w.sheath!.color, 0.3) };
-  return shared(`sheath|${w.name}|${c.color}|${c.accent}`, () => {
-    const s = new Sculpt(1);
-    const bend = (y: number) => -(w.bend?.(y) ?? 0);
-    const wide = (w.wide ?? 0.024) * (w.sheath!.wide ?? 1) + 0.014;
-    const tube = (from: number, to: number, r: (t: number) => number, color: string, ink: number, shine = 0) => s.tube(curve(12, (t) => { const y = lerp(from, to, t); return [bend(y), y, 0]; }), r, { color, ink, shine }, { flat: 0.5, up: [0, 0, 1], sides: 14 });
-    tube(0.075, w.long + 0.005, (t) => wide * (1 - 0.35 * Math.max(0, (t - 0.75) / 0.25) ** 2), c.color, 1);
-    tube(0.07, 0.12, () => wide + 0.005, c.accent, 0.9, 0.7);
-    tube(w.long - 0.07, w.long + 0.012, (t) => (wide + 0.004) * (0.9 - 0.4 * t), c.accent, 0.9, 0.7);
-    tube(0.2, 0.225, () => wide + 0.005, c.accent, 0.7, 0.7);
-    return s.build();
-  });
+  return shared(`sheath|${w.name}|${tool.colors.color ?? w.sheath!.color}|${tool.colors.accent ?? w.sheath!.accent}`, () => { const s = new Sculpt(w.scale ?? 1); sheathSculpt(s, w, tool.colors); return s.build(); });
 }
-/** The bending limbs and the string of a bow. */
 function bowShape(color: string, accent: string, d: number): THREE.BufferGeometry {
-  const q = Math.round(clamp(d, 0, 1) * 24) / 24;
-  return shared(`bow|${color}|${accent}|${q}`, () => {
-    const s = new Sculpt(1);
-    const tips: Vec3[] = [];
-    for (const k of [1, -1]) {
-      const [tx, ty] = [-0.1 - 0.17 * q, 0.56 - 0.075 * q];
-      const p = (t: number): Vec3 => [0.05 * Math.sin(t * Math.PI * 0.9) * (1 - 0.6 * q) + tx * t * t + 0.035 * Math.max(0, t - 0.82) * 5, k * lerp(0.05, ty, t), 0];
-      s.tube(curve(14, p), (t) => 0.0185 - 0.0095 * t, { color, ink: 1 }, { sides: 10, flat: 1.2 });
-      s.ball(p(1), 0.0125, { color: accent, ink: 0.8, shine: 0.6 });
-      tips.push(p(0.97));
-    }
-    const nock: Vec3 = [Math.min(tips[0][0], tips[1][0]) - 0.01 - 0.27 * q, 0, 0];
-    s.tube([tips[0], nock, tips[1]], 0.0055, { color: '#efe6d2', ink: 0.35 }, { sides: 6 });
-    return s.build();
-  });
+  const q = bowStep(d);
+  return shared(`bow|${color}|${accent}|${q}`, () => { const s = new Sculpt(1); bowSculpt(s, color, accent, q); return s.build(); });
 }
 /** Where the string of a drawn bow is held, behind the grip. */
 export const nockOf = (d: number): number => -0.1 - 0.17 * d - 0.01 - 0.27 * d;
 
 const matrix = (s: Spot): THREE.Matrix4 => { const z = cross(s.x, s.y); return new THREE.Matrix4().set(s.x[0], s.y[0], z[0], s.at[0], s.x[1], s.y[1], z[1], s.at[1], s.x[2], s.y[2], z[2], s.at[2], 0, 0, 0, 1); };
 const box = new THREE.BoxGeometry(1, 1, 1);
+/** From the space of a gun, barrel to +X, into that of a weapon. */
+const ACROSS = new THREE.Quaternion(Math.SQRT1_2, Math.SQRT1_2, 0, 0);
 
 const One: React.FC<{ tool: Tool; frame: number; style: FigureStyle; camera: Vec3; light: Vec3; tint: string; art: Art; shadow: boolean }> = ({ tool, frame, style, camera, light, tint, art, shadow }) => {
   const flat = style === '2d';
@@ -178,16 +157,19 @@ const One: React.FC<{ tool: Tool; frame: number; style: FigureStyle; camera: Vec
   const arms = tool.hand === 'L' ? [pose.armL, pose.armR] : [pose.armR, pose.armL];
   const grips = where.kind === 'hand' && art.arms !== false ? [0, ...(w.grip2 !== undefined && !tool.off && dist2(arms[1].end, add(spot.at, mul(spot.y, tool.secondAt(pose, spot)))) < 0.0009 && tool.heldByBoth(frame) > 0.5 ? [tool.secondAt(pose, spot)] : [])] : [];
   const m = matrix(spot);
-  if (tool.worn) { const q = tool.sheathAt(frame); place(second.d, add(q.at, mul(q.y, w.long * 0.4)), true); if (second.d.pull.value > 0) second.d.pull.value += 0.05; }
+  if (tool.worn && !tool.place) { const q = tool.sheathAt(frame); place(second.d, add(q.at, mul(q.y, w.long * 0.4)), true); if (second.d.pull.value > 0) second.d.pull.value += 0.05; }
   return (
-    <group dispose={null}>
+    <group dispose={null} userData={held ? goesWith(tool.owner.actor, frame) : goesWith((f) => tool.at(f).at, frame)}>
       <group matrix={m} matrixAutoUpdate={false}>
         {body(shape)}
         {w.as === 'bow' && body(bowShape(color, accent, tool.pull(frame)))}
         {glint}
-        {grips.map((y) => <group key={y} position={[0, y, 0]}>{body(fist(hand, w.round, big))}</group>)}
+        {grips.map((y) => (w.gun
+          // The grip of a gun stands across its barrel; the second hand lies round the wood below it.
+          ? <group key={y} position={y ? [(w.mid ?? 0) * 0.6, y, 0] : [-0.012, -0.012, 0]} quaternion={ACROSS}><group rotation={[0, 0, y ? 1.45 : -0.18]}>{body(fist(hand, w.round, big))}</group></group>
+          : <group key={y} position={[0, y, 0]}>{body(fist(hand, w.round, big))}</group>))}
       </group>
-      {tool.worn && <group matrix={matrix(tool.sheathAt(frame))} matrixAutoUpdate={false}>{body(sheathShape(tool), second)}</group>}
+      {tool.worn && !tool.place && <group matrix={matrix(tool.sheathAt(frame))} matrixAutoUpdate={false}>{body(sheathShape(tool), second)}</group>}
       {lash}
     </group>
   );
@@ -200,6 +182,8 @@ const Styled: React.FC<{ tool: Tool; frame: number; style?: FigureStyle; shadow:
   const kind = useFigureStyle(actor, style);
   const art = useMemo(() => dressedArt(actor.look, stage.art), [actor, stage.art]);
   if (tool.whereAt(frame).kind === 'gone') return null;
+  // What hangs on the design is drawn with the person, scabbard and all.
+  if (tool.place && (tool.whereAt(frame).kind === 'worn' || (kind === '2d' && tool.coverState(frame).run !== undefined))) return null;
   return <One tool={tool} frame={frame} style={kind} camera={stage.camera} light={stage.light} tint={stage.tint} art={art} shadow={shadow} />;
 };
 /** Every weapon of a fight, of one fighter, or a list of them: `<Weapons of={fight} frame={f} />`. */

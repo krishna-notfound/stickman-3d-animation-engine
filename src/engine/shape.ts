@@ -1,5 +1,6 @@
 /** Head and body shapes shared by both styles, and drawing solid parts as 2D ink. */
 import type { Build, Pose } from './actor.ts';
+import { strapsOf } from './carry/places.ts';
 import { custom, type PartDef, type PartInfo } from './custom.ts';
 import type { Look } from './draw.ts';
 import { overSaddle, saddleOf, trailing, type Trail } from './held/saddle.ts';
@@ -263,7 +264,25 @@ function findParts(look: Look, b: Build): WornPart[] {
   }
   const outfit = custom('outfit', look.outfit.style);
   if (outfit?.sculpt) add({ sculpt: outfit.sculpt }, look.outfit.style, 'body', look.outfit);
+  // Straps go over everything, because they are put on last.
+  for (const s of strapsOf(look, () => belted(out, b))) add(s.def, s.name, 'body', s.options);
   return out;
+}
+
+/** Has something that goes all the way round the waist, as a belt does? */
+function belted(list: WornPart[], b: Build): boolean {
+  return list.some((w) => {
+    if (w.on !== 'body') return false;
+    const s = partSculpt(w, b, true);
+    if (!s) return false;
+    const { pos, pieces } = s.mesh();
+    return pieces.some((p, i) => {
+      if (!s.round[i] || p.hang) return false;
+      let [low, high] = [Infinity, -Infinity];
+      for (let k = p.v0; k < p.v1; k++) { low = Math.min(low, pos[k * 3 + 1]); high = Math.max(high, pos[k * 3 + 1]); }
+      return high - low < 0.12 && low > -0.02 && high < b.torso * 0.36;
+    });
+  });
 }
 
 const meshes = new WeakMap<object, Map<string, Sculpt>>();
@@ -309,7 +328,7 @@ export function turn3(p: Vec3, r: Vec3): Vec3 {
  * Draw a sculpted part as ink art: soft flat colour with an outline round every piece.
  * This is how one 3D definition also appears on the 2D figure.
  */
-export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; /** For cloth that hangs: `z` measured from the middle of the skirt. */ trail?: (t: Trail) => (p: Vec3) => { x: number; y: number; z: number }; hang?: (p: Vec3) => { x: number; y: number; z: number; /** Depth of the point itself and of the middle of its ring, both from the hips. */ deep?: number; core?: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; eps?: number; /** Pieces deeper than this, in pixels, that go round the wearer are split into a far and a near side. */ around?: number; /** Leave out faces on the far side: the inside of a belt or skirt behind the body. */ near?: boolean; flat?: boolean; /** For shadows: the outline shape only. */ solid?: boolean; /** Only the loose cloth on the left (1) or right (-1) of a rider, for the card on that side of the animal. */ side?: 1 | -1 | 0; /** Only what is nearer than this, in pixels. */ beyond?: number }): void {
+export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (p: Vec3) => { x: number; y: number; z: number }; /** For cloth that hangs: `z` measured from the middle of the skirt. */ trail?: (t: Trail) => (p: Vec3) => { x: number; y: number; z: number }; hang?: (p: Vec3) => { x: number; y: number; z: number; /** Depth of the point itself and of the middle of its ring, both from the hips. */ deep?: number; core?: number }; line: number; ink: string; lit: number; half: 'behind' | 'front'; eps?: number; /** Pieces deeper than this, in pixels, that go round the wearer are split into a far and a near side. */ around?: number; /** Leave out faces on the far side: the inside of a belt or skirt behind the body. */ near?: boolean; /** The pieces keep the order in which they were made. */ asMade?: boolean; flat?: boolean; /** For shadows: the outline shape only. */ solid?: boolean; /** Only the loose cloth on the left (1) or right (-1) of a rider, for the card on that side of the animal. */ side?: 1 | -1 | 0; /** Only what is nearer than this, in pixels. */ beyond?: number }): void {
   const { pos, idx, pieces, edges } = s.mesh();
   const n = pos.length / 3;
   const q = new Float32Array(n * 3);
@@ -344,7 +363,7 @@ export function sketch(ctx: CanvasRenderingContext2D, s: Sculpt, o: { project: (
 const round = !hangs && !!o.around && s.round[at] && high - low > o.around;
     // A skirt always goes in front of the legs inside it.
     return { p, at, round, span: high - low, z: hangs ? 0 : z / Math.max(1, p.to - p.from) };
-  }).filter((e) => e.round || only || (o.half === 'behind' ? e.z < -(o.eps ?? 0) : e.z >= -(o.eps ?? 0))).sort((a, b) => a.z - b.z);
+  }).filter((e) => e.round || only || (o.half === 'behind' ? e.z < -(o.eps ?? 0) : e.z >= -(o.eps ?? 0))).sort((a, b) => (o.asMade ? a.at - b.at : a.z - b.z));
   // Two rounds of nearly the same depth keep the order in which they were put on, or a ribbon would come and go on its hat.
   for (let n = 0; n < order.length; n++) for (let i = 1; i < order.length; i++) {
     const [a, b] = [order[i - 1], order[i]];

@@ -12,6 +12,8 @@ import { pushedOut, Track, type Along, type Ease, type Fighter, type Go } from '
 import { cross, turnAbout, type Frame3 } from '../space.ts';
 import { carried, edgeFor, lines, nearestOn, quatOf, slerp, spun, square, type Quat, type Spot } from './space.ts';
 import { weaponOf, type Weapon, type WeaponColors } from './weapons.ts';
+import { spotOf, type GearState, type Holster } from '../../carry/places.ts';
+import { stateOf, type Pull } from '../../carry/gear.ts';
 
 /** Which way a weapon points: to its tip and with its edge, as [right, up, forward] of the body, written for the right hand. */
 export interface Way { y: Vec3; x?: Vec3 }
@@ -51,6 +53,10 @@ export class Tool implements Along {
   readonly off: boolean;
   /** Where its sheath hangs. */
   readonly worn?: 'belt' | 'back';
+  /** Its place on the design of its owner: then the person is drawn with the scabbard. */
+  readonly place?: Holster;
+  /** Every time it runs out of its scabbard or back in. */
+  readonly pulls: Pull[] = [];
   private where: { t: number; w: Where }[];
   private turns: Track<Quat>[];
   private turnBase: Turn;
@@ -65,19 +71,22 @@ export class Tool implements Along {
   latches: Latch[] = [];
   /** While it slides in or out of the sheath, which way it points is decided there. */
   guided: { t0: number; t1: number }[] = [];
+  /** Somebody else moves and draws it for a while: a gun with its own slide, trigger and kick, between the holster and the holster. */
+  readonly taken: { from: number; until: number; at: (t: number) => Spot; end?: (t: number) => void }[] = [];
   /** The last cut, for whoever parries it. */
   cutting?: { hit: number; at: Vec3; y: Vec3; v: Vec3 };
   private cache = new Map<number, Spot>();
   /** Counts up with every change, so that nothing old is kept. */
   private seen = -1;
 
-  constructor(owner: Fighter, weapon: string | Weapon, o: { hand: Side; off?: boolean; worn?: 'belt' | 'back'; drawn?: boolean; colors?: WeaponColors }) {
+  constructor(owner: Fighter, weapon: string | Weapon, o: { hand: Side; off?: boolean; worn?: 'belt' | 'back'; place?: Holster; drawn?: boolean; colors?: WeaponColors }) {
     this.weapon = typeof weapon === 'string' ? weaponOf(weapon) : weapon;
     this.colors = o.colors ?? {};
     this.owner = owner;
     this.hand = o.hand;
     this.off = !!o.off;
     this.worn = o.worn;
+    this.place = o.place;
     this.turns = [];
     this.turnBase = this.way(REST);
     this.where = [{ t: -Infinity, w: o.drawn || !o.worn ? { kind: 'hand', side: o.hand } : { kind: 'worn', on: o.worn } }];
@@ -158,6 +167,18 @@ export class Tool implements Along {
     this.hand = side;
     return this.put(t, { kind: 'hand', side });
   }
+  /** From this frame on it is moved and drawn by somebody else. */
+  give(t: number, at: (t: number) => Spot, end?: (t: number) => void): this { this.giveBack(t); this.taken.push({ from: t, until: Infinity, at, end }); return this.stir(); }
+  /** And back again: it goes on from where it is held then. */
+  giveBack(t: number): this {
+    const g = this.takenAt(t) ?? this.taken.find((q) => q.until === Infinity);
+    if (!g) return this;
+    const s = g.at(t);
+    g.until = t;
+    g.end?.(t);
+    return this.turn(t - 0.02, t - 0.01, () => ({ y: s.y, x: s.x }), 'linear');
+  }
+  takenAt(t: number) { return this.taken.find((g) => t >= g.from && t < g.until); }
   sheathe(t: number): this { return this.put(t, this.worn ? { kind: 'worn', on: this.worn } : { kind: 'hand', side: this.hand }); }
   /** Leaves the hand at `t0` and turns through the air until `t1`. */
   fly(t0: number, t1: number, to: Spot | ((t: number) => Spot), o: { turns?: number; stuck?: boolean; lift?: number; aside?: Vec3 } = {}): this {
@@ -283,7 +304,7 @@ export class Tool implements Along {
     if (w.kind !== 'hand') return;
     const main = this.hand === 'L' ? p.armL : p.armR;
     main.end = solidHand({ ...p, headPop: 0 }, this.hand);
-    const g = this.weapon.grip2;
+    const g = this.takenAt(t) ? undefined : this.weapon.grip2;
     const k = g === undefined || this.off ? 0 : this.holds(t);
     if (k <= 0) return;
     const s = this.solve(p, t);
@@ -311,9 +332,12 @@ export class Tool implements Along {
   sheathAt(t: number): Spot {
     const o = this.owner;
     // Only the trunk is asked for, so that a hand may be sent to the grip.
-    return this.wornOn(!o.held || (t >= o.held.from && t <= o.held.until) ? { ...o.core(t), build: o.build } as unknown as Pose : o.actor.pose(t));
+    return this.wornOn(!o.held || (t >= o.held.from && t <= o.held.until) ? { ...o.core(t), build: o.build } as unknown as Pose : this.place ? { ...o.actor.bodyAt(t), build: o.build } as unknown as Pose : o.actor.pose(t), t);
   }
-  private wornOn(p: Pose): Spot {
+  /** Is it out, and what does its scabbard do? For a weapon that hangs on the design. */
+  coverState(t: number): GearState { return stateOf(this.place!, this.owner.build, this.pulls, t, this.whereAt(t).kind !== 'worn'); }
+  private wornOn(p: Pose, t: number): Spot {
+    if (this.place) return spotOf(this.place, p, this.coverState(t), this.owner.actor.groundAt(p.hips[0], p.hips[2]));
     const F = torsoFrame(p);
     // `x` of the body points to its left.
     const k = this.hand === 'R' ? 1 : -1;
@@ -341,6 +365,8 @@ export class Tool implements Along {
     return s;
   }
   private find(t: number): Spot {
+    const g = this.takenAt(t);
+    if (g) return g.at(t);
     const w = this.whereAt(t);
     if (w.kind === 'hand') return this.solve(this.owner.body(t), t);
     if (w.kind === 'worn') return this.sheathAt(t);

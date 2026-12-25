@@ -674,6 +674,23 @@ export class Held {
     this.touch();
     return { start: t, end };
   }
+  /** Knocked, shot or blown off the head: it turns over once in the air and lies on the ground. `v` is its speed in metres a frame. */
+  flyOff(t: number, v: Vec3 = [0.05, 0.06, 0]): Act {
+    if (this.kind !== 'hat') throw new Error(`held: flyOff is for hats, and "${this.name}" is not one.`);
+    const a = this.actor;
+    const R = a.build.head;
+    const from = a.headPoint(t);
+    const low = (x: number, z: number) => a.groundAt(x, z) - R * 0.42;
+    const g = 0.0034;
+    let n = 1;
+    while (n < 90 && from[1] + v[1] * n - g * n * n > low(from[0] + v[0] * n, from[2] + v[2] * n)) n++;
+    const way: HatWhere = (f) => { const u = clamp(f - t, 0, n); const s = u + (1 - Math.exp(-Math.max(0, f - t - n) / 4)) * 2.5; const [x, z] = [from[0] + v[0] * s, from[2] + v[2] * s]; const hop = f - t - n; return [x, Math.max(low(x, z), from[1] + v[1] * u - g * u * u) + (hop > 0 && hop < 6 ? 0.004 * hop * (6 - hop) : 0), z]; };
+    this.hatKeys.push({ t0: -1e6, t1: -1e6 + 1, to: (_, p) => p.headCenter, turn: [0, 0, 0], arc: 0, on: 1 }, { t0: t, t1: t + 1, to: way, turn: [0, 0, 0], arc: 0, on: 0 }, { t0: t + 1, t1: t + n + 3, to: way, turn: [0.08, 0, -Math.PI * 2], arc: 0, on: 0 });
+    this.wornFrom.push({ t0: -Infinity, t1: t });
+    a.note('drop', t, t + n);
+    this.touch();
+    return { start: t, end: t + n + 6 };
+  }
   private hatHang(hook: Vec3, t: number, s: Side, q: number): Act {
     const a = this.actor;
     const R = a.build.head;

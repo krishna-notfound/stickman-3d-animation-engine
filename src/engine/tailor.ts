@@ -58,6 +58,8 @@ export function tailor(w: Work) {
   /** A ring that belongs to an arm or leg. Suits can bring their own boots and cuffs, so it does not matter where the piece is worn. */
   const ring = (on: 'hand' | 'foot', color: string, o: { from: number; to: number; radius: number; flare: number; shine: number; gap?: number }) => { if (art) (art.cuffs ??= []).push({ on, color, ...o }); };
 
+  /** Skirts of this piece: a belt lies on them, not in them. */
+  const skirts: { from: number; to: number; flare: number; pleats: number }[] = [];
   const T = {
     /** The wearer's chosen colours and any other options. */
     color: info.color, accent: info.accent, options: info.options, look: w.look,
@@ -158,12 +160,14 @@ export function tailor(w: Work) {
       if (!s) return T;
       const h = o.h ?? 0.16;
       const e = o.wide ?? 0.045;
+      // How far the cloth under it stands out at the lower edge of the belt.
+      const under = skirts.reduce((m, k) => { const v = Math.max(0, (k.from - (h - e)) / Math.max(0.05, k.from - k.to)); return v > 0 || h + e >= k.from ? Math.max(m, 0.008 + k.flare * v ** 1.15 + (k.pleats ? 0.011 * v : 0.004 * v)) : m; }, w.place === 'body' && w.layer === 2 ? 0.006 : 0);
       const row = (off: number, d: number) => Array.from({ length: 48 }, (_, i) => body((i / 48) * Math.PI * 2, h + d, off));
-      s.rings([row(-0.004, -e), row(0.009, -e * 0.85), row(0.011, 0), row(0.009, e * 0.85), row(-0.004, e)], { color, ink: 0.55, shine: 0.3 }, true);
-      if (o.buckle !== false) s.ball(body(0, h, 0.013), [0.034, 0.028, 0.01], { color: o.buckle ?? '#f2c33d', ink: 0.4, shine: 1 }, { square: 0.5 });
+      s.rings([row(-0.004, -e), row(0.009 + under, -e * 0.85), row(0.011 + under, 0), row(0.009 + under, e * 0.85), row(-0.004, e)], { color, ink: 0.55, shine: 0.3 }, true);
+      if (o.buckle !== false) s.ball(body(0, h, 0.013 + under), [0.034, 0.028, 0.01], { color: o.buckle ?? '#f2c33d', ink: 0.4, shine: 1 }, { square: 0.5 });
       if (o.pouch) for (const az of [1.05]) {
-        s.ball(body(az, h - 0.03, 0.026), [0.045, 0.045, 0.026], { color: o.pouch, ink: 0.6, shine: 0.3 }, { square: 0.45, yaw: az });
-        s.ball(body(az, h + 0.015, 0.031), [0.047, 0.02, 0.026], { color: tone(o.pouch, -0.15), ink: 0.6 }, { square: 0.4, yaw: az });
+        s.ball(body(az, h - 0.03, 0.026 + under), [0.045, 0.045, 0.026], { color: o.pouch, ink: 0.6, shine: 0.3 }, { square: 0.45, yaw: az });
+        s.ball(body(az, h + 0.015, 0.031 + under), [0.047, 0.02, 0.026], { color: tone(o.pouch, -0.15), ink: 0.6 }, { square: 0.4, yaw: az });
       }
       return T;
     },
@@ -217,6 +221,7 @@ export function tailor(w: Work) {
     skirt(color = info.color, o: { from?: number; to?: number; flare?: number; open?: number; pleats?: number; hem?: string; stripes?: string } = {}) {
       if (!s) return T;
       const { from = 0.16, to = -0.45, flare = 0.09, open = 0, pleats = 0 } = o;
+      skirts.push({ from, to, flare, pleats });
       const span = Math.PI * 2 - open * 2;
       const n = 60;
       const at = (r: number) => (u: number, v: number): Vec3 => {
