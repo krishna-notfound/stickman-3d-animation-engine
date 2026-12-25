@@ -31,7 +31,7 @@ export interface Shot {
   rounds: Round[]; landings: Landing[]; gunner?: Gunner;
   /** Frame of the first shot, of the first and the last hit, and when the one who was hit is free again. */
   fire: number; hit: number; last: number; end: number;
-  /** For `fightScene`, camera and others who read hits. */
+  /** For the camera, effects and others who read hits. */
   hits: Hit[];
   /** Everything that can be heard, by frame. */
   sounds: Heard[];
@@ -98,7 +98,9 @@ export function placeOf(l: Landing, f: number): { at: Vec3; normal: Vec3; dir: V
   return { at: l.on.toWorld(m.at, f), normal: l.on.wayToWorld(m.normal, f), dir: l.on.wayToWorld(l.local.dir, f) };
 }
 
-export function shot(o: ShotOptions): Shot {
+export function shot(given: ShotOptions): Shot {
+  // On a whole frame: between two of them the barrel has already jumped when the flash is drawn, and the flash hangs in the air beside it.
+  const o = { ...given, at: Math.round(given.at), every: given.every && Math.max(1, Math.round(given.every)) };
   const person = isActor(o.from) ? o.from : null;
   const asked = gunOf(o.gun ?? (person && carriedGun(person)) ?? 'pistol');
   // In the size in which it hangs on this person.

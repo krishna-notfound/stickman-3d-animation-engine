@@ -20,6 +20,9 @@ defineWearable('ninja suit', { slot: 'torso', color: '#363d51', accent: '#5d667e
 defineWearable('ninja hood', { slot: 'head', line: -1.2, color: '#363d51', accent: '#b9404a', tags: ['ninja', 'japan', 'night', 'warrior', 'mask'], about: 'Hood and mask, only the eyes are free. Options: band (a cloth round the forehead in the accent colour), plate (metal on it)', make: (t) => {
   const s = t.solid;
   if (!s) return;
+  // The largest smooth thing on a ninja: with the few corners that are enough for a small drawn piece, its outline is a polygon.
+  const detail = s.detail;
+  s.detail = Math.max(1, detail);
   // How far round the face the slit is open, and where its edges run: straight above the eyes, lower at the nose.
   const W = 1.02;
   const open = (a: number) => Math.min(1, Math.max(0, (W - Math.abs(a)) / 0.3));
@@ -31,11 +34,12 @@ defineWearable('ninja hood', { slot: 'head', line: -1.2, color: '#363d51', accen
   const round = (u: number) => lerp(-PI, PI, u);
   const fold = (a: number, v: number) => 0.01 * Math.sin(a * 5 + v * 4);
   const cap = (r: number) => (u: number, v: number): Vec3 => { const a = round(u); return t.on(a, lerp(1.55, top(a), v), r + (r > 1 ? fold(a, v) : 0)); };
-  // The mask goes down over nose and mouth to the throat.
-  const mask = (r: number) => (u: number, v: number): Vec3 => { const a = round(u); const nose = 0.05 * Math.max(0, Math.cos(a * 2)) * Math.sin(Math.min(1, v * 1.6) * PI) * (Math.abs(a) < 0.78 ? 1 : 0); return t.on(a, lerp(low(a), -1.32, v), r + (r > 1 ? fold(a, v) + nose : 0)); };
+  // The mask goes down over nose and mouth to the throat. Under the hood it lies closer, or the ink of its rim comes through as a thin line.
+  const mask = (r: number) => (u: number, v: number): Vec3 => { const a = round(u); const nose = 0.05 * Math.max(0, Math.cos(a * 2)) * Math.sin(Math.min(1, v * 1.6) * PI) * (Math.abs(a) < 0.78 ? 1 : 0); return t.on(a, lerp(low(a), -1.32, v), r + (r > 1 ? fold(a, v) + nose - 0.06 * down(a) : 0)); };
   s.slab(mask(1.1), mask(0.99), { color: t.tone(t.color, -0.1) }, 72, 14);
   // The hood is put on after it.
   s.slab(cap(1.135), cap(0.99), { color: t.color }, 72, 16);
+  s.detail = detail;
   // Loose cloth round the neck.
   s.tube(curve(39, (u) => { const a = (u * PI * 2 * 39) / 40; return [Math.sin(a) * 0.5, -0.99 - 0.05 * Math.cos(a), Math.cos(a) * 0.5 + 0.02]; }), 0.16, { color: t.tone(t.color, 0.07) }, { loop: true, sides: 10 });
   const band = t.option<string | boolean>('band', false);
@@ -48,14 +52,14 @@ defineWearable('ninja hood', { slot: 'head', line: -1.2, color: '#363d51', accen
     if (t.options.plate) { const f = (r: number) => (u: number, v: number): Vec3 => t.on(lerp(-0.42, 0.42, u), lerp(0.37, 0.59, v), r); s.slab(f(1.22), f(1.155), { color: typeof t.options.plate === 'string' ? t.options.plate : '#c3ccd8', ink: 0.7, shine: 0.9 }, 14, 4); }
   }
 } });
-/** Bands of cloth laid one over the other round the end of a limb. */
+/** Bands of cloth laid one over the other round the end of a limb. Each lies 2.5 mm over the one below it, so the first one begins close to the skin. */
 const wrapped = (t: { cuff: (c: string, o: { from: number; to: number; radius: number; flare: number; gap?: number }) => unknown; tone: (c: string, f: number) => string; color: string }, from: number, to: number, radius: number, n: number) => {
-  for (let i = 0; i < n; i++) { const w = (to - from) / n; t.cuff(i % 2 ? t.tone(t.color, -0.16) : t.color, { from: from + i * w, to: from + (i + 1) * w + 0.002, radius: radius + 0.0012 * i, flare: 0.0015, gap: 0.012 }); }
+  for (let i = 0; i < n; i++) { const w = (to - from) / n; t.cuff(i % 2 ? t.tone(t.color, -0.16) : t.color, { from: from + i * w, to: from + (i + 1) * w + 0.002, radius: radius + 0.0012 * i, flare: 0.0015, gap: 0.004 }); }
 };
 defineWearable('arm wraps', { slot: 'wrist', color: '#8b93a6', tags: ['ninja', 'japan', 'warrior', 'sport', 'history'], about: 'Cloth wound round the forearms', make: (t) => { wrapped(t, 0.032, 0.17, 0.0285, 5); } });
 defineWearable('tabi', { slot: 'feet', color: '#272c3b', accent: '#8b93a6', tags: ['ninja', 'japan', 'history'], about: 'Soft shoes with a split toe and wrapped shins. Option: wraps (false leaves the shins free)', make: (t) => {
   t.shoes(t.color, 1.3);
-  if (t.options.wraps !== false) { const own = { cuff: t.cuff, tone: t.tone, color: t.accent }; wrapped(own, 0.02, 0.185, 0.034, 6); }
+  if (t.options.wraps !== false) { const own = { cuff: t.cuff, tone: t.tone, color: t.accent }; wrapped(own, 0.02, 0.185, 0.034, 4); }
   const s = t.solid;
   if (!s) return;
   // The big toe stands apart.
