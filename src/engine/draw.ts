@@ -1600,7 +1600,9 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     const pitch = (lies ? lies.nod * 0.55 : pose.headPitch) + (only?.turn[0] ?? 0);
     ctx.save();
     ctx.translate(c0.x, c0.y);
-    ctx.rotate(lies ? -lies.tip : Math.sin(real) * pitch * 0.75 + (pose.headRoll + (only?.turn[2] ?? 0)) * Math.cos(real) * -1);
+    // A hat that turns over in the air: seen from the side it turns less, but a whole turn is a whole turn from everywhere.
+    const rolled = only?.turn[2] ? Math.atan2(Math.sin(only.turn[2]) * Math.cos(real), Math.cos(only.turn[2])) : 0;
+    ctx.rotate(lies ? -lies.tip : Math.sin(real) * pitch * 0.75 - pose.headRoll * Math.cos(real) - rolled);
     const nod = pitch * Math.cos(real) * 0.8;
     /** A spot on the head: azimuth from the nose, elevation from the ears. */
     const at = (az: number, el: number, r = 1) => {

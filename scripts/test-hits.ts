@@ -13,6 +13,7 @@ import { stuffNames, stuffOf } from '../src/engine/fight/shots/stuff.ts';
 import { target } from '../src/engine/fight/shots/target.ts';
 import { Sculpt } from '../src/engine/solid/sculpt.ts';
 import { character } from '../src/engine/design.ts';
+import { cameraView, drawCharacter, poseArea } from '../src/engine/draw.ts';
 import { gearSculpt } from '../src/engine/carry/ink.ts';
 import { defineGun, drumSculpt, gunColors, sizedGun, wornColors } from '../src/engine/carry/guns.ts';
 
@@ -174,6 +175,19 @@ test('thin cloth and boards have real holes, thick ones stay closed', () => { fo
 test('a time worked out from a walk is no whole number: the shot falls on a whole frame all the same', () => {
   const s = shot({ from: man(-4), to: [2, 1, 0], on: 'wood', at: 59.13 + 20, times: 3, every: 7.5 });
   assert.deepEqual(s.rounds.map((r) => r.frame), [79, 87, 95]);
+});
+
+test('a hat that was shot off lies flat on the ground, in the drawn style too, from every side', () => {
+  (globalThis as Record<string, unknown>).Path2D ??= class { constructor() { return new Proxy({}, { get: () => () => {} }); } };
+  const a = new Actor({ look: character({ hat: { style: 'beanie', color: '#3c4152' } }), at: [0, 0], facing: FACE.left, seed: 2 });
+  const hit = shot({ from: [-4, 1.3, 0], to: a, at: 10, part: 'hat' }); const p = a.pose(hit.end + 20); assert.ok(p.held?.length, 'the hat is still there');
+  for (let i = 0; i < 12; i++) {
+    const w = (i / 12) * Math.PI * 2; const view = cameraView(p.root, [Math.sin(w) * 5, 1.3, Math.cos(w) * 5]); const area = poseArea(p, view, a.look); const turns: number[] = [];
+    const ctx = new Proxy({ canvas: { width: 300, height: 500 } } as Record<string, unknown>, { get: (o, k) => (k === 'rotate' ? (r: number) => turns.push(r) : k in o ? o[k as string] : () => new Proxy({}, { get: () => () => {} })), set: (o, k, v) => { o[k as string] = v; return true; } }) as unknown as CanvasRenderingContext2D;
+    drawCharacter(ctx, p, a.look, view, area, { lightFrom: -1 });
+    // The hat is drawn after the head: every turn of a head or a hat is near a whole one.
+    const worst = Math.max(...turns.map((r) => Math.abs(Math.atan2(Math.sin(r), Math.cos(r))))); assert.ok(turns.length > 0 && worst < 0.35, `turned by ${worst.toFixed(2)} from side ${i}`);
+  }
 });
 
 // The check must find what is wrong.
