@@ -20,6 +20,7 @@ import {
   bedSheet, bedYaw, COVERS, floorBerth, footOnBed, headAngles, headFrame, lapSheet, lying, mixHeads, settled, sideOfHead, sitting, squared, thick, tip, turned, within,
   type Berth, type Blanket, type Cover, type LieOptions, type Lying,
 } from './rest.ts';
+import { edgeOf, footRound, heelRoom, hipAbove, hipsOut, legRadius, seatedFoot, seatedLeg, slideFor, type Block, type SeatFront } from './seat.ts';
 import type { Held } from './held/held.ts';
 import { draggedBy, type Drag, type DragOptions, type Puller } from './drag.ts';
 
@@ -231,7 +232,7 @@ export interface Personality {
   voice: Record<string, unknown>;
 }
 
-export interface ActorOptions extends Partial<Personality> { /** A design from `character()`, or only the changes to a class or role. */ look?: DesignChanges; at?: [number, number]; facing?: number; build?: Partial<Build>; seed?: number; /** Draw this actor in 2D or 3D, whatever the scene uses. */ style?: '2d' | '3d'; ground?: (x: number, z: number) => number; /** Finds a bed by name for `lieOn(t, 'bed')`: a set that knows its furniture gives this. */ berth?: (name: string, near: Vec3) => Berth }
+export interface ActorOptions extends Partial<Personality> { /** A design from `character()`, or only the changes to a class or role. */ look?: DesignChanges; at?: [number, number]; facing?: number; build?: Partial<Build>; seed?: number; /** Draw this actor in 2D or 3D, whatever the scene uses. */ style?: '2d' | '3d'; ground?: (x: number, z: number) => number; /** Finds a bed by name for `lieOn(t, 'bed')`: a set that knows its furniture gives this. */ /** Finds the seat under a point, as the place knows it. */ seat?: (hips: Vec3, yaw: number) => SeatFront | undefined; berth?: (name: string, near: Vec3) => Berth }
 
 /** Named directions for `facing` and `turnTo`, as seen by a camera on the +Z side. */
 export const FACE = { camera: 0, right: Math.PI / 2, left: -Math.PI / 2, away: Math.PI, cameraRight: 0.75, cameraLeft: -0.75 };
@@ -283,9 +284,10 @@ export class Actor implements Personality {
   private armSwing: { t0: number; t1: number; amount: number }[] = [];
   private ground: (x: number, z: number) => number;
   private berth?: ActorOptions['berth'];
+  private seatBelow?: ActorOptions['seat'];
   private beds: { t0: number; t1: number; out: number; back: number; on: Lying }[] = [];
   private flats: { t0: number; t1: number; out: number; back: number; /** Asleep from here to there: then the face looks up. */ sleep?: [number, number] }[] = [];
-  private seats: { t0: number; t1: number }[] = [];
+  private seats: { t0: number; /** Standing again. */ t1: number; height: number; back: number; front?: number; facing?: number; /** Worked out when it is first needed. */ solid?: Block & { slide: number } }[] = [];
   /** Jumps from one height to another: the body flies on its own arc, whatever is below. */
   private leaps: { t0: number; t1: number; y0: number; y1: number; top: number; peak: number }[] = [];
   private carriers: Carrier[] = [];
@@ -308,6 +310,7 @@ export class Actor implements Personality {
     this.ground = o.ground ?? (() => 0);
     this.flat = !o.ground;
     this.berth = o.berth;
+    this.seatBelow = o.seat;
     this.seed = o.seed ?? 1;
     this.style = o.style;
     const [x, z] = o.at ?? [0, 0];
@@ -908,12 +911,45 @@ export class Actor implements Personality {
     return this.pulse('swingL', t + 7, 2.2, 5, air - 8, 8).pulse('swingR', t + 7, 2.2, 5, air - 8, 8);
   }
 
-  /** Sit on something whose top is `height` metres high, `back` metres behind the feet. */
-  sit(t: number, o: { height?: number; back?: number; until?: number } = {}): this {
-    const drop = this.build.hip - (o.height ?? 0.45);
+  /**
+   * Sit on something whose top is `height` metres high, with the hips `back` metres behind the feet. The seat is solid: thighs lie
+   * on it, knees and shins are in front of it. `front` is how far it goes on in front of the hips, in metres, and `facing` the
+   * direction it faces, for somebody who sits on it at an angle. `until`: from then on they stand up. Left out, the place is asked, and else it ends just behind the heels or before the knees.
+   */
+  sit(t: number, o: { height?: number; back?: number; front?: number; facing?: number; until?: number } = {}): this {
+    const { height = 0.45, back = 0.3, front, facing } = o;
+    const drop = this.build.hip - height - hipAbove(this.legR, this.build);
+    // On a high seat the hips go up first and then back, and off it the other way round.
+    const late = drop < 0 ? 5 : 0;
     const h = o.until === undefined ? 1e6 : o.until - t - 12;
-    this.seats.push({ t0: t, t1: o.until ?? Infinity });
-    return this.pulse('crouch', t, drop, 12, h, 12).pulse('shiftF', t, -(o.back ?? 0.3), 12, h, 12).pulse('lean', t, 0.3, 7, 0, 8);
+    this.seats.push({ t0: t, t1: (o.until ?? Infinity) + 12, height, back, front, facing });
+    return this.pulse('crouch', t, drop, 12 - late, h + 2 * late, 12 - late).pulse('shiftF', t + late, -back, 12 - late, h, 12 - late).pulse('lean', t, 0.3, 7, 0, 8);
+  }
+  private get legR(): number {
+    return legRadius(this.look, this.build);
+  }
+  /** The seat somebody is on, as a solid block in the world, and how far they have come: 0 stands, 1 sits. */
+  private seatAt(t: number): (Block & { slide: number; w: number; step: number }) | null {
+    const s = this.seats.length && !this.carrierAt(t) ? [...this.seats].reverse().find((q) => t > q.t0 && t < q.t1) : undefined;
+    if (!s) return null;
+    if (!s.solid) {
+      const [f, b, r] = [s.t0 + 12, this.build, this.legR];
+      const [x, z, yaw] = [monotone(this.pathX, f), monotone(this.pathZ, f), this.channel('yaw', f)];
+      const top = this.level(x, z) + s.height;
+      const hips = add([x, top + hipAbove(r, b), z], mul(forwardOf(yaw), -s.back));
+      const known = s.front === undefined ? this.seatBelow?.(hips, yaw) : undefined;
+      const n = forwardOf(s.facing ?? known?.facing ?? yaw);
+      const solid = { n, top, edge: dot(n, hips) + (s.front ?? known?.front ?? clamp(s.back - heelRoom(r), 0, b.leg * 0.85)), slide: 0 };
+      for (let i = 0; i < 4; i++) for (const k of ['L', 'R'] as const) {
+        const hip = this.hipJoint(add(hips, mul(n, solid.slide)), yaw, k);
+        solid.slide += slideFor(solid, hip, seatedFoot(solid, hip, this.foot(f, k, 0), r, 9, 1).ankle, r, b.leg, solid.slide);
+      }
+      s.solid = solid;
+    }
+    return { ...s.solid, w: ramp(t, s.t0, s.t0 + 12) * (1 - ramp(t, s.t1 - 12, s.t1)), step: ramp(t, s.t0, s.t0 + 6) * (1 - ramp(t, s.t1 - 6, s.t1)) };
+  }
+  private hipJoint(hips: Vec3, yaw: number, s: Side): Vec3 {
+    return add(hips, mul(rightOf(yaw), (s === 'R' ? 1 : -1) * this.build.waist * 0.45));
   }
 
   /** Lean into an object and push it with both hands. Combine with `walkTo`. `what` names the thing in the log: 'cart'. */
@@ -1510,12 +1546,24 @@ export class Actor implements Personality {
       eyes = { x: lerp(eyes.x, lies.x, w), y: lerp(eyes.y, lies.y, w) };
     }
 
+    const seat = c.rest ? null : this.seatAt(t);
+    // The edge of a bed is solid too, until the legs lie on it.
+    const on = c.rest?.on;
+    const bed = on && on.top - c.root[1] > 0.1 && c.rest!.w < 1 ? edgeOf(on) : null;
     const leg = (s: Side): { limb: LimbPose; foot: FootPose } => {
-      const foot = this.foot(t, s, c.air);
-      const hip = add(c.hips, mul(right, (s === 'R' ? 1 : -1) * b.waist * 0.45));
+      let foot = this.foot(t, s, c.air);
+      const hip = this.hipJoint(c.hips, c.yaw, s);
       let k = add(mul(fwd, 1), mul(right, (s === 'R' ? 1 : -1) * 0.22));
       k = this.carrierAt(t)?.knee(t, s) ?? k;
       if (c.rest) k = lerp3(k, add(up, mul(right, (s === 'R' ? 1 : -1) * 0.2)), Math.min(1, c.rest.w * 1.6));
+      if (seat) {
+        foot = seatedFoot(seat, hip, foot, this.legR, b.leg, seat.step);
+        return { limb: seatedLeg(seat, hip, foot.ankle, k, this.legR, b.leg), foot };
+      }
+      if (bed) {
+        foot = footRound(bed, seatedFoot(bed, hip, foot, this.legR, b.leg, 0), this.legR * (1 - c.rest!.w));
+        return { limb: seatedLeg(bed, hip, foot.ankle, k, this.legR, b.leg, 1 - ramp(c.rest!.w, 0.6, 1)), foot };
+      }
       const ik = twoBone(hip, foot.ankle, b.leg, b.leg, k, 1.2);
       return { limb: { a: hip, mid: ik.mid, end: ik.end }, foot };
     };
@@ -1573,7 +1621,7 @@ export class Actor implements Personality {
     const { edge, moving, color } = this.coverAt(t);
     // The blanket stays on the bed, also before somebody comes and after they have left.
     const on = pose.bed;
-    const sits = !on && this.seats.some((s) => t > s.t0 + 10 && t < s.t1);
+    const sits = !on && this.seats.some((s) => t > s.t0 + 10 && t < s.t1 - 12);
     if (!on && !sits) return;
     const w = on ? pose.rest?.w ?? 0 : 1;
     const sheet = on ? bedSheet(this.build, on, this.sheetFor(t, w)) : lapSheet(pose, { edge, moving, seed: this.seed, color: color ?? '#5b7fb8' });
@@ -1633,6 +1681,7 @@ export class Actor implements Personality {
 
   private touch(): this {
     this.coreCache.clear();
+    for (const s of this.seats) s.solid = undefined;
     return this;
   }
   private keyed(ch: Channel, t: number): number {
@@ -1747,6 +1796,12 @@ export class Actor implements Personality {
       add(root, [0, b.hip - crouch - drop + air, 0]),
       add(mul(fwd, this.channel('shiftF', t) - 0.2 * Math.max(0, lean) * (1 - 0.35 * lean)), mul(right, this.channel('shiftR', t) + load)),
     );
+    const seat = bed ? null : this.seatAt(t);
+    if (seat) {
+      hips = add(hips, mul(seat.n, seat.slide * seat.w));
+      // Whatever the body does up there, it does not sink into the seat.
+      hips = add(hips, [0, seat.step * hipsOut(seat, hips, hipAbove(this.legR, b, lean, sway)), 0]);
+    }
     const squash = this.channel('squash', t) + breathe;
     let axis = this.axis(lean, sway, fwd, right);
     // Shoulders turn against the hips while walking.
@@ -1764,6 +1819,7 @@ export class Actor implements Personality {
       rest = { w, on };
       const stands = add([monotone(this.pathX, t), 0, monotone(this.pathZ, t)], [0, hips[1], 0]);
       hips = lerp3(lerp3(stands, on.edge, s), on.hips, w);
+      if (on.top - gy > 0.1) hips = add(hips, [0, hipsOut(edgeOf(on), hips, hipAbove(this.legR, b)), 0]);
       // Bends forward to sit down, then leans back.
       const bow = this.axis(lean + 0.34 * Math.sin(Math.PI * s) + 0.1 * s, sway, fwd, right);
       axis = norm(lerp3(bow, on.back, w));
@@ -1833,6 +1889,9 @@ export class Actor implements Personality {
     if (rest) p = lerp3(this.resolve(rest, t), p, clamp(amount * 1.5, 0, 1));
     // A hanging hand stops at the floor when the body is low.
     p[1] = Math.max(p[1], Math.min(c.hips[1], this.level(p[0], p[2]) + 0.035));
+    // Beside somebody who sits it lies on the seat.
+    const seat = c.rest ? null : this.seatAt(t);
+    if (seat) p[1] += seat.step * hipsOut(seat, p, 0.04);
     if (c.rest) {
       // The hand on the side of the viewer lies on the belly, the other one beside the body.
       const near = (s === 'R') === dot(c.side, c.rest.on.V) > 0;
