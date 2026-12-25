@@ -2,12 +2,16 @@
 
 Made by `npm run catalogue`. Search it by role, place, era or mood. In code: `findRoles('india old')` and `wardrobeList()`.
 
-## Characters (48)
+## Characters (52)
 
 Use one with `role('wizard', { at: [0, 0] })`. Pictures: `docs/characters-3d.jpg` and `docs/characters-2d.jpg`.
 
 | id | who | tags |
 |---|---|---|
+| `ninja` | Ninja in a dark suit with hood, sash, a sword on the back and throwing stars | ninja japan history warrior night quick sneaky action |
+| `blue ninja` | Ninja in dark blue with a pale sash | ninja japan history warrior night water quick |
+| `winter ninja` | Ninja in white for the snow | ninja japan history warrior winter snow quick |
+| `ninja leader` | Leader of the ninjas in red with a golden plate and two swords | ninja japan history warrior villain strong proud |
 | `student` | Boy in a red hoodie, cap and glasses | everyday young city modern friendly |
 | `manager` | Capable woman with a bun and a teal polo | everyday job office modern calm woman |
 | `shopkeeper` | Tea seller with a turban, apron and moustache | india village city job food friendly |
@@ -57,7 +61,7 @@ Use one with `role('wizard', { at: [0, 0] })`. Pictures: `docs/characters-3d.jpg
 | `alien` | Little green alien with springy feelers | space future cute curious nonhuman |
 | `ghost` | Floating white ghost | spooky night comedy nonhuman magic |
 
-## Things to wear (108)
+## Things to wear (113)
 
 Use one with `wear: [{ style: 'scarf', color: '#c23b32' }]`. One piece fits in each slot. Pictures: `docs/wardrobe-1.jpg` to `docs/wardrobe-3.jpg`.
 
@@ -77,6 +81,7 @@ Use one with `wear: [{ style: 'scarf', color: '#c23b32' }]`. One piece fits in e
 - `tiara`: Small crown with a stone. *royal party fantasy*
 - `headscarf`: Scarf that covers the hair and neck. *everyday village faith*
 - `chef toque`: Tall pleated chef hat. *food job*
+- `ninja hood`: Hood and mask, only the eyes are free. Options: band (a cloth round the forehead in the accent colour), plate (metal on it). *ninja japan night warrior mask*
 - Also: `cap` `beanie` `bowler` `tophat` `police` `turban` `cowboy` `hardhat` `crown` `chef` `headband`
 
 ### Slot: eyes
@@ -130,6 +135,7 @@ Use one with `wear: [{ style: 'scarf', color: '#c23b32' }]`. One piece fits in e
 - `prison stripes`: Striped jail clothes with a number. *villain comedy*
 - `scrubs`: Medical scrubs. *hospital job*
 - `leotard`: Ballet top with a tutu. *dance stage*
+- `ninja suit`: Dark crossed jacket and gathered trousers. *ninja japan night warrior history*
 - Also: `plain` `hoodie` `polo` `shirt` `suit` `vest` `stripes` `apron` `kurta` `labcoat` `armor` `uniform` `overalls` `jacket` `sash`
 
 ### Slot: over
@@ -153,6 +159,7 @@ Use one with `wear: [{ style: 'scarf', color: '#c23b32' }]`. One piece fits in e
 
 - `belt`: Leather belt. Option: buckle. *everyday*
 - `tool belt`: Belt with a pouch, a hammer and a spanner. *job building*
+- `sash belt`: Broad cloth sash, tied at the side with two ends. *ninja japan history pirate warrior sport*
 
 ### Slot: legs
 
@@ -177,6 +184,7 @@ Use one with `wear: [{ style: 'scarf', color: '#c23b32' }]`. One piece fits in e
 
 - `watch`: Wrist watch. *office rich*
 - `bangles`: Stack of bangles. *india jewellery festival*
+- `arm wraps`: Cloth wound round the forearms. *ninja japan warrior sport history*
 
 ### Slot: feet
 
@@ -184,3 +192,4 @@ Use one with `wear: [{ style: 'scarf', color: '#c23b32' }]`. One piece fits in e
 - `boots`: Tall boots. Options: tall, sole, tuck (false lets trousers fall over them). *farm warrior desert winter*
 - `sandals`: Open sandals with two straps. *india summer village history*
 - `curly shoes`: Embroidered shoes with curled toes. *india fantasy royal*
+- `tabi`: Soft shoes with a split toe and wrapped shins. Option: wraps (false leaves the shins free). *ninja japan history*

@@ -16,7 +16,7 @@ Long guide: `.claude/skills/stick-character/references/characters.md`. All ready
    1. **one strong shape** (a hat, big hair, an unusual body): filled in with black, one still knows who it is
    2. **one main colour** and one accent; two people together: one warm, one cool
    3. **one clue to the job** (apron, badge, crown)
-   4. one or two extras, not more
+   4. one or two extras, not more. A weapon is `carry: [{ weapon: 'katana' }]` beside `wear`: never build a scabbard from clothes
 
    ```ts
    export const DESIGN = character({

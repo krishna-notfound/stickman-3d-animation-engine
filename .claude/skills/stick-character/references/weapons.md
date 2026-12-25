@@ -1,6 +1,6 @@
 # Weapons and effects
 
-Fights with things in the hand, on top of `fights.md`. Nobody is ever cut: blades meet blades, shields and sticks. Somebody loses the sword, falls, or gives up.
+Things worn, drawn and fought with, on top of `fights.md`. Guns, thrown knives and marks that stay: `shots.md`. Nobody is ever cut: blades meet blades, shields and sticks. Somebody loses the sword, falls, or gives up.
 
 ## Copy this
 
@@ -33,14 +33,47 @@ Or let it write the fight: `fight(a, b, { style: 'sword', weapons: ['sword', 'sw
 
 | Kind | Names |
 |---|---|
-| Blades | sword, talwar, katana, dagger |
+| Blades | sword, talwar, katana, wakizashi (short), nodachi (very long), ninja sword, dagger |
 | Shields | `'sword and shield'`, `'sword and long shield'` |
 | Long | staff, spear, broom |
 | Heavy | mace (gada), axe, frying pan, bottle |
-| Far | bow, whip |
+| Far | bow, whip, throwing star; pistol, revolver, rifle, shotgun, machine gun, crossbow (these shoot with `shot()`, see `shots.md`) |
 | At hand | stick, umbrella, chair |
 
-Colours and place: `{ main: 'katana', worn: 'back', color: '#8e2f2b' }`. `worn`: `belt back hand`. A sword begins in its sheath and is drawn by itself.
+Colours: `{ main: 'katana', color: '#8e2f2b' }`. A sword begins in its sheath and is drawn by itself. Who does not wear it in the design gets one for this fight: `worn`: `belt back hand`.
+
+## Worn on the body: `carry`
+
+**Whoever owns a sword wears it.** Write it in the design. `<Figure>` draws scabbard, strap and weapon by itself, outside of the clothes, in both styles, in the hand too. Never put a sword on a back by hand.
+
+```tsx
+const ken = actor({ look: ROLES.warrior.extend({ carry: [{ weapon: 'katana' }, { weapon: 'wakizashi' }] }), at: [-1.3, 0], facing: FACE.right });
+const drawn = ken.draws(20);                                       // { grab, free, end }: out along the scabbard, then held ready
+const away = ken.sheathes(drawn.end + 40, { as: 'master' });       // { found, in, end }: the last piece slowly
+fight(ken, foe, { from: away.end + 4, weapons: ['katana', 'talwar'], beats: ['a draws', 'a cut > b parry', 'a sheathes'] });   // the same sword
+```
+
+| `at` | For |
+|---|---|
+| `back` | swords, axe, staff, spear, bow, rifle; two swords cross each other |
+| `hip` | swords; a second one lies beside it |
+| `belt` `low back` `boot` | short blades |
+| `thigh` `pouch` | pistol and revolver; throwing stars |
+
+Leave `at` out and the usual place is taken. More for each entry: `color accent cover strap hand: 'L' size empty`. For `draws`: `{ weapon: 'wakizashi', speed: 'fast', hold: 'low' }`; `speed`: `fast normal slow`; `hold`: `ready low high out back`, later `wields(t, 'low')`. All of it works while walking and running. Film a draw from the front or half from the side. A staff or spear held `ready` before a long robe goes into the cloth: take `hold: 'out'` there.
+
+## Ninjas
+
+`role('ninja')`, `'blue ninja'`, `'winter ninja'`, `'ninja leader'`: a sword on the back, stars in the pouch. Copy `src/examples/Ninja.tsx`.
+
+```ts
+const there = shinobi.walkTo([0, 0], 0, { style: 'ninja run' });        // also 'prowl', and 'edge walk' on a ridge or beam
+const stars = shinobi.throwsStars([1.6, 1.1, -0.5], there + 8, { count: 3 });   // stick in what stands there: { release, hit } for each
+const gone = shinobi.vanishes(stars[2].hit + 20);                       // the burst of smoke; nobody is there afterwards
+shinobi.appears(gone + 60);                                             // out of a new one
+```
+
+`jumpTo([x, z], t, { quiet: true })` lands without a sound, one hand on the ground.
 
 ## Words for beats
 

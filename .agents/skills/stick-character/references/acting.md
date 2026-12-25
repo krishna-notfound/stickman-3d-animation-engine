@@ -8,7 +8,7 @@ Give commands to each actor **in time order**.
 
 | Command | Returns |
 |---|---|
-| `walkTo([x, z], t, { style })`: `walk sneak run tired strut machine` | arrival frame |
+| `walkTo([x, z], t, { style })`: `walk sneak run tired strut machine`, `prowl`, `'ninja run'`, `'edge walk'` (on a ridge or beam) | arrival frame |
 | `turnTo(FACE.camera, t)` | end frame |
 | `walkTo(actor or animal, t, { gap: 0.5 })`: walk up to somebody, also one who is moving | arrival frame |
 | `turnToward(actor, animal or point, t)`: **turn to the one you talk to**, still a little open to us. `{ open: 0 }` faces them fully | end frame |
@@ -22,11 +22,34 @@ Give commands to each actor **in time order**.
 | `lieOn(t, 'bed', { leg: 'up' })`: lie in a hospital bed, on a sofa, bench or the ground | `{ down, end }` |
 | `watchFights({ ...actors })`, once, after `fight()` or `mob()`: everybody with `background = true` follows the fight; own `lookAt` wins | nothing |
 | `blanket('chest', t)`: a blanket over somebody who lies or sits | the actor |
-| `jumpTo([x, z], t)`: jump down from a platform, up onto it, or over something | end frame |
+| `jumpTo([x, z], t)`: jump down from a platform, up onto it, or over something; `{ quiet: true }` lands low, a hand on the ground | end frame |
+| `draws(t)` `sheathes(t)`: the weapon from `carry` in the design, see `weapons.md` | `{ grab, free, end }`, `{ found, in, end }` |
+| `throwsStars([x, y, z], t, { count: 3 })`: throwing stars that stick there | list of `{ release, hit }` |
+| `vanishes(t)` `appears(t)`: gone in a ball of smoke, or out of it | frame of the burst; end frame |
 
 A walk covers about 1.5 m per second; a run, about 3.4 m. `FACE`: `camera right left away cameraRight cameraLeft`. `until` is the frame they start getting up; leave it out to stay down.
 
 To sit: `height` is the top of the seat, and the hips go `back` metres behind the feet. So put the seat's middle 0.3 m behind the actor, on the side the back faces, and turn the actor about 45 degrees to the camera (`FACE.cameraRight`). Seen from straight ahead, sitting looks like standing.
+
+### Under a roof: a car, a hut, a cockpit
+
+Who sits in something with a roof stays inside, hat and all: too tall, they bend a little; thrown about, they stop softly before roof and walls. Hand over the room and wrap your own movement:
+
+```ts
+const room = cabin([-0.7, 0, -0.7], [0.7, 1.3, 0.7]);              // inside measures, corner to corner
+a.sit(-20, { height: 0.42, until: 400 });
+const kept = insideOf(a, room);
+a.override(0, 400, (p, t) => {
+  if (kept.asks(p)) return;                                        // it looks once how tall they are
+  kept.bend(p);
+  const was = stoodAt(p);
+  const jolt = 0.05 * Math.sin(t * 0.9);                           // your movement: here a bumpy road
+  p.headCenter[1] += jolt; p.torsoTop[1] += jolt * 0.7;
+  kept.hold(p, was, t);
+});
+```
+
+For a model of your own take its triangles: `roomOf([{ name: 'the car', pos, index }], { x: [-1, 1], y: [0, 2], z: [-1, 1] })`, corners and numbers as in a three.js geometry. All of it is in the metres of the thing: here it stands at the origin. For one that drives, do this first and move the points of `p` with it afterwards. Who does not fit at all is named in `a.problems`, and `npm run look` prints that.
 
 ### In bed, under a blanket
 

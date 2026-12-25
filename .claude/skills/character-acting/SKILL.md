@@ -28,4 +28,5 @@ Long guide with every command: `.claude/skills/stick-character/references/acting
 - **Move sharply, then hold** 15 to 30 frames, so that the pose can be read.
 - **Faces to us:** `FACE.cameraRight` on the left, `FACE.cameraLeft` on the right.
 - **Hands have a job:** hold, point, `handsOnHips`, `foldHands`. Hanging arms look dead.
+- A weapon somebody wears (`carry` in the design): `a.draws(20)`, `a.sheathes(90)`; more in `.claude/skills/stick-character/references/weapons.md`.
 - Reaching something: `walkTo(a.standNear(point, t), t)` first, then `pickUp`.

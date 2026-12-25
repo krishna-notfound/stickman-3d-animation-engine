@@ -11,7 +11,7 @@ One piece fits in each slot. A new piece takes the place of the old one. Differe
 | `waist` | belts | `face` | noses, face paint |
 | `over` | jackets, coats, shawls | `ears` | earrings |
 | `chest` | badges, flowers | `neck` | ties, scarves, necklaces |
-| `back` | capes, bags | `hands` `wrist` `feet` | gloves, watches, shoes |
+| `back` | capes, bags, a quiver. Weapons: `carry`, see `weapons.md` | `hands` `wrist` `feet` | gloves, watches, shoes |
 
 ## Make a new one, step by step
 

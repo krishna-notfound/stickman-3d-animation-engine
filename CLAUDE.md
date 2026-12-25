@@ -31,7 +31,10 @@ npm run wear -- boots foot      # something worn, in thirteen poses and both sty
 | `fight/` | Fights. `moves.ts` is the registry, `rig.ts` the body, `script.ts` is `fight()`, `mob.ts` one against many. Look with `node scripts/fight-strip.ts`, measure with `node scripts/fight-table.ts` |
 | `fight/blades/` | Weapons and fights with them. `weapons.ts` is the registry of things, `tool.ts` one weapon in time, `cuts.ts` cuts and parries. Look with `node scripts/blade-strip.ts`, measure with `node scripts/blade-table.ts` |
 | `fight/mounted/` | Fights on horseback. `rider.ts` the body in the saddle, `blows.ts` one blow solved from its contact, `ways.ts` where the animals run, `leave.ts` falls. Look with `node scripts/mounted-strip.ts`, measure with `node scripts/mounted-faults.ts` |
+| `carry/` | Weapons worn on the body: `places.ts` where they hang, `gear.ts` drawing and putting away, `guns.ts` and `arsenal.ts` more weapons, `throws.ts` stars. Look with `node scripts/draw.mjs Carry-3d 20,50 1 '{"act":true}'` |
+| `fight/shots/` | Shots and hits: `shot.ts` one shot from trigger to mark, `target.ts` things that can be hit, `react.ts` people who are, `marks.ts` holes and dents, `Shots.tsx` draws it |
 | `fight/effects/` | Trails, sparks, dust, impacts, fire and energy: flat shapes, one mesh, drawn anew for every frame |
+| `room.ts` `inside.ts` | Who sits under a roof stays inside: `room.ts` the room as points and who fits in it, `inside.ts` bending and holding one person. Check: `npm test -- inside` |
 | `drag.ts` | Somebody dragged by a rope: `actor.draggedBy()`, and `runaway()` in `animals/together.ts`. Measure with `node scripts/drag-strip.ts belly`, `draw` behind it makes a strip |
 | `custom.ts` | Registry of user-defined parts |
 | `Character.tsx` `Character3D.tsx` `Figure.tsx` `hands.tsx` | React components |
@@ -48,4 +51,4 @@ npm run wear -- boots foot      # something worn, in thirteen poses and both sty
 - New engine behaviour needs a check in `scripts/test-engine.ts` or `scripts/test-animals.ts` and a line in the skill's `references/`.
 - 2D cards are fitted to the pose and kept in main memory. Undoing either makes crowds several times slower.
 - Look at a picture of every visual change, in both styles, before calling it done.
-- Skills are edited in `.claude/skills` only. `npm run sync-skills` copies them, with their guides, to `.agents/skills` for Antigravity and other tools; `npm test -- agents` checks both.
+- Skills are edited in `.claude/skills` only. `npm run sync-skills` copies them, with their guides, to `.agents/skills` for Antigravity and other tools; `npm test -- agents` checks both, and `npm test -- guides` runs the code in the guides for fights, weapons and shots.
