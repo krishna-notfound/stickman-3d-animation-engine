@@ -305,7 +305,7 @@ export function paintMouth(ctx: CanvasRenderingContext2D, o: { x: number; y: num
    * opens and closes, and rests as a small line between words instead of snapping to a full grin.
    */
   const speak = (o: number) => {
-    const up = ({ grin: 0.075, smile: 0.06, open: 0.06, frown: -0.055, worry: -0.035, grit: -0.03, gasp: 0, flat: 0.012 } as Record<string, number>)[shape] ?? 0;
+    const up = ({ grin: 0.075, smile: 0.06, open: 0.06, frown: -0.055, worry: -0.035, grit: -0.03, gasp: 0, flat: 0.012, firm: -0.02, uneasy: -0.03, parted: -0.04, call: -0.02, clench: -0.03, sob: -0.06 } as Record<string, number>)[shape] ?? 0;
     const x = m.x * 0.94;
     const jaw = clamp((o - 0.1) / 0.75, 0, 1);
     const half = R * (0.15 + Math.max(0, up) * 0.6 + jaw * 0.035) * w;
@@ -376,6 +376,20 @@ export function paintMouth(ctx: CanvasRenderingContext2D, o: { x: number; y: num
     }
     ctx.restore();
   };
+  /** A serious open mouth: the corners hang `low`, the upper lip rises by `up`, the lower one falls by `down`. */
+  const lip = (half: number, low: number, up: number, down: number, fill = '#4a1420', inside?: () => void) => {
+    const p = new Path2D();
+    const [x, c] = [R * half * w, m.y + R * low];
+    p.moveTo(m.x - x, c);
+    p.bezierCurveTo(m.x - x * 0.5, m.y - R * up, m.x + x * 0.5, m.y - R * up, m.x + x, c);
+    p.bezierCurveTo(m.x + x * 0.8, m.y + R * down, m.x - x * 0.8, m.y + R * down, m.x - x, c);
+    p.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill(p);
+    if (inside) { ctx.save(); ctx.clip(p); inside(); ctx.restore(); }
+    ink(0.62);
+    ctx.stroke(p);
+  };
   const mine = custom('mouth', shape);
   if (mine) {
     ctx.save();
@@ -384,14 +398,34 @@ export function paintMouth(ctx: CanvasRenderingContext2D, o: { x: number; y: num
   } else if (f.lips) {
     // A moustache keeps its place, so the mouth moves a little lower and stays under it.
     drawMouth(ctx, f.lips, { x: m.x, y: m.y + (look.moustache ? R * 0.045 : 0), size: R, line, turn: o.turn, inset: look.moustache ? 0.35 : 1, mood: f.lipMood });
-  } else if (f.talking || (open > 0.12 && shape !== 'gasp' && shape !== 'open')) speak(open);
+  } else if (f.talking || (open > 0.12 && !['gasp', 'open', 'parted', 'call', 'sob'].includes(shape))) speak(open);
   else if (shape === 'grin') teeth(0.3, 0.12, 0.9);
   else if (shape === 'grit') teeth(0.2, 0.1, 0.12);
   else if (shape === 'gasp') hole(0.12, 0.17, R * 0.04);
   else if (shape === 'open') hole(0.24, 0.2, R * 0.02);
   else if (shape === 'smile') curve(0.14, 0.18);
   else if (shape === 'frown') curve(-0.13, 0.14);
-  else if (shape === 'worry') {
+  else if (shape === 'firm') curve(-0.06, 0.17);
+  else if (shape === 'uneasy') {
+    ink(0.78);
+    ctx.beginPath();
+    ctx.moveTo(m.x - R * 0.15 * w, m.y + R * 0.055);
+    ctx.quadraticCurveTo(m.x - R * 0.02 * w, m.y - R * 0.075, m.x + R * 0.16 * w, m.y + R * 0.02);
+    ctx.stroke();
+  } else if (shape === 'parted') lip(0.15, 0.06, 0.1, 0.17);
+  else if (shape === 'call') lip(0.15, 0.03, 0.13, 0.33);
+  else if (shape === 'sob') lip(0.18, 0.1, 0.13, 0.07);
+  else if (shape === 'clench') {
+    // Teeth pressed together: corners down, one line between the rows.
+    lip(0.2, 0.05, 0.1, 0.18, '#ffffff', () => {
+      ink(0.32);
+      ctx.beginPath();
+      ctx.moveTo(m.x - R * 0.2 * w, m.y + R * 0.06);
+      ctx.quadraticCurveTo(m.x, m.y - R * 0.01, m.x + R * 0.2 * w, m.y + R * 0.06);
+      for (const x of [-0.08, 0, 0.08]) { ctx.moveTo(m.x + x * R * w, m.y - R); ctx.lineTo(m.x + x * R * w, m.y + R); }
+      ctx.stroke();
+    });
+  } else if (shape === 'worry') {
     ink(0.7);
     ctx.beginPath();
     ctx.moveTo(m.x - R * 0.15 * w, m.y + R * 0.03);
@@ -451,9 +485,34 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
         ctx.beginPath();
         ctx.arc(e.x + gx * S * 0.09 * w, e.y - S * 0.03 + gy * S * 0.1, S * 0.052, 0, Math.PI * 2);
         ctx.fill();
+      } else if (mode === 'staring') {
+        // Open and tense, with a pupil of natural size. The tiny one of `wide` is a joke.
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, S * 0.16 * w, S * 0.13, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.clip();
+        ctx.fillStyle = INK;
+        ctx.beginPath();
+        ctx.arc(e.x + gx * S * 0.075 * w, e.y + gy * S * 0.06, S * 0.082, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.beginPath();
+        ctx.arc(e.x + gx * S * 0.075 * w + lit * S * 0.034, e.y + gy * S * 0.06 - S * 0.036, S * 0.017, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ink(0.45);
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, S * 0.16 * w, S * 0.13, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ink(0.85);
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, S * 0.16 * w, S * 0.13, 0, Math.PI * 1.08, Math.PI * 1.92);
+        ctx.stroke();
       } else {
         // Dot eye with a lid. The lid lowers for squint and angry looks.
-        const lid = mode === 'squint' ? 0.02 : mode === 'angry' ? 0.035 : 0.085;
+        const lid = mode === 'squint' ? 0.02 : mode === 'angry' ? 0.035 : mode === 'heavy' ? 0.03 : 0.085;
         const cx = e.x + gx * S * 0.075 * w;
         const cy = e.y + gy * S * 0.07;
         ctx.save();
@@ -469,7 +528,14 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
         ctx.arc(cx + lit * S * 0.028, cy - S * 0.03, S * 0.022, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
-        if (mode !== 'normal') {
+        if (mode === 'heavy') {
+          // The lid hangs toward the outside.
+          ink(0.7);
+          ctx.beginPath();
+          ctx.moveTo(e.x - sgn * S * 0.13 * w, e.y - S * 0.065 + gy * S * 0.03);
+          ctx.quadraticCurveTo(e.x, e.y - S * 0.055 + gy * S * 0.03, e.x + sgn * S * 0.16 * w, e.y + S * 0.045 + gy * S * 0.03);
+          ctx.stroke();
+        } else if (mode !== 'normal') {
           ink(0.5);
           const slope = mode === 'angry' ? S * 0.05 * sgn : 0;
           ctx.beginPath();
@@ -488,6 +554,27 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
       ctx.moveTo(inner, by + f.browTilt * S * 0.08);
       ctx.quadraticCurveTo(e.x, by - S * 0.045, outer, by - f.browTilt * S * 0.06);
       ctx.stroke();
+    }
+    const weep = clamp(f.weep ?? 0, 0, 1);
+    if (weep > 0.05) {
+      for (const e of eyes) {
+        // A wet track, and one tear that runs down it slowly.
+        const w = clamp(e.z * 1.15, 0.4, 1);
+        const sgn = Math.sign(e.az);
+        const track = (u: number): [number, number] => [e.x + sgn * S * (0.03 + 0.07 * u) * w, e.y + S * (0.12 + 0.44 * u * weep)];
+        const line2 = (color: string, k: number) => { ctx.strokeStyle = color; ctx.lineWidth = line * k; ctx.beginPath(); for (let i = 0; i <= 8; i++) ctx.lineTo(...track(i / 8)); ctx.stroke(); };
+        line2('#7fa6bf', 0.62);
+        line2('#d3ecf9', 0.3);
+        const u = (((o.frame ?? 0) + (sgn > 0 ? 23 : 0)) % 60) / 60;
+        const [x, y] = track(0.15 + 0.85 * u * u);
+        ctx.beginPath();
+        ctx.ellipse(x, y, S * 0.036 * w, S * 0.052, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#b5dcf3';
+        ctx.fill();
+        ctx.strokeStyle = '#4f7488';
+        ctx.lineWidth = line * 0.35;
+        ctx.stroke();
+      }
     }
     const tears = clamp(f.tears ?? 0, 0, 1);
     if (tears > 0.05) {
@@ -589,11 +676,20 @@ export function paintFace(ctx: CanvasRenderingContext2D, o: { face: Pose['face']
       const y = m.y - R * 0.13;
       ctx.fillStyle = look.moustache;
       ctx.beginPath();
+      // Its tips and its lower edge follow the mood: up as always, level, or hanging beside the mouth.
+      const d = clamp(f.droop ?? 0, 0, 1) * R;
       ctx.moveTo(m.x, y - R * 0.05);
-      ctx.bezierCurveTo(m.x + R * 0.14 * w, y - R * 0.13, m.x + R * 0.28 * w, y + R * 0.02, m.x + R * 0.4 * w, y - R * 0.07);
-      ctx.bezierCurveTo(m.x + R * 0.34 * w, y + R * 0.14, m.x + R * 0.1 * w, y + R * 0.13, m.x, y + R * 0.04);
-      ctx.bezierCurveTo(m.x - R * 0.1 * w, y + R * 0.13, m.x - R * 0.34 * w, y + R * 0.14, m.x - R * 0.4 * w, y - R * 0.07);
-      ctx.bezierCurveTo(m.x - R * 0.28 * w, y + R * 0.02, m.x - R * 0.14 * w, y - R * 0.13, m.x, y - R * 0.05);
+      for (const k of [1, -1]) {
+        const X = (v: number) => m.x + k * R * v * w;
+        const tip: [number, number] = [X(0.4), y - R * 0.07 + d * 0.25];
+        if (k > 0) {
+          ctx.bezierCurveTo(X(0.14), y - R * 0.13, X(0.28), y + R * 0.02 - d * 0.06, ...tip);
+          ctx.bezierCurveTo(X(0.34), y + R * 0.14, X(0.1), y + R * 0.13 - d * 0.09, m.x, y + R * 0.04);
+        } else {
+          ctx.bezierCurveTo(X(0.1), y + R * 0.13 - d * 0.09, X(0.34), y + R * 0.14, ...tip);
+          ctx.bezierCurveTo(X(0.28), y + R * 0.02 - d * 0.06, X(0.14), y - R * 0.13, m.x, y - R * 0.05);
+        }
+      }
       ctx.fill();
       ink(0.4);
       ctx.stroke();

@@ -44,7 +44,7 @@ export const FightEffects: React.FC<FightEffectsProps> = ({ frame, of, hits = of
   const look: Vec3 = [eye[0] + dir.x, eye[1] + dir.y, eye[2] + dir.z];
   // Before the drawn cards of both, which stand a little nearer to the viewer than their bodies.
   own.flat.begin(eye, look, 0.75, stage.tint);
-  drawEffects(own.flat, { hits, bolts, arms }, frame, c, amount, ground);
+  drawEffects(own.flat, { hits, bolts, arms }, frame, c, amount, ground, stage.serious);
   own.light.begin(eye, look, 0.74);
   glow(own.light, hits, bolts, frame, c, amount);
   return (

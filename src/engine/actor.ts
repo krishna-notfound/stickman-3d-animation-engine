@@ -25,8 +25,8 @@ import type { Held } from './held/held.ts';
 import { draggedBy, type Drag, type DragOptions, type Puller } from './drag.ts';
 
 export type Side = 'L' | 'R';
-export type Eyes = 'normal' | 'wide' | 'happy' | 'closed' | 'squint' | 'wink' | 'angry' | (string & {});
-export type Mouth = 'flat' | 'smile' | 'grin' | 'open' | 'gasp' | 'worry' | 'grit' | 'frown' | (string & {});
+export type Eyes = 'normal' | 'wide' | 'happy' | 'closed' | 'squint' | 'wink' | 'angry' | 'staring' | 'heavy' | (string & {});
+export type Mouth = 'flat' | 'smile' | 'grin' | 'open' | 'gasp' | 'worry' | 'grit' | 'frown' | 'firm' | 'uneasy' | 'parted' | 'call' | 'clench' | 'sob' | (string & {});
 
 /** Body sizes in metres. Change these to get tall, short, wide or thin characters. */
 export interface Build {
@@ -66,7 +66,7 @@ export interface Pose {
   frame: number; build: Build; root: Vec3; yaw: number; hips: Vec3; torsoTop: Vec3; torsoYaw: number; squash: number;
   headCenter: Vec3; headYaw: number; headPitch: number; headRoll: number; headPop: number; hairLag: number;
   armL: LimbPose; armR: LimbPose; legL: LimbPose; legR: LimbPose; footL: FootPose; footR: FootPose;
-  face: { eyes: Eyes; mouth: Mouth; brow: number; browTilt: number; gazeX: number; gazeY: number; mouthOpen: number; /** True while a line is being spoken. */ talking?: boolean; /** Shape of the mouth while speaking, and the mood it keeps. */ lips?: MouthShape; lipMood?: MouthMood; blink: boolean; sweat: number; tears?: number };
+  face: { /** One quiet tear on each cheek, 0..1. */ weep?: number; /** The moustache: 0 tips up, 0.5 level, 1 hanging. */ droop?: number; eyes: Eyes; mouth: Mouth; brow: number; browTilt: number; gazeX: number; gazeY: number; mouthOpen: number; /** True while a line is being spoken. */ talking?: boolean; /** Shape of the mouth while speaking, and the mood it keeps. */ lips?: MouthShape; lipMood?: MouthMood; blink: boolean; sweat: number; tears?: number };
   /** The head is tipped over, because its owner lies on the back. */
   tipped?: boolean;
   /** The whole body is tipped over: somebody flies, rolls or falls. */
@@ -171,7 +171,9 @@ export function defineWalk(name: string, gait: Partial<Gait>, from: WalkStyle = 
   return name;
 }
 
-export const EXPRESSIONS: Record<string, { eyes: Eyes; mouth: Mouth; brow: number; tilt: number; sweat?: number; tears?: number }> = {
+/** One face. `sweat` and `tears` are the comic signs, `weep` is one quiet tear on each cheek. `droop` is the moustache: 0 with its tips up, 0.5 level, 1 hanging. */
+export interface Face { eyes: Eyes; mouth: Mouth; brow: number; tilt: number; sweat?: number; tears?: number; weep?: number; droop?: number }
+export const EXPRESSIONS: Record<string, Face> = {
   neutral: { eyes: 'normal', mouth: 'flat', brow: 0, tilt: 0 },
   happy: { eyes: 'happy', mouth: 'grin', brow: 0.5, tilt: 0 },
   smile: { eyes: 'normal', mouth: 'smile', brow: 0.3, tilt: 0 },
@@ -188,13 +190,35 @@ export const EXPRESSIONS: Record<string, { eyes: Eyes; mouth: Mouth; brow: numbe
   love: { eyes: 'happy', mouth: 'smile', brow: 0.4, tilt: -0.2 },
   dizzy: { eyes: 'squint', mouth: 'worry', brow: 0.6, tilt: -0.5 },
   effort: { eyes: 'squint', mouth: 'grit', brow: 0, tilt: 0.5, sweat: 0.6 },
+  // Serious faces, without any comic sign. For a whole film of them see `tone: 'serious'`.
+  grave: { eyes: 'normal', mouth: 'firm', brow: -0.45, tilt: 0.1, droop: 0.55 },
+  uneasy: { eyes: 'normal', mouth: 'uneasy', brow: 0.2, tilt: -0.85, droop: 0.65 },
+  afraid: { eyes: 'staring', mouth: 'parted', brow: 0.7, tilt: -1.3, droop: 0.75 },
+  strained: { eyes: 'squint', mouth: 'clench', brow: -0.55, tilt: 0.85, droop: 0.6 },
+  alarmed: { eyes: 'staring', mouth: 'call', brow: 1.05, tilt: -0.2, droop: 0.6 },
+  weeping: { eyes: 'heavy', mouth: 'sob', brow: 0.2, tilt: -1.35, weep: 1, droop: 0.95 },
 };
+const DROOP: Record<string, number> = { frown: 1, worry: 0.75, grit: 0.6, firm: 0.5, uneasy: 0.65, parted: 0.7, call: 0.6, clench: 0.6, sob: 0.95 };
+const GLAD = ['smile', 'grin', 'open'];
+/** How far the moustache hangs. It follows the mouth, and worried brows alone keep it from looking like a smile. */
+export const droopOf = (e: Face): number => e.droop ?? DROOP[e.mouth] ?? (e.tilt <= -0.3 && !GLAD.includes(e.mouth) ? 0.6 : 0);
+/** The same moment in a serious film: no drops, no fountains of tears, and no moustache that smiles by itself. */
+export function soberly(pose: Pose): Pose {
+  const f = pose.face;
+  return { ...pose, face: { ...f, sweat: 0, tears: 0, weep: Math.max(f.weep ?? 0, f.tears ?? 0), droop: Math.max(f.droop ?? 0, GLAD.includes(f.mouth) ? 0 : 0.5) } };
+}
 export type Expression = keyof typeof EXPRESSIONS;
 /** Name your own expression. `eyes` and `mouth` may be built-in shapes or ones from `defineEyes` and `defineMouth`. */
-export function defineExpression(name: string, e: { eyes?: Eyes; mouth?: Mouth; brow?: number; tilt?: number; sweat?: number; tears?: number }): string {
+export function defineExpression(name: string, e: Partial<Face>): string {
   EXPRESSIONS[name] = { eyes: 'normal', mouth: 'flat', brow: 0, tilt: 0, ...e };
   return name;
 }
+const circle = (who: string, t: number) => {
+  const text = `lookAt goes in a circle (${who}, frame ${Math.round(t)}): this person looks at a place that is worked out from the own pose, usually a.lookAt((f) => a.handPoint(f, 'R'), t), or two people look at each other's hands. Use the arm without the face: a.lookAt((f) => a.arm(f, 'R').end, t). For the own body: a.bodyAt(f).`;
+  // In the browser React only says "error #520" and keeps the reason to itself.
+  if (typeof document !== 'undefined') console.error(text);
+  return new Error(text);
+};
 const unknown = (kind: string, name: string, options: string[], define: string) => {
   const near = nearest(name, options);
   return new Error(`Unknown ${kind} "${name}".${near ? ` Did you mean "${near}"?` : ''} Use one of: ${options.join(', ')}. Or make your own with ${define}('${name}', ...).`);
@@ -1502,6 +1526,16 @@ export class Actor implements Personality {
 
   /** The full 3D pose at a frame. Pure: the same frame always gives the same pose. */
   pose(t: number): Pose {
+    // Who looks at something that needs this same pose asks in a circle: the head waits for the hand, the hand for the head.
+    // Fights ask again too, once or twice, and come to an end. Two dozen times the same frame is a circle.
+    const before = this.asked.get(t) ?? 0;
+    if (before > 24) throw circle(this.constructor.name.replace(/^_/, ''), t);
+    this.asked.set(t, before + 1);
+    try { return this.poseNow(t); } finally { if (before) this.asked.set(t, before); else this.asked.delete(t); }
+  }
+  /** Frames whose pose is being worked out right now, and how many times over. */
+  private asked = new Map<number, number>();
+  private poseNow(t: number): Pose {
     const b = this.build;
     const c = this.core(t);
     const ch = (k: Channel) => this.channel(k, t);
@@ -1597,6 +1631,7 @@ export class Actor implements Personality {
         eyes: e.eyes, mouth: e.mouth, brow: eased((x) => x.brow) + ch('brow'), browTilt: eased((x) => x.tilt) + ch('browTilt'),
         gazeX: clamp(eyes.x + ch('gazeX'), -1, 1), gazeY: clamp(eyes.y + ch('gazeY'), -1, 1),
         mouthOpen: clamp(open, 0, 1), talking, blink: this.blink(t), sweat: Math.max(e.sweat ?? 0, ch('sweat')), tears: Math.max(e.tears ?? 0, ch('tears')),
+        weep: eased((x) => x.weep ?? 0), droop: eased(droopOf),
       },
     };
     const lips = lipsAt(this.lines, t, e.mouth);
@@ -1984,7 +2019,7 @@ export class Actor implements Personality {
   private blink(t: number): boolean {
     // Eyes torn open in shock stay open for a while. A blink in that moment reads as calm, or even as a smile.
     const i = this.faceIndex(t);
-    if (i >= 0 && EXPRESSIONS[this.faces[i].e].eyes === 'wide' && t < this.faces[i].t + 45) return false;
+    if (i >= 0 && ['wide', 'staring'].includes(EXPRESSIONS[this.faces[i].e].eyes) && t < this.faces[i].t + 45) return false;
     for (const l of this.looks) if (t >= l.t && t < l.t + 2) return true;
     const period = 83 + ((this.seed * 17) % 31);
     return (t + this.seed * 37) % period < 3;

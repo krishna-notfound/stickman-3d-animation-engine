@@ -53,11 +53,11 @@ const HAT_LINE: Record<string, number | undefined> = {
 };
 
 /** Hair, hat and everything else that is fixed to the head. */
-export function buildGear(look: Look, b: Build, art: Art = {}): THREE.BufferGeometry | null {
+export function buildGear(look: Look, b: Build, art: Art = {}, droop = 0): THREE.BufferGeometry | null {
   const s = new Sculpt(b.head, headWarp(b), art);
   hair(s, look);
   hat(s, look);
-  extras(s, look);
+  extras(s, look, droop);
   return s.empty ? null : s.build();
 }
 
@@ -365,9 +365,19 @@ function brim(s: Sculpt, y: number, r: number, color: string, rise: (az: number)
   });
 }
 
+/** `droop` 0: the tips point up. 0.5: level. 1: they hang beside the mouth. */
+function moustache(s: Sculpt, look: Look, droop: number): void {
+  const el = faceSpots(look).mouth + 0.137;
+  for (const k of [-1, 1]) {
+    const path = (r: number) => curve(14, (t) => skull(k * lerp(0.015, 0.47, t), el - 0.055 * Math.sin(t * Math.PI * 0.95) * (1 - droop) + (0.12 - 0.05 * droop) * smooth(t, 0.65, 1) * (1 - droop) - 0.26 * droop * t * t, r));
+    const wide = (t: number) => 0.055 + 0.045 * Math.sin(Math.PI * Math.min(1, t * 1.25 + 0.12)) - 0.045 * smooth(t, 0.55, 1);
+    s.tube(path(1.035), wide, { color: look.moustache!, ink: 0.35 }, { sides: 12 });
+    s.tube(path(1.012), (t) => wide(t) + 0.036 * s.inkScale, LINE_PAINT, { sides: 12, flat: 0.25, up: [0, 0, 1] });
+  }
+}
 // ------------------------------------------------------------------ glasses, moustache, beard, headset
 
-function extras(s: Sculpt, look: Look): void {
+function extras(s: Sculpt, look: Look, droop: number): void {
   const wire = { color: INK, ink: 0 };
   const spots = faceSpots(look);
   const EYE_AZ = spots.eye;
@@ -422,15 +432,7 @@ function extras(s: Sculpt, look: Look): void {
     s.tube(curve(14, (t) => skull(lerp(1.42, 0.38, t), lerp(-0.08, -0.52, smooth(t, 0, 1)), lerp(1.12, 1.1, t))), 0.022, wire, { sides: 6 });
     s.ball(skull(0.36, -0.53, 1.1), [0.075, 0.055, 0.055], { color: INK, ink: 0.3 }, { detail: 12 });
   }
-  if (look.moustache) {
-    const el = spots.mouth + 0.137;
-    for (const k of [-1, 1]) {
-      const path = (r: number) => curve(14, (t) => skull(k * lerp(0.015, 0.47, t), el - 0.055 * Math.sin(t * Math.PI * 0.95) + 0.12 * smooth(t, 0.65, 1), r));
-      const wide = (t: number) => 0.055 + 0.045 * Math.sin(Math.PI * Math.min(1, t * 1.25 + 0.12)) - 0.045 * smooth(t, 0.55, 1);
-      s.tube(path(1.035), wide, { color: look.moustache, ink: 0.35 }, { sides: 12 });
-      s.tube(path(1.012), (t) => wide(t) + 0.036 * s.inkScale, LINE_PAINT, { sides: 12, flat: 0.25, up: [0, 0, 1] });
-    }
-  }
+  if (look.moustache) moustache(s, look, droop);
   if (look.beard) {
     const A = 1.42;
     const f = (outer: boolean) => (u: number, v: number): Vec3 => {

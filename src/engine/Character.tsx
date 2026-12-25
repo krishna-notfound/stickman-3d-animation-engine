@@ -2,7 +2,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
-import type { Actor, Pose } from './actor';
+import { soberly, type Actor, type Pose } from './actor';
 import { cameraView, cardOffset, drawCharacter, heldOffset, lightView, poseArea, riderCards, type Area, type Art, type Look, type View } from './draw';
 import type { Vec3 } from './math';
 import { wornParts } from './shape';
@@ -75,8 +75,8 @@ export interface CharacterProps {
 }
 
 /** Scene camera and light, provided by `defineScene`. */
-export const StageContext = createContext<{ camera: Vec3; light: Vec3; tint: string; style?: '2d' | '3d'; art?: Art; /** 3D style: the least brightness a face may have in a dark scene, 0 to 1. Leave out for pure scene light. */ readable?: number } | null>(null);
-export const useStage = () => useContext(StageContext) ?? { style: undefined, art: undefined, readable: undefined, camera: [0, 1.2, 5] as Vec3, light: [-0.5, 1, 0.6] as Vec3, tint: '#ffffff' };
+export const StageContext = createContext<{ camera: Vec3; light: Vec3; tint: string; style?: '2d' | '3d'; art?: Art; /** 3D style: the least brightness a face may have in a dark scene, 0 to 1. Leave out for pure scene light. */ readable?: number; /** A serious film: no drops, stars or marks above heads. */ serious?: boolean } | null>(null);
+export const useStage = () => useContext(StageContext) ?? { style: undefined, art: undefined, readable: undefined, serious: undefined, camera: [0, 1.2, 5] as Vec3, light: [-0.5, 1, 0.6] as Vec3, tint: '#ffffff' };
 
 
 export const Character: React.FC<CharacterProps> = (props) => {
@@ -126,7 +126,7 @@ export const Character: React.FC<CharacterProps> = (props) => {
     parts.depth.dispose();
   }, [parts]);
 
-  const pose = actor.pose(frame);
+  const pose = stage.serious ? soberly(actor.pose(frame)) : actor.pose(frame);
   const look = dressedFor(pose, wears);
   // The card stays on the ground while the body jumps, so shadows and contact stay right.
   // With a blanket it stands before the cloth, whose covered part is left out of the drawing.

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { contactTexture, dressedFor, useStage, type CharacterProps } from './Character';
 import { brushFor, INK, paintFace, towardViewer, type Art, type Look } from './draw';
-import type { Build, Pose } from './actor';
+import { soberly, type Build, type Pose } from './actor';
 import { clamp, mul, wrapPi, type Vec3 } from './math';
 import { Bedding } from './Bedding';
 import { clothPainters, dressedArt, hatLine } from './wear';
@@ -24,7 +24,7 @@ function shared<T>(key: string, make: () => T): T {
   return shapes.get(key) as T;
 }
 
-function design(look: Look, b: Build, art: Art) {
+function design(look: Look, b: Build, art: Art, droop = 0) {
   const head = [b.head, b.headWide, b.headTall, b.headSquare].join();
   const ink = [art.ink, art.inkColor, art.shading].join();
   const { skin: _, blush: __, parts: ___, art: ____, wear: _____, ...worn } = look;
@@ -33,7 +33,7 @@ function design(look: Look, b: Build, art: Art) {
   const outfitKey = `${JSON.stringify([look.outfit, look.wear && clothPainters(look).length ? look.wear : 0])}|${sizes}|${ink}`;
   return {
     skull: shared(`skull|${head}`, () => buildSkull(b)),
-    gear: shared(`gear|${gearKey}|${hatLine(look)}`, () => buildGear(look, b, art)),
+    gear: shared(`gear|${gearKey}|${hatLine(look)}${droop ? `|${droop}` : ''}`, () => buildGear(look, b, art, droop)),
     tail: shared(`tail|${gearKey}`, () => buildTail(look, b)),
     torso: shared(`torso|${sizes}`, () => buildTorso(b)),
     outfit: shared(`outfit|${outfitKey}`, () => buildOutfit(look, b, art)),
@@ -123,11 +123,13 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
   const camera = props.camera ?? stage.camera;
   const cam = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const height = useThree((s) => s.size.height * s.viewport.dpr);
-  const pose = actor.pose(frame);
+  const pose = stage.serious ? soberly(actor.pose(frame)) : actor.pose(frame);
   const look = dressedFor(pose, props.look ?? actor.look);
   const b = pose.build;
   const art = useMemo<Art>(() => dressedArt(look, stage.art), [stage.art, look]);
-  const D = useMemo(() => design(look, b, art), [look, b, art]);
+  // A moustache that hangs is another shape. In eighths, so that each is built once.
+  const droop = look.moustache ? Math.round(clamp(pose.face.droop ?? 0, 0, 1) * 8) / 8 : 0;
+  const D = useMemo(() => design(look, b, art, droop), [look, b, art, droop]);
   const worn = useMemo(() => wornParts(look, b), [look, b]);
   const limbs = useMemo(() => makeLimbs(art), [art]);
   useEffect(() => () => limbs.dispose(), [limbs]);
@@ -176,7 +178,7 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
   const size = 2 ** clamp(Math.ceil(Math.log2(want)), 5, 11);
   const f = pose.face;
   const drawn = useRef('');
-  const key = [size, f.eyes, f.mouth, f.talking, f.blink, ...[f.brow, f.browTilt, f.gazeX, f.gazeY, f.mouthOpen, f.tears ?? 0].map((x) => x.toFixed(2)), (f.tears ?? 0) > 0.05 ? frame : 0, look.skin, look.blush, !!look.beard, JSON.stringify(look.face), b.head, wide, tall].join('|');
+  const key = [size, f.eyes, f.mouth, f.talking, f.blink, ...[f.brow, f.browTilt, f.gazeX, f.gazeY, f.mouthOpen, f.tears ?? 0].map((x) => x.toFixed(2)), (f.weep ?? 0).toFixed(2), Math.max(f.tears ?? 0, f.weep ?? 0) > 0.05 ? frame : 0, look.skin, look.blush, !!look.beard, JSON.stringify(look.face), b.head, wide, tall].join('|');
   if (drawn.current !== key) {
     drawn.current = key;
     const c = own.ctx.canvas;

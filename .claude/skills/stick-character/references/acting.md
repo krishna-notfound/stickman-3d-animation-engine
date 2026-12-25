@@ -61,7 +61,7 @@ Stairs: `const s = stairs({ at: [0, 0], facing: FACE.right, count: 5 })`, then `
 
 | Command | Notes |
 |---|---|
-| `face(name, t)` | `neutral happy smile smug shock worried angry bored sad curious laugh asleep cry love dizzy effort` |
+| `face(name, t)` | `neutral happy smile smug shock worried angry bored sad curious laugh asleep cry love dizzy effort`. Serious, without comic signs: `grave uneasy afraid strained alarmed weeping` |
 | `lookAt(actor, animal, [x,y,z] or null, t)` | Eyes lead and the head follows. `null` looks ahead |
 | `say('Hello there!', t0, t1)` | **Best choice for speech.** Right mouth shapes for the words, no sound file needed. English, Hindi, or Hindi in Roman letters |
 | `talk(t0, t1)` | Mouth movement. About 6 frames per syllable. The mood of the face stays |

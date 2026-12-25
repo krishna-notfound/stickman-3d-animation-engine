@@ -4,6 +4,9 @@
  */
 import type { Actor, Build } from './actor.ts';
 import { custom, customNames, nearest } from './custom.ts';
+// Loaded for what they define: `character()` alone must know every ready-made part and piece of clothing, also in the short bundle of one scene.
+import './parts.ts';
+import './wardrobe.ts';
 import { HAIRS, HATS, OUTFITS, type Look, type Wear, type Worn } from './draw.ts';
 
 /** Body types. Pass one as `build`. */

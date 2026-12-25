@@ -119,6 +119,12 @@ export const MOODS: Record<string, MouthMood> = {
   worry: { up: -0.4, wide: 0.95, open: 0.92, round: 0, box: 0, skew: 0, wave: 1 },
   grit: { up: -0.42, wide: 1.04, open: 1.08, round: 0, box: 1, skew: 0, wave: 0 },
   gasp: { up: -0.05, wide: 0.86, open: 1.12, round: 0.35, box: 0, skew: 0, wave: 0 },
+  firm: { up: -0.18, wide: 0.98, open: 0.85, round: 0, box: 0, skew: 0, wave: 0 },
+  uneasy: { up: -0.35, wide: 0.92, open: 0.85, round: 0, box: 0, skew: 0.15, wave: 0 },
+  parted: { up: -0.5, wide: 0.92, open: 0.95, round: 0.1, box: 0, skew: 0, wave: 0 },
+  call: { up: -0.25, wide: 0.92, open: 1.12, round: 0.2, box: 0, skew: 0, wave: 0 },
+  clench: { up: -0.4, wide: 1, open: 0.8, round: 0, box: 0.8, skew: 0, wave: 0 },
+  sob: { up: -0.8, wide: 0.92, open: 0.9, round: 0, box: 0, skew: 0, wave: 0 },
 };
 /** Restyle how moods bend the mouth. */
 export function mouthMoods(change: Record<string, Partial<MouthMood>>): void {
@@ -146,6 +152,12 @@ const IDLE: Record<string, Partial<MouthShape>> = {
   frown: { width: 0.78, mood: 1.3 },
   worry: { width: 0.8 },
   flat: { width: 0.46 },
+  firm: { width: 0.86, mood: 1.2 },
+  uneasy: { width: 0.8 },
+  parted: { jaw: 0.34, width: 0.74, round: 0.4, upper: 0.5 },
+  call: { jaw: 0.7, width: 0.76, round: 0.8, upper: 0.4, tongue: 0.2 },
+  clench: { jaw: 0.3, width: 1, round: 0.2, upper: 1, mood: 0.5 },
+  sob: { jaw: 0.22, width: 0.86, round: 0.2, mood: 1.2 },
 };
 
 // ================================================================ 2. drawing

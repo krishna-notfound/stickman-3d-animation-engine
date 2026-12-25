@@ -204,7 +204,7 @@ export function shade(hex: string, k: number): string {
 
 export interface EffectList { hits?: Hit[]; bolts?: Bolt[]; arms?: Tool[] }
 /** Draws everything that lives on frame `f`. */
-export function drawEffects(d: Flat, e: EffectList, f: number, c: EffectColors, amount = 1, floor: (x: number, z: number) => number = () => 0): void {
+export function drawEffects(d: Flat, e: EffectList, f: number, c: EffectColors, amount = 1, floor: (x: number, z: number) => number = () => 0, serious = false): void {
   for (const t of e.arms ?? []) trail(d, t, f, c, amount);
   for (const h of e.hits ?? []) {
     const t = f - h.frame;
@@ -214,11 +214,11 @@ export function drawEffects(d: Flat, e: EffectList, f: number, c: EffectColors, 
     if (h.kind === 'fall' || h.kind === 'step' || (h.kind === 'block' && low)) dust(d, h, f, c, amount, y);
     else if (h.kind === 'crash') { if (low) ring(d, h, f, shade(c.dust, 0.3), c, amount); dust(d, { ...h, power: Math.max(0.7, h.power) }, f, c, amount, low ? y : h.at[1] - 0.2); chips(d, h, f, c, amount, y); }
     else if (h.kind === 'clash') { if (t <= lifeOf(h)) sparks(d, h, f, c, amount); }
-    else if (h.kind === 'block') { if (t <= lifeOf(h)) impact(d, { ...h, power: h.power * 0.35 }, f, { ...c, star: c.hot }, amount); }
+    else if (h.kind === 'block') { if (!serious && t <= lifeOf(h)) impact(d, { ...h, power: h.power * 0.35 }, f, { ...c, star: c.hot }, amount); }
     else if (h.kind === 'blast' && low) { ring(d, { ...h, kind: 'crash' }, f, c.energy, c, amount * 1.5); dust(d, { ...h, kind: 'crash' }, f, c, amount, y); chips(d, h, f, c, amount, y); }
-    else if (h.kind === 'blast') { ring(d, h, f, c.energy, c, amount); if (t < 9) impact(d, h, f, { ...c, star: shade(c.energy, 0.4) }, amount * 1.2); }
+    else if (h.kind === 'blast') { ring(d, h, f, c.energy, c, amount); if (!serious && t < 9) impact(d, h, f, { ...c, star: shade(c.energy, 0.4) }, amount * 1.2); }
     else if (h.kind === 'burn') { const r = seeded(h.frame * 11); flames(d, Array.from({ length: 5 }, (_, i) => ({ size: Math.max(0, (0.1 + 0.08 * h.power) * (1 - t / lifeOf(h)) * (0.6 + 0.7 * r())) * amount, at: add(h.at, [(r() - 0.5) * 0.25, t * 0.012 + (r() - 0.4) * 0.2, 0]), way: [0, 0, 0] as Vec3, f: f + i * 3, seed: i })), c); }
-    else if (h.kind === 'punch' || h.kind === 'kick' || h.kind === 'slam') { if (t <= lifeOf(h)) impact(d, h, f, c, amount); }
+    else if (h.kind === 'punch' || h.kind === 'kick' || h.kind === 'slam') { if (!serious && t <= lifeOf(h)) impact(d, h, f, c, amount); }
   }
   for (const b of e.bolts ?? []) bolt(d, b, f, c);
 }
