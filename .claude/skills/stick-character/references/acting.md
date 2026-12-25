@@ -20,6 +20,7 @@ Give commands to each actor **in time order**.
 | `fallOver(t, { way: 'back', until })` | `{ hit, end }` |
 | `lieDown(t, { until })` | `{ down, end }` |
 | `lieOn(t, 'bed', { leg: 'up' })`: lie in a hospital bed, on a sofa, bench or the ground | `{ down, end }` |
+| `watchFights({ ...actors })`, once, after `fight()` or `mob()`: everybody with `background = true` follows the fight; own `lookAt` wins | nothing |
 | `blanket('chest', t)`: a blanket over somebody who lies or sits | the actor |
 | `jumpTo([x, z], t)`: jump down from a platform, up onto it, or over something | end frame |
 

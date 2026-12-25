@@ -4,6 +4,7 @@
  */
 // Whoever asks for a fight needs every move, and first of all, so that they are always entered in the same order.
 import './all.ts';
+import { noteBout } from '../gaze.ts';
 import type { Actor } from '../actor.ts';
 import { arm, armsOf, inHand, stanceWith, type Arming } from './blades/arm.ts';
 import { draw } from './blades/acts.ts';
@@ -67,6 +68,7 @@ export function mob(H: Actor, F: Actor[], o: MobOptions): Mob {
   best.hero.hold(best.end, o.enters === 'lands' ? { in: 0 } : {});
   for (const f of best.foes) f.hold(f.down ? 1e6 : Math.max(best.end, f.free));
   for (const t of best.arms) t.reachOrLetGo(o.from, best.end);
+  noteBout({ from: o.from, end: best.end, who: [H, ...F], names: [best.hero.name, ...best.foes.map((f) => f.name)], hits: best.hits, beats: best.beats });
   return best;
 }
 /** How deep two heads or bodies stand in each other, in metres, beyond what cannot be seen. */

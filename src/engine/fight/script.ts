@@ -17,6 +17,7 @@ import { draw } from './blades/acts.ts';
 import { untangle } from './blades/check.ts';
 import type { Tool } from './blades/tool.ts';
 import { flatDist } from './space.ts';
+import { decision, fromBody, noteBout } from '../gaze.ts';
 import { guard, stanceOf } from './stances.ts';
 import { circle, facing, plant, shuffle, travel } from './steps.ts';
 import { bodySpot, dirTo, headSpot, legSpot, rightOfDir } from './strikes.ts';
@@ -360,14 +361,30 @@ export function fight(A: Actor, B: Actor, o: FightOptions): Fight {
     }
   }
   const won = o.winner === 'none' ? null : o.winner === 'b' ? ring.b : o.winner === 'a' ? ring.a : ring.a.down && !ring.b.down ? ring.b : ring.b.down && !ring.a.down ? ring.a : null;
+  const lost = won && ring.other(won).down ? ring.other(won) : null; const over = lost && decision(ring.hits, lost.name);
   let end = Math.max(ring.t, ring.a.free, ring.b.free);
+  if (won && lost && over) end = Math.max(end, makeRoom(won, lost, over));
   if (won && style.finish) end = Math.max(end, style.finish(won, ring.other(won), won.free, true));
   if (o.rise) for (const f of [ring.a, ring.b]) if (f.down) { f.free = getUp(f, f.free + 12, 'slow'); end = Math.max(end, f.free); }
   end = Math.round(end + 6);
   ring.finish(end, () => !o.rise);
   ring.hits.sort((x, y) => x.frame - y.frame);
   for (const f of [ring.a, ring.b]) f.actor.log.push({ t: o.from, kind: 'fight', until: end });
+  noteBout({ from: o.from, end, who: [A, B], names: ring.names, hits: ring.hits, beats: ring.beats, ...(won && lost && over ? { ...over, winner: won.actor, fallen: lost.actor } : {}) });
   return { hits: ring.hits, beats: ring.beats, end, best: ring.best, bolts: [...boltsOf(ring.a), ...boltsOf(ring.b)], arms: [ring.a, ring.b].flatMap((f) => armsOf(f)?.all ?? []), a: ring.a, b: ring.b, script: ring.beats.map((b) => b.text) };
+}
+
+/** Nobody lies under the feet of the winner: when the loser comes down there, the winner takes a step back in time. Returns when both feet stand. */
+function makeRoom(won: Fighter, lost: Fighter, over: { decided: number; landed: number }): number {
+  const rest = Math.max(over.landed + 8, won.free, lost.free) + 4; const body = lost.look(rest); const root = won.rootAt(rest);
+  const toes = (['L', 'R'] as const).map((s) => won.footAt(s, rest).p);
+  // A head is much thicker than a leg: a foot beside its middle is a foot in the face.
+  const need = Math.max(0.34 - Math.min(fromBody(root, body).d, ...toes.map((p) => fromBody(p, body).d)), lost.build.head + 0.24 - Math.min(...toes.map((p) => flatDist(p, body.headCenter))));
+  // Somebody who walks or jumps away by himself needs no help, and a foot that is put on the loser on purpose stays there.
+  if (need <= 0.02 || (['L', 'R'] as const).some((s) => won.footAt(s, rest).p[1] - won.actor.groundAt(root[0], root[2]) > 0.08)) return 0;
+  const t = Math.round(Math.max(over.decided + 12, Math.min(over.landed - 13, won.free))); const at = won.rootAt(t); if (flatDist(won.rootAt(t), won.rootAt(rest)) > 0.12) return 0;
+  const away = dirTo(lost, won, over.decided); const go = Math.min(0.75, need + 0.1);
+  return shuffle(won, t, [at[0] + away[0] * go, at[2] + away[2] * go], 13, { yaw: won.value('yaw', t) }) + 2;
 }
 
 /** The blow that stays furthest from its target, in metres beyond what the eye forgives. */

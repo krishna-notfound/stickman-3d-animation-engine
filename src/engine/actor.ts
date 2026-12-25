@@ -642,6 +642,8 @@ export class Actor implements Personality {
     this.looks.sort((a, b) => a.t - b.t);
     return this.touch();
   }
+  /** True when a scene has said where this one looks. Who has no order may follow what happens: see gaze.ts. */
+  get looksAround(): boolean { return this.looks.length > 0; }
   /** Change expression on one exact frame, with a small head accent. */
   face(e: Expression, t: number, accent = 1): this {
     if (!EXPRESSIONS[e]) throw unknown('expression', e, Object.keys(EXPRESSIONS), 'defineExpression');
