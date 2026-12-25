@@ -14,7 +14,7 @@ import { dressedArt } from './wear.ts';
 /** A piece of a thing: corners one after the other, and three numbers for each triangle. */
 export interface Piece { name: string; pos: ArrayLike<number>; index: ArrayLike<number>; /** It gives way: a cushion, a curtain. */ soft?: boolean }
 /** Points on everything solid near a seat, closer together than a bar is thick. */
-export interface Room { at: Float32Array; of: Uint8Array; names: string[]; count: number }
+export interface Room { at: Float32Array; of: Uint8Array; names: string[]; count: number; /** Metres its points may lie beside the real parts: that much more always stays free. */ rough?: number }
 export interface Box { x: [number, number]; y: [number, number]; z: [number, number] }
 
 /** What of these pieces lies in the box, as points `step` metres apart. */
@@ -56,14 +56,28 @@ export type Turned = Pick<Pose, 'headYaw' | 'headPitch' | 'headRoll'>;
 const turning = (h: Turned): number[] => { const [a, b, c, d, e, f] = [Math.cos(h.headPitch), Math.sin(h.headPitch), Math.cos(h.headYaw), Math.sin(h.headYaw), Math.cos(h.headRoll), Math.sin(h.headRoll)]; return [c * e + d * b * f, d * b * e - c * f, d * a, a * f, a * e, -b, c * b * f - d * e, d * f + c * b * e, c * a]; };
 
 export interface Touch { /** Metres it is in; below 0 the room that is left. */ deep: number; name: string; at: Vec3 }
-/** How deep something is in a head, or how much room is left around it. */
+/** The points of a room sorted into small cubes, made once for each room: who asks about a place looks only at what lies near it. */
+interface Grid { lo: Vec3; n: [number, number, number]; start: Uint32Array; list: Uint32Array }
+const CUBE = 0.12; const grids = new WeakMap<Room, Grid>();
+function gridOf(room: Room): Grid {
+  let g = grids.get(room); if (g) return g; const P = room.at; const lo: Vec3 = [Infinity, Infinity, Infinity]; const hi: Vec3 = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < room.count * 3; i++) { const c = i % 3; if (P[i] < lo[c]) lo[c] = P[i]; if (P[i] > hi[c]) hi[c] = P[i]; }
+  const n = [0, 1, 2].map((c) => (room.count ? Math.floor((hi[c] - lo[c]) / CUBE) + 1 : 1)) as Grid['n']; const cell = (i: number) => Math.floor((P[i * 3] - lo[0]) / CUBE) + n[0] * (Math.floor((P[i * 3 + 1] - lo[1]) / CUBE) + n[1] * Math.floor((P[i * 3 + 2] - lo[2]) / CUBE));
+  const start = new Uint32Array(n[0] * n[1] * n[2] + 1); for (let i = 0; i < room.count; i++) start[cell(i) + 1]++; for (let i = 1; i < start.length; i++) start[i] += start[i - 1]; const at = start.slice(); const list = new Uint32Array(room.count); for (let i = 0; i < room.count; i++) list[at[cell(i)]++] = i;
+  g = { lo, n, start, list }; grids.set(room, g); return g;
+}
+/** Calls `see` with every point that can lie within `far` of a place, and a few more. */
+function around(room: Room, at: Vec3, far: number, see: (i: number) => void): void {
+  if (!room.count) return; const g = gridOf(room); const [a, b] = [-far, far].map((d) => [0, 1, 2].map((c) => Math.min(g.n[c] - 1, Math.max(0, Math.floor((at[c] + d - g.lo[c]) / CUBE))))); if ([0, 1, 2].some((c) => at[c] + far < g.lo[c] || at[c] - far > g.lo[c] + g.n[c] * CUBE)) return;
+  for (let z = a[2]; z <= b[2]; z++) for (let y = a[1]; y <= b[1]; y++) { const row = g.n[0] * (y + g.n[1] * z); for (let k = g.start[row + a[0]]; k < g.start[row + b[0] + 1]; k++) see(g.list[k]); }
+}
+/** How deep something is in a head, or how much room is left around it. Of two equally deep places the first in the room counts. */
 export function headIn(room: Room, o: Outline, at: Vec3, h: Turned, far = 0.12): Touch {
-  const R = turning(h); let best: Touch = { deep: -far, name: '', at }; const lim = o.most + far; const P = room.at;
-  for (let i = 0; i < room.count; i++) {
-    const [x, y, z] = [P[i * 3] - at[0], P[i * 3 + 1] - at[1], P[i * 3 + 2] - at[2]]; const d2 = x * x + y * y + z * z; if (d2 > lim * lim) continue; const d = Math.sqrt(d2) || 1e-6; if (o.most - d <= best.deep) continue;
-    const deep = reach(o, R[0] * x + R[3] * y + R[6] * z, R[1] * x + R[4] * y + R[7] * z, R[2] * x + R[5] * y + R[8] * z, d) - d; if (deep > best.deep) best = { deep, name: room.names[room.of[i]], at: [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]] };
-  }
-  return best;
+  const R = turning(h); let [best, who] = [-far, -1]; const lim = o.most + far; const P = room.at;
+  around(room, at, lim, (i) => {
+    const [x, y, z] = [P[i * 3] - at[0], P[i * 3 + 1] - at[1], P[i * 3 + 2] - at[2]]; const d2 = x * x + y * y + z * z; if (d2 > lim * lim) return; const d = Math.sqrt(d2) || 1e-6; if (o.most - d < best) return;
+    const deep = reach(o, R[0] * x + R[3] * y + R[6] * z, R[1] * x + R[4] * y + R[7] * z, R[2] * x + R[5] * y + R[8] * z, d) - d; if (deep > best || (deep === best && who >= 0 && i < who)) { best = deep; who = i; }
+  });
+  return who < 0 ? { deep: -far, name: '', at } : { deep: best, name: room.names[room.of[who]], at: [P[who * 3], P[who * 3 + 1], P[who * 3 + 2]] };
 }
 /** The rest of a body as balls along its limbs: name, middle, radius. */
 export function bodyBalls(p: Pose): { part: string; at: Vec3; r: number }[] {
@@ -73,7 +87,12 @@ export function bodyBalls(p: Pose): { part: string; at: Vec3; r: number }[] {
   for (const k of [0.75, 0.92]) out.push({ part: 'the shoulders', at: p.hips.map((v, i) => v + (p.torsoTop[i] - v) * k) as Vec3, r: b.chest });
   return out;
 }
-export function ballIn(room: Room, at: Vec3, r: number, not?: (name: string) => boolean): Touch { let best: Touch = { deep: -1, name: '', at }; const P = room.at; const skip = room.names.map((n) => Boolean(not?.(n))); for (let i = 0; i < room.count; i++) { if (skip[room.of[i]]) continue; const d = Math.hypot(P[i * 3] - at[0], P[i * 3 + 1] - at[1], P[i * 3 + 2] - at[2]); if (r - d > best.deep) best = { deep: r - d, name: room.names[room.of[i]], at: [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]] }; } return best; }
+/** The same for a ball. What is further away than `far` is not looked for: then `deep` is -far. */
+export function ballIn(room: Room, at: Vec3, r: number, not?: (name: string) => boolean, far = 1): Touch {
+  let [best, who] = [-far, -1]; const P = room.at; const skip = not ? room.names.map((n) => Boolean(not(n))) : null;
+  around(room, at, r + far, (i) => { if (skip?.[room.of[i]]) return; const deep = r - Math.hypot(P[i * 3] - at[0], P[i * 3 + 1] - at[1], P[i * 3 + 2] - at[2]); if (deep > best || (deep === best && who >= 0 && i < who)) { best = deep; who = i; } });
+  return who < 0 ? { deep: -far, name: '', at } : { deep: best, name: room.names[room.of[who]], at: [P[who * 3], P[who * 3 + 1], P[who * 3 + 2]] };
+}
 
 /** The part of a room around a place, so that it is quick to ask again and again. */
 export function near(room: Room, at: Vec3, far: number): Room { const [p, of]: [number[], number[]] = [[], []]; for (let i = 0; i < room.count; i++) { const [x, y, z] = [room.at[i * 3], room.at[i * 3 + 1], room.at[i * 3 + 2]]; if (Math.hypot(x - at[0], y - at[1], z - at[2]) <= far) { p.push(x, y, z); of.push(room.of[i]); } } return { at: Float32Array.from(p), of: Uint8Array.from(of), names: room.names, count: of.length }; }
@@ -92,8 +111,9 @@ export interface Bow { down: number; ahead: number }
 export function bowed(p: Pose, b: Bow, dir: Vec3): void { if (!b.down && !b.ahead) return; const d: Vec3 = [dir[0] * b.ahead, -b.down, dir[2] * b.ahead]; const go = (v: Vec3, k: number): Vec3 => between(v, [v[0] + d[0], v[1] + d[1], v[2] + d[2]], k); p.headCenter = go(p.headCenter, 1); p.torsoTop = go(p.torsoTop, 0.7); for (const l of [p.armL, p.armR]) { l.a = go(l.a, 0.7); l.mid = go(l.mid, 0.35); } }
 /** The smallest bow with which a head has room, or null. */
 export function bowFor(room: Room, o: Outline, at: Vec3, h: Turned, dir: Vec3): { bow: Bow; left: number } {
-  let best = { bow: { down: 0, ahead: 0 }, left: -headIn(room, o, at, h).deep }; if (best.left >= SPARE * 2) return best;
-  for (const down of [0, 0.03, 0.06, 0.09, 0.12]) for (const ahead of [0, 0.03, 0.06, 0.09]) { const left = -headIn(room, o, [at[0] + dir[0] * ahead, at[1] - down, at[2] + dir[2] * ahead], h).deep; if (left >= SPARE * 2) return { bow: { down, ahead }, left }; if (left > best.left + 0.004) best = { bow: { down, ahead }, left }; }
+  const want = SPARE * 2 + (room.rough ?? 0);
+  let best = { bow: { down: 0, ahead: 0 }, left: -headIn(room, o, at, h).deep }; if (best.left >= want) return best;
+  for (const down of [0, 0.03, 0.06, 0.09, 0.12]) for (const ahead of [0, 0.03, 0.06, 0.09]) { const left = -headIn(room, o, [at[0] + dir[0] * ahead, at[1] - down, at[2] + dir[2] * ahead], h).deep; if (left >= want) return { bow: { down, ahead }, left }; if (left > best.left + 0.004) best = { bow: { down, ahead }, left }; }
   return best;
 }
 /**
@@ -101,15 +121,16 @@ export function bowFor(room: Room, o: Outline, at: Vec3, h: Turned, dir: Vec3): 
  * body would sit without being thrown. What it answers is how much of the movement was left, 0 to 1.
  */
 export function heldInside(p: Pose, was: Stood, room: Room, o: Outline): number {
+  const spare = SPARE + (room.rough ?? 0);
   const way = p.headCenter.map((v, i) => v - was.headCenter[i]) as Vec3; const long = Math.hypot(...way); const at = (s: number): Vec3 => was.headCenter.map((v, i) => v + way[i] * s) as Vec3; // Shoulders and elbows count too. What touches a cushion while it sits still may go on touching it.
-  const ends = [[0, 0], [3, 1]].map(([i, n]) => ({ from: was.arms[i], to: (n ? p.armR : p.armL).a, mid: was.arms[i + 1], bent: (n ? p.armR : p.armL).mid })); const trunk = (s: number, u: number): Vec3 => between(between(was.hips, p.hips, s), between(was.torsoTop, p.torsoTop, s), u); const balls = (s: number): number[] => [...[0.75, 0.92].map((u) => ballIn(room, trunk(s, u), p.build.chest).deep), ...ends.flatMap((e) => [ballIn(room, between(e.from, e.to, s), 0.05).deep, ballIn(room, between(e.mid, e.bent, s), 0.03).deep])]; const rest = balls(0).map((d) => Math.max(0, d) + 0.004);
-  const free = (s: number) => -headIn(room, o, at(s), p, SPARE * 2).deep >= SPARE && balls(s).every((d, i) => d <= rest[i]);
+  const ends = [[0, 0], [3, 1]].map(([i, n]) => ({ from: was.arms[i], to: (n ? p.armR : p.armL).a, mid: was.arms[i + 1], bent: (n ? p.armR : p.armL).mid })); const trunk = (s: number, u: number): Vec3 => between(between(was.hips, p.hips, s), between(was.torsoTop, p.torsoTop, s), u); const balls = (s: number): number[] => [...[0.75, 0.92].map((u) => ballIn(room, trunk(s, u), p.build.chest, undefined, 0.01).deep), ...ends.flatMap((e) => [ballIn(room, between(e.from, e.to, s), 0.05, undefined, 0.01).deep, ballIn(room, between(e.mid, e.bent, s), 0.03, undefined, 0.01).deep])]; const rest = balls(0).map((d) => Math.max(0, d) + 0.004);
+  const free = (s: number) => -headIn(room, o, at(s), p, spare * 2).deep >= spare && balls(s).every((d, i) => d <= rest[i]);
   let k = 1;
   if (long > 1e-4) { // How far it could go, up to three times as far as asked. Softly: it slows down before it arrives.
     let [lo, hi] = [0, 3]; let shut = false; for (let s = 0.25; s <= 3; s += 0.25) if (!free(s)) { hi = s; shut = true; break; } else lo = s; if (shut) for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (free(m)) lo = m; else hi = m; } k = shut ? lo * Math.tanh(1 / Math.max(0.02, lo)) : 1; }
   const put = (v: Vec3, to: Vec3) => between(v, to, k); const A = was.arms; p.headCenter = at(k); p.torsoTop = put(was.torsoTop, p.torsoTop); p.hips = put(was.hips, p.hips); [p.armL, p.armR].forEach((l, i) => { l.a = put(A[i * 3], l.a); l.mid = put(A[i * 3 + 1], l.mid); l.end = put(A[i * 3 + 2], l.end); });
   // A turned head with a wide hat may touch where the straight one did not: it goes away from what touches it, a hand's breadth at most: nobody is pushed out through a wall. Who does not fit is told (`insideOf`).
-  let gone = 0; for (let i = 0; i < 8 && gone < 0.05; i++) { const t = headIn(room, o, p.headCenter, p, SPARE * 2); const over = Math.min(t.deep + SPARE, 0.05 - gone); if (t.deep + SPARE <= 0) break; gone += over; const d = p.headCenter.map((v, c) => v - t.at[c]) as Vec3; const l = Math.hypot(...d) || 1; const go = (v: Vec3, s: number): Vec3 => [v[0] + (d[0] / l) * over * s, v[1] + (d[1] / l) * over * s, v[2] + (d[2] / l) * over * s]; p.headCenter = go(p.headCenter, 1.05); p.torsoTop = go(p.torsoTop, 0.6); for (const arm of [p.armL, p.armR]) arm.a = go(arm.a, 0.6); }
+  let gone = 0; for (let i = 0; i < 8 && gone < 0.05; i++) { const t = headIn(room, o, p.headCenter, p, spare * 2); const over = Math.min(t.deep + spare, 0.05 - gone); if (t.deep + spare <= 0) break; gone += over; const d = p.headCenter.map((v, c) => v - t.at[c]) as Vec3; const l = Math.hypot(...d) || 1; const go = (v: Vec3, s: number): Vec3 => [v[0] + (d[0] / l) * over * s, v[1] + (d[1] / l) * over * s, v[2] + (d[2] / l) * over * s]; p.headCenter = go(p.headCenter, 1.05); p.torsoTop = go(p.torsoTop, 0.6); for (const arm of [p.armL, p.armR]) arm.a = go(arm.a, 0.6); }
   return k;
 }
 
@@ -139,3 +160,9 @@ export function faceSpot(room: Room, b: Build, heads: Vec3[], dir: Vec3, o: { si
 export interface Aboard { room: Room; /** From the world into the metres of the thing. */ into: (p: Vec3, f: number) => Vec3; on: (f: number) => boolean; leans: (f: number) => boolean }
 const aboardOf = new WeakMap<object, Aboard>();
 export const sitsIn = (who: object, a?: Aboard): Aboard | undefined => { if (a) aboardOf.set(who, a); return aboardOf.get(who); };
+/** A room with flat walls for a vehicle of your own: from its lowest, hindmost, left corner to its highest, foremost, right one, inside measures. */
+export function cabin(from: Vec3, to: Vec3): Room {
+  const pos: number[] = []; const index: number[] = []; const lo = from.map((v, i) => Math.min(v, to[i])); const hi = from.map((v, i) => Math.max(v, to[i])); const corner = (n: number): Vec3 => [n & 1 ? hi[0] : lo[0], n & 2 ? hi[1] : lo[1], n & 4 ? hi[2] : lo[2]];
+  for (const [a, b, c, d] of [[2, 3, 7, 6], [0, 1, 3, 2], [4, 5, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]]) { const k = pos.length / 3; for (const n of [a, b, c, d]) pos.push(...corner(n)); index.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+  return roomOf([{ name: 'a wall or the roof', pos, index }], { x: [lo[0], hi[0]], y: [lo[1], hi[1]], z: [lo[2], hi[2]] });
+}

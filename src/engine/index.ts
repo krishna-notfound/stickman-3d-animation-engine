@@ -25,6 +25,8 @@ export { held, Held, type Act, type ClothPiece, type HeldOptions } from './held/
 export { DRAG_WAYS, type Drag, type DragHit, type DragOptions, type DragSlide, type DragStep, type DragWay, type Puller } from './drag';
 export { COVERS, type Berth, type Blanket, type Cover, type LieOptions } from './rest';
 export { Bedding } from './Bedding';
+export { insideOf, heldIn } from './inside';
+export { cabin, headIn, headOutline, roomOf, stoodAt, type Box as RoomBox, type Piece as RoomPiece, type Room, type Stood } from './room';
 export { Sculpt, curve, spread, tone } from './solid/sculpt';
 export { skull } from './shape';
 export { Attention, boutsOf, noteBout, watchFights, type Bout, type Matter } from './gaze';
