@@ -51,13 +51,13 @@ const gloves = ROLES.athlete.extend({ wear: [{ style: 'boxing gloves' }] });
 type Art = [name: string, look: CharacterDesign, beats: string[], at: number, more?: Partial<Moment> & { weapons?: FightOptions['weapons']; place?: FightOptions['place'] }];
 /** Every art with somebody who suits it, its best blow, and the moment at which one knows it. */
 export const ARTS: Art[] = [
-  ['boxing', gloves, ['a lead hook > b snap'], 0], ['muay thai', ROLES.dancer, ['a flying knee > b fly'], 0], ['krav maga', ROLES.officer, ['b wild swing > a block and hit'], 0],
+  ['boxing', gloves, ['a lead hook > b snap'], 0], ['muay thai', ROLES.dancer, ['a body kick > b fold'], 1], ['krav maga', ROLES.officer, ['b wild swing > a block and hit'], 0],
   ['street', ROLES.pirate, ['a wild swing > b duck'], 0], ['wrestling', ROLES.viking, ['a double leg'], 9], ['karate', suit('#f4f1ea', '#23202a', '#2b2226'), ['a reverse punch > b fly'], 1],
   ['taekwondo', suit('#eef3f8', '#c9342f', '#4a2c1d', 'ponytail'), ['a axe kick > b knees'], -3], ['tiger', suit('#e08a2e', '#3a2418', '#4a2414'), ['a double palm > b slides back'], 1], ['crane', suit('#dfe9ee', '#7fa3b8', '#2b2226', 'bun'), ['a crane kick > b fly'], 0],
   ['monkey', suit('#a5703c', '#5a3a1e', '#5a3a1e', 'spiky'), ['a monkey ride'], 24], ['drunken', suit('#8c4a5c', '#e2c27a', '#2b2226', 'long'), ['a stumbling elbow > b fold'], 0], ['wing chun', suit('#2f3445', '#c8c2b4', '#2b2226'), ['a chain punches'], 8],
   ['judo', suit('#3f6fb5', '#23202a', '#3a221a', 'curly'), ['a circle throw'], 20], ['ninjutsu', ROLES.ninja, ['a rolls in and rises > b fly'], 1, { gap: 3 }], ['parkour', ROLES.student, ['a over his back > b stagger'], -2, { gap: 3.2 }],
-  ['capoeira', ROLES.dancer, ['a cartwheel kick > b down'], -3, { gap: 2.3 }], ['kalaripayattu', ROLES['kalari fighter'], ['a leaping strike!! > b down'], -5], ['kushti', ROLES.pehlwan, ['a dhobi paat!! > b down'], -4, { gap: 1.45 }],
-  ['silambam', ROLES['silambam fighter'], ['a staff wheel!! > b fly'], 0, { gap: 2.2, weapons: ['bamboo staff', null] }], ['gatka', ROLES['gatka player'], ['a springing turn!! > b fly'], 0, { gap: 1.9, weapons: ['gatka stick and small shield', null] }], ['mass hero', ROLES['mass hero'], ['a mass kick!! > b fly far'], 0],
+  ['capoeira', ROLES.dancer, ['a cartwheel kick > b down'], -3, { gap: 2.3 }], ['kalaripayattu', ROLES['kalari fighter'], ['a leaping strike!! > b down'], 1], ['kushti', ROLES.pehlwan, ['a dhobi paat!! > b down'], 14, { gap: 1.45 }],
+  ['silambam', ROLES['silambam fighter'], ['a staff wheel!! > b fly'], 0, { gap: 2.2, weapons: ['bamboo staff', null] }], ['gatka', ROLES['gatka player'], ['a springing turn!! > b fly'], 0, { gap: 1.9, weapons: ['gatka stick and small shield', null] }], ['mass hero', ROLES['mass hero'], ['a mass kick!! > b fly far'], 3],
 ];
 const ART_COLS = 3;
 export const ART_HIGH = 330;
@@ -95,7 +95,7 @@ const WAYS: [string, FightOptions['weapons'], string[], number[]][] = [
   ['takes the knife', [null, 'dagger'], ['b overhead cut > a takes the knife'], [-7, 0, 7, 14, 24, 40]],
   ['takes the sword', [null, 'sword'], ['b overhead cut > a takes the sword'], [-8, 0, 7, 14, 22, 40]],
   ['strips the stick', [null, 'stick'], ['b middle cut > a strips the stick'], [-7, 0, 6, 11, 16, 26]],
-  ['tugs the staff away', [null, 'staff'], ['a tugs the staff away'], [-6, 2, 14, 26, 36, 52]],
+  ['tugs the staff away', [null, 'staff'], ['a tugs the staff away'], [-6, 2, 14, 21, 36, 52]],
   ['kicks it out of the hand', [null, 'sword'], ['a kicks it out of the hand'], [-6, 0, 6, 14, 24, 34]],
 ];
 export const TAKE_ROWS = WAYS.length;

@@ -1,7 +1,7 @@
 /** Demos and reference sheets. Remotion is used only here, never inside src/engine. */
 import React from 'react';
 import { Composition, Folder } from 'remotion';
-import { Actions, CastSheet, GALLERY_FRAMES, Turnaround } from './sheets/Sheets';
+import { Actions, castHeight, CastSheet, GALLERY_FRAMES, Turnaround } from './sheets/Sheets';
 import { Heads, Options, Poses, Talking, Wardrobe, wardrobeHeight } from './sheets/Studio';
 import { Loose, Pairs, Solo } from './sheets/Acting';
 import { GripSheet, HeldCrowd, HeldSheet, WearSheet } from './sheets/Wear';
@@ -56,8 +56,8 @@ export const RemotionRoot: React.FC = () => (
       <Composition id="GripSheet" component={GripSheet as never} width={2100} height={400} fps={30} durationInFrames={30} defaultProps={{ style: '2d' as const }} />
       <Composition id="HeldSheet" component={HeldSheet as never} width={1950} height={900} fps={30} durationInFrames={300} defaultProps={{ style: '2d' as const, act: 'jacket on', frames: [0, 12, 24, 40, 60, 80, 100] }} />
       <Composition id="WearSheet" component={WearSheet as never} width={1950} height={900} fps={30} durationInFrames={300} defaultProps={{ style: '2d' as const, rows: [[{ style: 'tshirt' }, { style: 'trousers' }, { style: 'boots' }]] }} />
-      <Composition id="Cast" component={CastSheet} width={1920} height={1320} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: false }} />
-      <Composition id="Cast3D" component={CastSheet} width={1920} height={1320} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: true }} />
+      <Composition id="Cast" component={CastSheet} width={1920} height={castHeight()} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: false }} />
+      <Composition id="Cast3D" component={CastSheet} width={1920} height={castHeight()} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: true }} />
       <Composition id="Turnaround" component={Turnaround} width={1920} height={1080} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: false }} />
       <Composition id="Turnaround3D" component={Turnaround} width={1920} height={1080} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: true }} />
       <Composition id="Actions" component={Actions} width={1920} height={1080} fps={30} durationInFrames={GALLERY_FRAMES} defaultProps={{ solid: false }} />

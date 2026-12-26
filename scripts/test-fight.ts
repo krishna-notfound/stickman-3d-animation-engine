@@ -10,8 +10,9 @@ import { Fighter } from '../src/engine/fight/rig.ts';
 import { bodySpot, dirTo, headSpot } from '../src/engine/fight/strikes.ts';
 import { dist, len, sub, type Vec3 } from '../src/engine/math.ts';
 
-/** Hand to hand. Moves with weapons are measured in test-blades.ts. */
-const allMoves = () => everyMove().filter((m) => !m.with);
+/** Hand to hand, of the five old styles. Weapons: test-blades.ts and test-f-weapons.ts. The arts: test-f-street.ts, test-f-asia.ts, test-f-india.ts, test-f-ninja.ts. */
+const OLD = ['street', 'boxing', 'martial', 'hero', 'mass'];
+const allMoves = () => everyMove().filter((m) => !m.with && m.styles.some((s) => OLD.includes(s)));
 let failed = 0;
 const check = (name: string, ok: boolean, detail: string) => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${detail}`); };
 const cm = (m: number) => `${(m * 100).toFixed(1)} cm`;
@@ -116,6 +117,13 @@ const joints = (p: Pose): Vec3[] => [p.hips, p.torsoTop, p.headCenter, p.armL.mi
 {
   const say = (f: () => unknown) => { try { f(); return ''; } catch (e) { return String(e); } };
   const run = (...beats: string[]) => { const [a, b] = pair(); return fight(a, b, { from: 0, beats }); };
+  /** What takes a weapon away, or loses one, needs somebody who has one, and as an answer a blow that suits it: the first pair that works. */
+  const armed = (beat: string) => {
+    let e = '';
+    const as = beat.startsWith('a jab > b ') ? ['jab', 'overhead cut', 'middle cut', 'thrust', 'spear thrust'].map((m) => beat.replace('jab', m)) : [beat];
+    for (const w of ['sword', 'stick', 'staff', 'dagger']) for (const one of as) for (const weapons of [[null, w], [w, null]] as FightOptions['weapons'][]) { const [a, b] = pair(); e = say(() => fight(a, b, { from: 0, weapons, beats: [one] })); if (!e) return ''; }
+    return e;
+  };
   const r = run('a jab', 'b blocks', 'b hook > a ducks', 'a uppercut!! b flies');
   check('beats are read as people write them', r.beats.length === 3 && r.beats[0].answer === 'block' && r.beats[1].answer === 'duck' && r.beats[2].answer === 'fly' && r.beats[2].power === 1, r.script.join(' | '));
   const again = run(...r.script);
@@ -125,7 +133,7 @@ const joints = (p: Pose): Vec3[] => [p.hips, p.torsoTop, p.headCenter, p.armL.mi
   check('a beat without a name is explained', say(() => run('jab')).includes('begin with who'), say(() => run('jab')).slice(0, 90));
   const all = fightWords();
   let lost = '';
-  for (const w of [...all.moves.map((m) => `a ${m}`), ...all.answers.map((m) => `a jab > b ${m}`), ...all.alone.map((m) => `a ${m}`)]) { const e = say(() => run(w)); if (e) lost += `${w}: ${e.slice(0, 80)} `; }
+  for (const w of [...all.moves.map((m) => `a ${m}`), ...all.answers.map((m) => `a jab > b ${m}`), ...all.alone.map((m) => `a ${m}`)]) { let e = say(() => run(w)); if (e.includes('in the hand')) e = armed(w); if (e) lost += `${w}: ${e.slice(0, 80)} `; }
   check('every move, answer and act can be written', !lost, lost || `${all.moves.length} moves, ${all.answers.length} answers, ${all.alone.length} acts`);
   check('hits have a place, a direction of length 1 and a power', r.hits.every((h) => h.at.every(Number.isFinite) && Math.abs(len(h.dir) - 1) < 1e-6 && h.power > 0 && h.power <= 1 && Number.isInteger(h.frame)), `${r.hits.length} hits`);
 }

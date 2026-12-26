@@ -38,7 +38,8 @@ Or let it write the fight: `fight(a, b, { style: 'sword', weapons: ['sword', 'sw
 | Long | staff, spear, broom |
 | Heavy | mace (gada), axe, frying pan, bottle |
 | Far | bow, whip, throwing star; pistol, revolver, rifle, shotgun, machine gun, crossbow (these shoot with `shot()`, see `shots.md`) |
-| At hand | stick, umbrella, chair |
+| At hand | stick, umbrella, chair, bucket, bench, ladder |
+| India | bamboo staff, gatka stick, small shield (`'gatka stick and small shield'`), urumi (the flexible sword; it never touches anybody) |
 
 Colours: `{ main: 'katana', color: '#8e2f2b' }`. A sword begins in its sheath and is drawn by itself. Who does not wear it in the design gets one for this fight: `worn`: `belt back hand`.
 
@@ -91,6 +92,24 @@ shinobi.appears(gone + 60);                                             // out o
 - Alone: draws, sheathes, spins it, salutes, high guard, low guard, back guard, middle guard, rests it on the shoulder, leans on it, changes hands, throws and catches it, picks it up, finds a stick (umbrella, broom, frying pan, bottle, staff, sword), threatens.
 
 Blunt things may land on a body: `'a staff swing > b fly'`. A sharp blade meets the other weapon first; without one, the other person only jumps back.
+
+## Taking a weapon away
+
+```ts
+const taken = fight(a, b, { from: 4, weapons: [null, 'sword'], beats: ['b overhead cut > a takes the sword', 'a threatens', 'a hands it back'] });
+```
+
+| Beat | Against |
+|---|---|
+| `b overhead cut > a takes the knife`, `b thrust > a knocks the knife down` | dagger |
+| `b overhead cut > a takes the sword` | sword, katana, stick, mace from above |
+| `b middle cut > a strips the stick` | stick, umbrella |
+| `a tugs the staff away` | staff, broom |
+| `a kicks it out of the hand`, `a front kick > b disarmed` | nearly everything |
+
+Then: `a threatens`, `a strikes with the flat side`, `a throws it away`, `a hands it back`. A wrong pair stops and says why; bodies that do not fit (an adult under the arm of a child) become another way or a sidestep. One beat for the taking, one for what he does with it: the empty hand is the joke. Copy `src/examples/SwordTaken.tsx`.
+
+One against many with empty hands: `mob(hero, foes, { from: 0, seconds: 16, steals: 0.9, weapons: { foes: ['sword', 'stick', 'dagger'] } })`: he takes one, strikes twice, throws it at the next. Things of the place: `a finds a bucket` (bench, ladder, chair, broom, frying pan, bottle).
 
 ## One against many
 

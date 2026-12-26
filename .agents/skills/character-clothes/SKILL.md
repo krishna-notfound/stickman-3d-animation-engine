@@ -7,7 +7,7 @@ description: Makes new clothes, hats, shoes, jewellery and props to wear for sti
 
 Long guide: `.agents/skills/stick-character/references/wearables.md`. What exists: `.agents/skills/stick-character/references/catalogue.md`. Dressing in a scene: the part "Clothes in the hands" in `.agents/skills/stick-character/references/acting.md`.
 
-1. **Search the catalogue first.** 113 pieces can be recoloured: `{ style: 'blazer', color: '#2f5fa8' }`.
+1. **Search the catalogue first.** 119 pieces can be recoloured: `{ style: 'blazer', color: '#2f5fa8' }`.
 2. **New piece:** describe it once; it fits every body and both styles.
 
    ```ts

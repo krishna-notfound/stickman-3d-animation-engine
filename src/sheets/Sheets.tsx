@@ -83,12 +83,15 @@ export const Turnaround: React.FC<{ solid?: boolean }> = ({ solid }) => {
   return <Rows solid={solid} items={items} perRow={8} frame={useCurrentFrame()} />;
 };
 
+const CAST_COLS = 13;
+const CAST_HIGH = 330;
+/** As high as there are people. */
+export const castHeight = (): number => Math.ceil(Object.keys(ROLES).length / CAST_COLS) * CAST_HIGH;
 /** The whole library, labelled, in rows of thirteen. Each stands with their own resting face and hands. */
 export const CastSheet: React.FC<{ solid?: boolean; facing?: number; shadow?: boolean }> = ({ solid, facing = 0.42 }) => {
   const f = useCurrentFrame();
   const names = Object.keys(ROLES) as RoleName[];
-  const COLS = 13;
-  const H = 330;
+  const [COLS, H] = [CAST_COLS, CAST_HIGH];
   const people = usePlay(() => names.map((n, i) => role(n, { at: [((i % COLS) - (COLS - 1) / 2) * 0.96, 0], facing, seed: i })));
   return (
     <AbsoluteFill style={{ backgroundColor: '#efe6da' }}>

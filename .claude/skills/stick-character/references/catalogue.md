@@ -2,7 +2,7 @@
 
 Made by `npm run catalogue`. Search it by role, place, era or mood. In code: `findRoles('india old')` and `wardrobeList()`.
 
-## Characters (52)
+## Characters (57)
 
 Use one with `role('wizard', { at: [0, 0] })`. Pictures: `docs/characters-3d.jpg` and `docs/characters-2d.jpg`.
 
@@ -12,6 +12,11 @@ Use one with `role('wizard', { at: [0, 0] })`. Pictures: `docs/characters-3d.jpg
 | `blue ninja` | Ninja in dark blue with a pale sash | ninja japan history warrior night water quick |
 | `winter ninja` | Ninja in white for the snow | ninja japan history warrior winter snow quick |
 | `ninja leader` | Leader of the ninjas in red with a golden plate and two swords | ninja japan history warrior villain strong proud |
+| `pehlwan` | Wrestler of the akhara in a red langot, bare chest, moustache | india village sport strong wrestler warrior action |
+| `kalari fighter` | Kalaripayattu fighter from Kerala in a short white mundu with a red band | india kerala history warrior sport quick action |
+| `silambam fighter` | Staff fighter from Tamil Nadu in a yellow dhoti with a sash and a headband | india south village warrior sport quick action |
+| `gatka player` | Gatka player in a blue kurta with an orange sash | india punjab festival warrior sport quick action |
+| `mass hero` | Hero of South Indian mass cinema: open shirt, folded lungi, shades | india south hero action strong proud cool |
 | `student` | Boy in a red hoodie, cap and glasses | everyday young city modern friendly |
 | `manager` | Capable woman with a bun and a teal polo | everyday job office modern calm woman |
 | `shopkeeper` | Tea seller with a turban, apron and moustache | india village city job food friendly |
@@ -61,7 +66,7 @@ Use one with `role('wizard', { at: [0, 0] })`. Pictures: `docs/characters-3d.jpg
 | `alien` | Little green alien with springy feelers | space future cute curious nonhuman |
 | `ghost` | Floating white ghost | spooky night comedy nonhuman magic |
 
-## Things to wear (113)
+## Things to wear (119)
 
 Use one with `wear: [{ style: 'scarf', color: '#c23b32' }]`. One piece fits in each slot. Pictures: `docs/wardrobe-1.jpg` to `docs/wardrobe-3.jpg`.
 
@@ -136,6 +141,8 @@ Use one with `wear: [{ style: 'scarf', color: '#c23b32' }]`. One piece fits in e
 - `scrubs`: Medical scrubs. *hospital job*
 - `leotard`: Ballet top with a tutu. *dance stage*
 - `ninja suit`: Dark crossed jacket and gathered trousers. *ninja japan night warrior history*
+- `bare chest`: No shirt: only the skin. *india sport summer warrior akhara*
+- `open shirt`: Shirt worn open over a white vest, sleeves rolled up. *everyday mass action hero modern*
 - Also: `plain` `hoodie` `polo` `shirt` `suit` `vest` `stripes` `apron` `kurta` `labcoat` `armor` `uniform` `overalls` `jacket` `sash`
 
 ### Slot: over
@@ -168,6 +175,9 @@ Use one with `wear: [{ style: 'scarf', color: '#c23b32' }]`. One piece fits in e
 - `skirt`: Pleated skirt. Option: length. *school everyday*
 - `dhoti`: Wrapped white cloth, full to the shin. *india village history*
 - `lungi`: Checked cloth wrapped to the ankle. *india village summer sea*
+- `langot`: Wrestler's loincloth of the akhara, tied tight round the hips. *india sport akhara wrestling history*
+- `tied mundu`: White cloth tied short for the kalari, with a broad red band round the waist. *india kerala warrior history sport*
+- `folded lungi`: Lungi or mundu folded up to the knee and tucked in at the waist: ready for a fight. *india south village mass action*
 
 ### Slot: back
 
@@ -179,6 +189,7 @@ Use one with `wear: [{ style: 'scarf', color: '#c23b32' }]`. One piece fits in e
 ### Slot: hands
 
 - `gloves`: Gloves with a cuff. *stage winter*
+- `boxing gloves`: Big padded gloves with a white cuff. *sport fight*
 
 ### Slot: wrist
 

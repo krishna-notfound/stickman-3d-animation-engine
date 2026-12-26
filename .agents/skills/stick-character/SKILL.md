@@ -17,7 +17,7 @@ Run commands from the folder with `package.json`. If `node_modules` is missing, 
 | Clothes that do not exist; dressing, carrying clothes | `character-clothes` | `wearables.md`, `acting.md` |
 | Somebody does something: a scene, a gag, a dialogue | `character-acting` | `acting.md` |
 | Animals, riding, leading, a herd | `character-animals` | `animals.md`, `animal-kinds.md` |
-| A fight, weapons worn and drawn, ninjas, shots, on horseback, sparks and fire | `character-fights` | `fights.md`, `weapons.md`, `shots.md`, `mounted.md` |
+| A fight, weapons worn and drawn, ninjas, shots, on horseback, sparks and fire | `character-fights` | `fights.md`, `arts.md`, `weapons.md`, `shots.md`, `mounted.md` |
 | A robot, a monster, new faces, walks, moves | `character-custom` | `custom.md` |
 | Something looks wrong, or before you say "done" | `character-review` | |
 | The engine itself has to change | `engine-change` | |

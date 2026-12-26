@@ -52,6 +52,25 @@ fight(a, b, { from: 0, place: { walls: [{ at: [3, 0, 0], facing: [-1, 0, 0] }], 
 
 `facing` points out of the wall. Draw the wall and the table yourself, and break the table on the frame of the `crash` hit.
 
+## Levels: how good somebody is
+
+```ts
+const old = role('elder', { at: [-1, 0], facing: FACE.right });                                  // ready people bring their level along
+const boy = role('thief', { at: [1, 0], facing: FACE.left, look: fighter('boxing', 'basic') });  // or say it
+const f = fight(old, boy, { from: 20, seconds: 14, stakes: 'friendly', seed: 3 });
+fight(a, b, { from: 20, seconds: 12, fighters: ['master karate', 'basic'] });                    // for this fight only
+ROLES.hero.extend(fighter(['karate', 'boxing'], 'expert')).extend(powers('fire'))                // arts and powers, mixed
+```
+
+- **Level:** `beginner basic trained expert master legend godlike`. **Arts:** `street boxing karate taekwondo judo tiger crane monkey drunken ninjutsu parkour capoeira wrestling kushti kalaripayattu`, `'wing chun' 'muay thai' 'krav maga'`; with a weapon in `weapons`: `sword silambam gatka`.
+- **How one sees it, in every art:** beginner: arms before the face, falls after his own fist. basic: chin out, wide swings. trained: wide and deep, holds the end of each blow. expert: hops, front hand low, dives under the line and is gone. master: narrow and upright, one hand behind the back, stands still while the other one falls. legend: dangling arms. godlike: both hands behind the back. Give each one still second before the first blow.
+- `stakes`: `friendly` (ends with a hand), `serious`, `deadly` (somebody may not get up). Never blood.
+- `pattern`: `duel equals lesson calm trap hunt underdog`, `'cat and mouse' 'one blow' 'too strong'`; left out, one is found. The weaker one wins: `winner: 'b', because: 'habit'` (or `pride tired help`).
+- `mob(hero, foes, { from: 0, seconds: 14, fighters: { hero: 'expert', foes: ['basic', 'trained'] } })`: he is hit, and can lose. `f.winner` says who won, `f.why` who thought what at each blow.
+- Without any of these words a fight is what it always was.
+- The words of every art, and who suits whom: `arts.md`. Taking a weapon away: `weapons.md`.
+- Copy: `src/examples/OldMaster.tsx`.
+
 ## 3. One against many
 
 ```ts

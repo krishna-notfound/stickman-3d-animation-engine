@@ -8,14 +8,14 @@ let failed = 0;
 const check = (name: string, ok: boolean, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : `: ${detail}`}`); };
 const DIR = '.claude/skills/stick-character/references';
 /** Whole guides. Of the guide for acting only the part that stands by itself: the others go on from what was written before them. */
-const PART: Record<string, RegExp> = { [`${DIR}/acting.md`]: /insideOf/ };
-const GUIDES = [`${DIR}/acting.md`, `${DIR}/weapons.md`, `${DIR}/shots.md`, '.claude/skills/character-fights/SKILL.md'];
+const PART: Record<string, RegExp> = { [`${DIR}/acting.md`]: /insideOf/, [`${DIR}/fights.md`]: /fighter\(/ };
+const GUIDES = [`${DIR}/acting.md`, `${DIR}/fights.md`, `${DIR}/arts.md`, `${DIR}/weapons.md`, `${DIR}/shots.md`, '.claude/skills/character-fights/SKILL.md'];
 const blocks = GUIDES.flatMap((file) => {
   const text = fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
   const line = (at: number) => text.slice(0, at).split('\n').length;
   const whole = [...text.matchAll(/```tsx?\n([\s\S]*?)```/g)].map((m) => ({ at: `${path.basename(file)} line ${line(m.index)}`, code: m[1] }));
   // Short calls inside the text and the tables.
-  const inline = [...text.replace(/```[\s\S]*?```/g, (m) => m.replace(/[^\n]/g, ' ')).matchAll(/`((?:shot|target|takeHit|hitThing|fight|mob|role)\([^`]*\))`/g)].filter((m) => !/\.\.\.|\(\)$/.test(m[1])).map((m) => ({ at: `${path.basename(file)} line ${line(m.index)}: ${m[1].slice(0, 40)}`, code: `${m[1]};` }));
+  const inline = [...text.replace(/```[\s\S]*?```/g, (m) => m.replace(/[^\n]/g, ' ')).matchAll(/`((?:shot|target|takeHit|hitThing|fight|mob|role|defineArt)\([^`]*\))`/g)].filter((m) => !/\.\.\.|\(\)$/.test(m[1])).map((m) => ({ at: `${path.basename(file)} line ${line(m.index)}: ${m[1].slice(0, 40)}`, code: `${m[1]};` }));
   return PART[file] ? whole.filter((b) => PART[file].test(b.code)) : [...whole, ...inline];
 });
 check('the guides have code', blocks.length > 12, `${blocks.length} blocks`);
@@ -32,7 +32,7 @@ const room = (code: string, jsx: boolean) => `{ ${PEOPLE}\n void [a, b, foe, her
 // ---- against the types
 const file = path.resolve('src/examples/__guides.tsx').replaceAll('\\', '/');
 const parts = blocks.map((b) => room(b.code, true));
-const head = `import React from 'react';\nimport * as E from '../engine';\nimport { usePlay } from '../demo/Stage';\nconst { ${['role', 'actor', 'ROLES', 'FACE', 'target', 'shot', 'scare', 'takeHit', 'hitThing', 'fight', 'mob', 'defineWeapon', 'cabin', 'insideOf', 'roomOf', 'stoodAt', 'Figure', 'Weapons', 'FightEffects', 'Shots', 'Struck'].join(', ')} } = E;\nconst MyDoor: React.FC = () => null;\nvoid [React, usePlay, actor, ROLES, shot, scare, takeHit, hitThing, fight, mob, defineWeapon, cabin, insideOf, roomOf, stoodAt, Figure, Weapons, FightEffects, Shots, Struck, MyDoor];\n`;
+const head = `import React from 'react';\nimport * as E from '../engine';\nimport { usePlay } from '../demo/Stage';\nconst { ${['role', 'actor', 'ROLES', 'FACE', 'target', 'shot', 'scare', 'takeHit', 'hitThing', 'fight', 'mob', 'fighter', 'powers', 'freerun', 'defineArt', 'defineWeapon', 'cabin', 'insideOf', 'roomOf', 'stoodAt', 'Figure', 'Weapons', 'FightEffects', 'Shots', 'Struck'].join(', ')} } = E;\nconst MyDoor: React.FC = () => null;\nvoid [React, usePlay, actor, ROLES, shot, scare, takeHit, hitThing, fight, mob, defineWeapon, cabin, insideOf, roomOf, stoodAt, Figure, Weapons, FightEffects, Shots, Struck, MyDoor];\n`;
 const source = head + parts.join('\n');
 const { options } = ts.parseJsonConfigFileContent(ts.readConfigFile('tsconfig.json', ts.sys.readFile).config, ts.sys, '.');
 const host = ts.createCompilerHost(options);
@@ -53,7 +53,7 @@ blocks.forEach((b, i) => {
 
 // ---- and run
 const names: Record<string, unknown> = { usePlay: <T,>(fn: () => T) => fn() };
-for (const m of ['actor', 'presets/roles', 'design', 'fight/script', 'fight/mob', 'fight/blades/weapons', 'fight/shots/shot', 'fight/shots/target', 'fight/shots/react', 'room', 'inside']) Object.assign(names, await import(`../src/engine/${m}.ts`));
+for (const m of ['actor', 'presets/roles', 'design', 'fight/script', 'fight/mob', 'fight/skill/profile', 'fight/skill/arts', 'fight/arts/freerun', 'fight/blades/weapons', 'fight/shots/shot', 'fight/shots/target', 'fight/shots/react', 'room', 'inside']) Object.assign(names, await import(`../src/engine/${m}.ts`));
 for (const b of blocks) {
   let error = '';
   const heard: { problems: string[] }[] = [];
@@ -62,4 +62,23 @@ for (const b of blocks) {
   error ||= heard.flatMap((a) => a.problems).join(' | ');
   check(`${b.at}: runs, and nobody gets orders that do not fit`, !error, error.slice(0, 300));
 }
+// ---- every beat in the tables of the arts and of the weapons: played in its art, with its weapon
+const rows = ['arts.md', 'weapons.md'].flatMap((g) => fs.readFileSync(`${DIR}/${g}`, 'utf8').replaceAll('\r\n', '\n').split('\n').filter((l) => /^\| .*`[ab] [a-z]/.test(l)).map((l) => ({ g, l })));
+let played = 0; const bad: string[] = [];
+for (const { g, l } of rows) {
+  const cells = l.split('|').map((c) => c.trim());
+  const art = g === 'arts.md' ? cells[1].split(',')[0] : undefined;
+  const named = l.match(/weapons: \['([^']+)'/)?.[1];
+  const against = art ? undefined : ['dagger', 'sword', 'stick', 'staff'].find((w) => cells[2].includes(w)) ?? 'sword';
+  for (const [, beat] of l.matchAll(/`([ab] [^`]+)`/g)) {
+    const [p, q] = [names.role as (n: string, o: object) => { problems: string[] }].flatMap((r) => [r('athlete', { at: [-1.2, 0], facing: Math.PI / 2, seed: 1 }), r('thief', { at: [1.2, 0], facing: -Math.PI / 2, seed: 2 })]);
+    try {
+      const f = (names.fight as (...o: unknown[]) => { script: string[] })(p, q, { from: 4, beats: [beat], ...(art ? { fighters: [`trained ${art}`, 'trained'] } : {}), ...(named ? { weapons: [named, null] } : against ? { weapons: [null, against] } : {}) });
+      const said = (t: string) => t.replace(/[!?]/g, '').replace(/ > /g, ' ').trim(); played++;
+      if (!said(f.script[0]).startsWith(said(beat))) bad.push(`${beat} becomes ${f.script[0]}`);
+      if (p.problems.length + q.problems.length) bad.push(`${beat}: ${[...p.problems, ...q.problems][0]}`);
+    } catch (e) { bad.push(`${beat}: ${(e as Error).message.slice(0, 120)}`); }
+  }
+}
+check(`${played} beats in the tables can be played as they are written`, played > 80 && !bad.length, bad.join('\n      '));
 process.exit(failed ? 1 : 0);

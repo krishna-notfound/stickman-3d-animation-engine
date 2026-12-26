@@ -11,7 +11,7 @@ This project draws and moves cartoon characters: people, animals, fights, clothe
 | New clothes, hats, things to wear; putting on, taking off, carrying clothes | `character-clothes` |
 | Somebody walks, talks, reacts, gives, falls, dances | `character-acting` |
 | Horses, dogs, elephants, birds; riding, leading, herds | `character-animals` |
-| A fight: fists, swords worn and drawn, ninjas, shots, a hero against many, on horseback | `character-fights` |
+| A fight: fists, 21 fighting arts, masters and beginners, swords worn, drawn and taken away, ninjas, shots, a hero against many, on horseback | `character-fights` |
 | A robot, a monster, new faces, walks or moves | `character-custom` |
 | "Check it", "it looks wrong", "make it better" | `character-review` |
 | A change of the engine itself, a pull request | `engine-change` |

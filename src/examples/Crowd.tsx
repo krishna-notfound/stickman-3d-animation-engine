@@ -4,11 +4,14 @@ import { useCurrentFrame } from 'remotion';
 import { Figure, FigureSettings, role, ROLES, seeded, type FigureStyle, type RoleName } from '../engine';
 import { Stage, usePlay } from '../demo/Stage';
 
+/** Not in this crowd: they came to the library later, and with them everybody would stand somewhere else. */
+const AWAY: RoleName[] = ['pehlwan', 'kalari fighter', 'silambam fighter', 'gatka player', 'mass hero'];
+
 export const Crowd: React.FC<{ count?: number; style?: FigureStyle }> = ({ count = 30, style = '3d' }) => {
   const f = useCurrentFrame();
   const people = usePlay(() => {
     const r = seeded(7);
-    const names = (Object.keys(ROLES) as RoleName[]).filter((n) => n !== 'dancer');
+    const names = (Object.keys(ROLES) as RoleName[]).filter((n) => n !== 'dancer' && !AWAY.includes(n));
     const star = role('dancer', { at: [0, 1.3], facing: 0, seed: 1 }).dance(0, 200, { style: 'bhangra' }).face('happy', -5, 0);
     const crowd = Array.from({ length: count - 1 }, (_, i) => {
       const row = Math.floor(i / 8);

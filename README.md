@@ -52,11 +52,12 @@ wizard.face('happy', pick.end).dance(pick.end + 10, 200);
 - **Two styles from one script.** Flat ink cards or solid figures with outlines, soft shading and real shadows.
 - **Feet that never slide.** Steps are planned first, and the body travels over them.
 - **Real contact.** Hands land on objects, on each other and on the beat, on an exact frame.
-- **52 ready characters and 113 things to wear**, all recolourable, on any body.
+- **57 ready characters and 119 things to wear**, all recolourable, on any body.
 - **Make your own** clothes, hair, faces, animals, robots, walks and moves, without touching the engine.
 - **Characters with a nature.** Each has a walk, a resting face, energy and habits. Build families of them with classes.
 - **56 kinds of animals** with their own gaits, faces and gear. Ride them, lead them, pet them, feed them.
-- **Fights that write themselves.** Boxing, martial arts, throws, heroes, one against many, 28 weapons, jousts on horseback: every blow lands on an exact frame. Cartoon fights: nobody bleeds.
+- **Fights that write themselves.** 21 fighting arts at seven levels, heroes, one against many, 35 weapons, jousts on horseback: every blow lands on an exact frame. Cartoon fights: nobody bleeds.
+- **Anybody against anybody.** Art and level are pieces of a design like a hat: a grandmother can be a legend of the tiger style, and one sees it before the first blow.
 - **Weapons that are worn.** One line in the design hangs a sword, bow or revolver on the body, with scabbard and strap. It is drawn along its line and put back the same way.
 - **Shots with an answer.** Guns, arrows, thrown stars and knives leave a mark in wood, glass or metal, and people react.
 - **Clothes as real cloth** in the hands: held up, shaken, put on one arm after the other.
@@ -83,7 +84,7 @@ No Node on your computer yet? `setup.cmd` on Windows, `bash setup.sh` on Mac and
 | `npm run shot -- Baker` | Full-size picture: four angles, both styles, five faces |
 | `npm run look -- Greeting` | The whole performance in one picture |
 | `npm run look -- Greeting 40 60` | Every frame from 40 to 60 |
-| `npm run check` and `npm test` | Checks the types and more than 900 rules of movement, contact and drawing |
+| `npm run check` and `npm test` | Checks the types and more than 1300 rules of movement, contact and drawing |
 
 ### Examples
 
@@ -97,9 +98,12 @@ No Node on your computer yet? `setup.cmd` on Windows, `bash setup.sh` on Mac and
 | [`Crowd`](src/examples/Crowd.tsx) | Thirty characters at once |
 | [`TwoStyles`](src/examples/TwoStyles.tsx) | One performance in 2D and 3D, side by side |
 | [`Duel`](src/examples/Duel.tsx) | A fight written as nine lines of plain words |
+| [`OldMaster`](src/examples/OldMaster.tsx) | A grandmother who is a legend teaches a viking |
 | [`SwordDuel`](src/examples/SwordDuel.tsx) | Twenty seconds with swords: blades lock, one is lost, a stick has to do |
+| [`SwordTaken`](src/examples/SwordTaken.tsx) | Empty hands take a sword away, and give it back |
 | [`StaffAgainstFour`](src/examples/StaffAgainstFour.tsx) | A monk with a staff against four armed men |
 | [`Ninja`](src/examples/Ninja.tsx) | Throwing stars, two swords at the hip, and a ninja who is gone in smoke |
+| [`Shadow`](src/examples/Shadow.tsx) | Two guards at night, and somebody whom nobody hears |
 | [`QuickDraw`](src/examples/QuickDraw.tsx) | Shots into a board and through a hat; everybody reacts, nobody is hurt |
 | [`MassFight`](src/examples/MassFight.tsx) | One against five, written by the engine |
 | [`Ride`](src/examples/Ride.tsx) | A rider mounts, trots and gallops past a herd |
@@ -111,7 +115,7 @@ No Node on your computer yet? `setup.cmd` on Windows, `bash setup.sh` on Mac and
 
 ### Pick a ready one
 
-![All 52 characters](docs/characters-3d.jpg)
+![All 57 characters](docs/characters-3d.jpg)
 
 ```ts
 role('grandmother', { at: [0, 0] })   // the look, and how she walks, rests and reacts
@@ -267,6 +271,23 @@ mob(hero, foes, { from: 0, seconds: 14, finish: 'ground punch' });
 
 Distance, footwork, contact, falling and getting up are looked after. You get back every hit with its frame, place, direction and power, for sparks, sound and camera.
 
+### Arts, levels, and anybody against anybody
+
+An **art** is how somebody moves, a **level** how good they are. Both go on any body, and every art works at every level against every other one.
+
+```ts
+const oma = role('grandmother', { look: fighter('tiger', 'legend'), at: [-1.2, 0], facing: FACE.right });
+const nils = role('viking', { look: fighter('street', 'basic'), at: [1.2, 0], facing: FACE.left });
+fight(oma, nils, { from: 10, seconds: 13, stakes: 'friendly', pattern: 'lesson' });      // the engine writes it
+fight(a, b, { from: 10, fighters: ['karate master', 'drunken expert'] });                // for this fight only
+```
+
+![Each art twice: how one stands in it, and one of its blows](docs/fight-arts.jpg)
+
+`beginner` `basic` `trained` `expert` `master` `legend` `godlike`: seen in how they stand, how they strike and how little they move when a fist comes ([all seven side by side](docs/fight-levels.jpg)). Ten patterns say what the fight tells, such as `lesson`, `trap`, `underdog`. Arts can be mixed, and your own is a few lines with `defineArt`: [arts and their words](.claude/skills/stick-character/references/arts.md)
+
+### Weapons
+
 With weapons, and with sparks, dust and trails:
 
 ```tsx
@@ -277,6 +298,8 @@ const duel = fight(a, b, { from: 4, weapons: ['katana', 'talwar'], beats: ['b cu
 ```
 
 ![Fights with weapons, and weapons worn on the body, in 2D and in 3D](docs/weapons.jpg)
+
+Empty hands can take them away: `'b overhead cut > a takes the sword'`, `'a hands it back'` ([five ways](docs/weapons-taken.jpg)).
 
 Weapons are worn, drawn and put away:
 
@@ -318,7 +341,7 @@ const m = joust({ who: knight, on: white }, { who: king, on: black }, { from: 4,
 
 `joust` `mountedDuel` `charge` `archers` `against` `jumpOffAndFight`
 
-Full reference: [fights](.claude/skills/stick-character/references/fights.md), [weapons, ninjas and effects](.claude/skills/stick-character/references/weapons.md), [shots and hits](.claude/skills/stick-character/references/shots.md), [on horseback](.claude/skills/stick-character/references/mounted.md)
+Full reference: [fights](.claude/skills/stick-character/references/fights.md), [arts and levels](.claude/skills/stick-character/references/arts.md), [weapons, ninjas and effects](.claude/skills/stick-character/references/weapons.md), [shots and hits](.claude/skills/stick-character/references/shots.md), [on horseback](.claude/skills/stick-character/references/mounted.md)
 
 ## 2D or 3D
 

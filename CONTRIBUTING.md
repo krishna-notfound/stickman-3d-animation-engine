@@ -18,6 +18,7 @@ npm test                # a few minutes; npm test -- animals runs one part
 | A piece of clothing | `src/engine/wardrobe.ts` | [wearables](.claude/skills/stick-character/references/wearables.md) |
 | A character | `src/engine/presets/roles.ts` | [characters](.claude/skills/stick-character/references/characters.md) |
 | An animal, a coat, some gear | `src/engine/animals/kinds/` | [kinds](.claude/skills/stick-character/references/animal-kinds.md) |
+| A fighting art, a level | `src/engine/fight/arts/boxing.ts`, `src/engine/fight/skill/levels.ts` | [arts](.claude/skills/stick-character/references/arts.md) |
 | A blow, an answer, a weapon | `src/engine/fight/` | [fights](.claude/skills/stick-character/references/fights.md), [weapons](.claude/skills/stick-character/references/weapons.md) |
 | A walk, a face, a move | `src/engine/actor.ts` | [custom parts](.claude/skills/stick-character/references/custom.md) |
 

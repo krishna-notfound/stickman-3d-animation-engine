@@ -8,7 +8,7 @@ import { actor, type Actor, type Side } from '../src/engine/actor.ts';
 import { armInFront, cameraView, cardOffset, heldBehind, heldOffset } from '../src/engine/draw.ts';
 import { add, dist, dot, mul, norm, sub, type Vec3 } from '../src/engine/math.ts';
 
-const dir = 'out/test-held-layer';
+const dir = 'build/test-held-layer';
 fs.mkdirSync(dir, { recursive: true });
 await (await import('esbuild')).build({ stdin: { contents: "export * from './src/engine/hands'; export { StageContext } from './src/engine/Character';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', packages: 'external', outfile: `${dir}/m.mjs`, logLevel: 'error', jsx: 'automatic' });
 const H = await import(new URL(`../${dir}/m.mjs`, import.meta.url).href);
