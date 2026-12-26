@@ -6,19 +6,19 @@
 </p>
 
 <p align="center">
-  <img src="docs/previews/TwoStyles.gif" width="62%" alt="The same tea seller walks in, drinks and points, on the left as a flat ink drawing and on the right as a solid 3D figure">
+  <img src="https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/previews/TwoStyles.gif" width="62%" alt="The same tea seller walks in, drinks and points, on the left as a flat ink drawing and on the right as a solid 3D figure">
 </p>
 <p align="center">
-  <img src="docs/previews/Crowd.gif" width="49%" alt="A crowd of thirty different characters dancing and clapping">
-  <img src="docs/previews/Family.gif" width="37%" alt="A nervous rookie runs in, everyone salutes, and the chief flies off on wings">
+  <img src="https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/previews/Crowd.gif" width="49%" alt="A crowd of thirty different characters dancing and clapping">
+  <img src="https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/previews/Family.gif" width="37%" alt="A nervous rookie runs in, everyone salutes, and the chief flies off on wings">
 </p>
 <p align="center">
-  <img src="docs/previews/SwordDuel.gif" width="49%" alt="Two swordsmen: blades meet, sparks fly, one sword is knocked away">
-  <img src="docs/previews/Cavalry.gif" width="49%" alt="A joust: two riders meet at a gallop, a lance breaks, and the king flies out of the saddle, unhurt">
+  <img src="https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/previews/SwordDuel.gif" width="49%" alt="Two swordsmen: blades meet, sparks fly, one sword is knocked away">
+  <img src="https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/previews/Cavalry.gif" width="49%" alt="A joust: two riders meet at a gallop, a lance breaks, and the king flies out of the saddle, unhurt">
 </p>
 <p align="center">
-  <img src="docs/previews/Ride.gif" width="49%" alt="A cowboy mounts his horse and rides off past grazing cows">
-  <img src="docs/previews/Dressing.gif" width="37%" alt="A jacket is held up and goes on, one arm after the other">
+  <img src="https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/previews/Ride.gif" width="49%" alt="A cowboy mounts his horse and rides off past grazing cows">
+  <img src="https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/previews/Dressing.gif" width="37%" alt="A jacket is held up and goes on, one arm after the other">
 </p>
 
 <p align="center">
@@ -39,6 +39,9 @@
 You write what the characters do. The engine works out the footsteps, balance, reaching, eye movement, cloth, drawing and shadows.
 
 ```tsx
+import { Figure, FACE, role } from 'stickman-3d-animation-engine';
+
+const coin = [0.4, 0.02, 0.1];
 const wizard = role('wizard', { at: [-1.5, 0], facing: FACE.right });
 const there = wizard.walkTo(wizard.standNear(coin, 0), 0);   // walks over, feet planted
 const pick = wizard.pickUp(coin, there + 6);                 // bends exactly as far as needed
@@ -51,6 +54,9 @@ wizard.face('happy', pick.end).dance(pick.end + 10, 200);
 
 - **Two styles from one script.** Flat ink cards or solid figures with outlines, soft shading and real shadows.
 - **Feet that never slide.** Steps are planned first, and the body travels over them.
+- **Walks with weight.** Thirteen ways to walk, from a stroll to a march. Everybody has a rhythm of their own, or a troop walks in step.
+- **One event, many answers.** `reactTo` lets one duck, one freeze and a child run to its grandfather, each in their own time.
+- **People in rooms.** They sit down between neighbours, squeeze past, open doors and drawers, climb ladders, and their necks bend like a neck.
 - **Real contact.** Hands land on objects, on each other and on the beat, on an exact frame.
 - **57 ready characters and 119 things to wear**, all recolourable, on any body.
 - **Make your own** clothes, hair, faces, animals, robots, walks and moves, without touching the engine.
@@ -64,6 +70,14 @@ wizard.face('happy', pick.end).dance(pick.end + 10, 200);
 - **Every frame depends only on its number**, so frames can be drawn in any order and in parallel.
 
 ## Quick start
+
+**In your own project:** one command, Three.js and React come with it. The first scene is in [use it in your project](#use-it-in-your-project).
+
+```bash
+npm install stickman-3d-animation-engine
+```
+
+**With all examples, picture tools and guides:**
 
 ```bash
 git clone https://github.com/krishna-notfound/stickman-3d-animation-engine.git
@@ -116,7 +130,7 @@ No Node on your computer yet? `setup.cmd` on Windows, `bash setup.sh` on Mac and
 
 ### Pick a ready one
 
-![All 57 characters](docs/characters-3d.jpg)
+![All 57 characters](https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/characters-3d.jpg)
 
 ```ts
 role('grandmother', { at: [0, 0] })   // the look, and how she walks, rests and reacts
@@ -175,7 +189,7 @@ More: [classes and traits](.claude/skills/stick-character/references/classes.md)
 
 ## Clothes
 
-![Part of the wardrobe](docs/wardrobe-1.jpg)
+![Part of the wardrobe](https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/wardrobe-1.jpg)
 
 [More: page 2](docs/wardrobe-2.jpg) · [page 3](docs/wardrobe-3.jpg) · [all in 2D](docs/wardrobe-2d.jpg)
 
@@ -196,8 +210,8 @@ defineWearable('postman jacket', {
 ```
 
 <p align="center">
-  <img src="docs/previews/OwnCharacter.gif" width="36%" alt="A detective, a postman in a new jacket who turns round, and a wizard in a red robe">
-  <img src="docs/previews/Invented.gif" width="44%" alt="A green one-eyed creature levitates while a robot with a screen face watches">
+  <img src="https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/previews/OwnCharacter.gif" width="36%" alt="A detective, a postman in a new jacket who turns round, and a wizard in a red robe">
+  <img src="https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/previews/Invented.gif" width="44%" alt="A green one-eyed creature levitates while a robot with a screen face watches">
 </p>
 
 ### In the hands, and on
@@ -210,7 +224,7 @@ const up = jacket.holdUp(20);
 jacket.putOn(up.end + 12);
 ```
 
-![A jacket is held up and put on arm by arm, while a blanket is shaken out and laid over an arm](docs/held-clothes.jpg)
+![A jacket is held up and put on arm by arm, while a blanket is shaken out and laid over an arm](https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/held-clothes.jpg)
 
 `holdUp` `putOn` `takeOff` `shake` `throwOver` `foldOver` `hangOn` `lower` `drop`, for jackets, coats, shirts, scarves, hats, helmets, towels and blankets.
 
@@ -228,7 +242,7 @@ const toss = a.throwAt(b, 110);                   // A throws something
 b.receive(toss);                                  // B catches it
 ```
 
-![Some of the actions](docs/actions.jpg)
+![Some of the actions](https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/actions.jpg)
 
 `walkTo` `turnTo` `climb` `jump` `sit` `dance` `fallOver` `lieDown` `sleep` · `lookAt` `face` `talk` · `nod` `shakeHead` `shrug` `wave` `startle` `laugh` `cry` `clap` `bow` `point` `think` `type` `idle` · `pickUp` `liftUp` `putDown` `carry` `strike` `throwAt` `receive` `drink` `push` · `give` `highFive` `hug`
 
@@ -247,11 +261,11 @@ const dog = animal('dog'); dog.bark(20, 2);
 herd('cow', 8, { at: [-8, -4], to: [8, -4] }); // each one moves differently
 ```
 
-![56 kinds, from horse and elephant to parrot and mouse](docs/animals-2d.jpg)
+![56 kinds, from horse and elephant to parrot and mouse](https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/animals-2d.jpg)
 
 Planned footsteps in the right order for walk, trot, canter, gallop and more. Eight moods. Saddles, garlands, howdahs, harness. `ride` `lead` `pet` `brush` `feed` `milk` `hug` `fetch`, and a bird that lands on a hand.
 
-![Getting on, trot, canter and gallop](docs/riding.jpg)
+![Getting on, trot, canter and gallop](https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/riding.jpg)
 
 Your own kind is a few lines with `extend`, `mixAnimals` or `defineAnimal`. Full reference: [animals](.claude/skills/stick-character/references/animals.md), [kinds, coats and gear](.claude/skills/stick-character/references/animal-kinds.md)
 
@@ -268,7 +282,7 @@ fight(a, b, { from: 20, beats: ['a jab > b blocks', 'b hook > a ducks', 'a upper
 mob(hero, foes, { from: 0, seconds: 14, finish: 'ground punch' });
 ```
 
-![A hero against five, in 2D and in 3D](docs/fights.jpg)
+![A hero against five, in 2D and in 3D](https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/fights.jpg)
 
 Distance, footwork, contact, falling and getting up are looked after. You get back every hit with its frame, place, direction and power, for sparks, sound and camera.
 
@@ -283,7 +297,7 @@ fight(oma, nils, { from: 10, seconds: 13, stakes: 'friendly', pattern: 'lesson' 
 fight(a, b, { from: 10, fighters: ['karate master', 'drunken expert'] });                // for this fight only
 ```
 
-![Each art twice: how one stands in it, and one of its blows](docs/fight-arts.jpg)
+![Each art twice: how one stands in it, and one of its blows](https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/fight-arts.jpg)
 
 `beginner` `basic` `trained` `expert` `master` `legend` `godlike`: seen in how they stand, how they strike and how little they move when a fist comes ([all seven side by side](docs/fight-levels.jpg)). Ten patterns say what the fight tells, such as `lesson`, `trap`, `underdog`. Arts can be mixed, and your own is a few lines with `defineArt`: [arts and their words](.claude/skills/stick-character/references/arts.md)
 
@@ -298,7 +312,7 @@ const duel = fight(a, b, { from: 4, weapons: ['katana', 'talwar'], beats: ['b cu
 <FightEffects of={duel} frame={f} />
 ```
 
-![Fights with weapons, and weapons worn on the body, in 2D and in 3D](docs/weapons.jpg)
+![Fights with weapons, and weapons worn on the body, in 2D and in 3D](https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/weapons.jpg)
 
 Empty hands can take them away: `'b overhead cut > a takes the sword'`, `'a hands it back'` ([five ways](docs/weapons-taken.jpg)).
 
@@ -319,7 +333,7 @@ const stars = shinobi.throwsStars([1.6, 1.1, -0.5], there + 8, { count: 3 });
 shinobi.vanishes(stars[2].hit + 20);
 ```
 
-![Four ninjas, a star in the air, a sword drawn from the back, and a ball of smoke](docs/ninja.jpg)
+![Four ninjas, a star in the air, a sword drawn from the back, and a ball of smoke](https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/ninja.jpg)
 
 Shots hit something, a mark stays, and people react:
 
@@ -331,7 +345,7 @@ const fire = [shot({ from: sheriff, to: board, at: 40, times: 3, every: 12, spre
 <Shots of={fire} frame={f} />
 ```
 
-![A revolver out of its holster, holes in wood, and a hat that flies off](docs/shots.jpg)
+![A revolver out of its holster, holes in wood, and a hat that flies off](https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/shots.jpg)
 
 On horseback, on camels and on elephants:
 
@@ -363,7 +377,7 @@ actor({ look, style: '3d' })
 
 `art` also sets outline colour, shading, limb thickness, and the colours of arms, legs, hands and feet.
 
-![Eight angles in 3D](docs/turnaround.jpg)
+![Eight angles in 3D](https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/turnaround.jpg)
 
 ## Use it in your project
 
