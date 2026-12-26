@@ -12,7 +12,7 @@ import { sheet, type Row } from './sheet.ts';
 const args = process.argv.slice(2);
 const opt = (n: string, d: string) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args.splice(i, 2)[1]; };
 const at = opt('at', '-14,-9,-5,-2,0,2,5,10,18,28').split(',').map(Number);
-const file = opt('file', 'D:/caches/tmp/asia-moves.jpg');
+const file = opt('file', 'out/fight/moves.jpg');
 const level = opt('level', '');
 const who = opt('who', '');
 const cell = opt('cell', '240,190').split(',').map(Number) as [number, number];

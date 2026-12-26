@@ -1,6 +1,7 @@
 /** Several fights below each other as plain figures, drawn in Node without a browser: to compare the same moment of different people. */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { Actor } from '../../src/engine/actor.ts';
 import type { Vec3 } from '../../src/engine/math.ts';
@@ -9,7 +10,7 @@ import { filmStrip } from './film-strip.ts';
 export interface Row { actors: Actor[]; frames: number[]; /** Middle of the picture, metres. */ at?: number; points?: (f: number) => Vec3[] }
 export function sheet(file: string, rows: Row[], o: { cell?: [number, number]; wide?: number } = {}): void {
   const cell = o.cell ?? [200, 190];
-  const dir = path.join(process.env.TEMP ?? 'D:/caches/tmp', `sheet-${process.pid}`);
+  const dir = path.join(os.tmpdir(), `sheet-${process.pid}`);
   fs.mkdirSync(dir, { recursive: true });
   const files = rows.map((r, i) => {
     const f = path.join(dir, `${i}.jpg`);
