@@ -1214,10 +1214,12 @@ export class Actor implements Personality {
       const known = s.front === undefined ? this.seatBelow?.(hips, yaw) : undefined;
       const n = forwardOf(s.facing ?? known?.facing ?? yaw);
       const solid = { n, top, edge: dot(n, hips) + (s.front ?? known?.front ?? clamp(s.back - heelRoom(r), 0, b.leg * 0.85)), slide: 0 };
-      for (let i = 0; i < (s.still ? 0 : 4); i++) for (const k of ['L', 'R'] as const) {
+      for (let i = 0; i < 4; i++) for (const k of ['L', 'R'] as const) {
         const hip = this.hipJoint(add(hips, mul(n, solid.slide)), yaw, k);
         solid.slide += slideFor(solid, hip, seatedFoot(solid, hip, this.foot(f, k, 0), r, 9, 1).ankle, r, b.leg, solid.slide);
       }
+      // Who leans on a rest gives a centimetre, no more: the legs of somebody small would grow else.
+      if (s.still) solid.slide = Math.min(solid.slide, 0.006);
       s.solid = solid;
     }
     return { ...s.solid, w: ramp(t, s.t0, s.t0 + s.down) * (1 - ramp(t, s.t1 - s.up, s.t1)), step: ramp(t, s.t0, s.t0 + s.down * 0.6) * (1 - ramp(t, s.t1 - s.up * 0.6, s.t1)) };
