@@ -329,7 +329,7 @@ defineMove('kalajangh', {
 });
 /** Both legs taken, he goes down on the back, and the other one is above him at once: both shoulders on the ground, won. */
 defineMove('chit', {
-  ...STYLE, words: ['pins him', 'both shoulders down', 'pins the shoulders', 'chit kar', 'takes the legs and pins'], needs: 0.17, distance: 0.52, frames: { wind: 14, recover: 80 }, direction: [0, 0.1, 1], power: 0.95, part: 'end', often: 0.9, answers: HELD, contact: (a, b, h) => bodySpot(b, h, dirTo(a, b, h), 0.12),
+  ...STYLE, words: ['both shoulders down', 'pins the shoulders', 'chit kar', 'takes the legs and pins'], needs: 0.17, distance: 0.52, frames: { wind: 14, recover: 80 }, direction: [0, 0.1, 1], power: 0.95, part: 'end', often: 0.9, answers: HELD, contact: (a, b, h) => bodySpot(b, h, dirTo(a, b, h), 0.12),
   perform: (a, b, t, c) => {
     const go = c.hit - 5;
     lunge(a, b, t, c, { wide: 1.2 });

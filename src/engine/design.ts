@@ -91,7 +91,7 @@ export function designProblems(c: DesignChanges): string[] {
   color('beard', c.beard);
   color('skin', c.skin);
   for (const p of c.parts ?? []) one('parts.style', p.style, customNames('part'), 'definePart'), color(`${p.style}.color`, p.color), color(`${p.style}.accent`, p.accent);
-  for (const p of c.wear ?? []) one('wear.style', p.style, wearNames(), 'defineWearable'), color(`${p.style}.color`, p.color), color(`${p.style}.accent`, p.accent);
+  for (const p of c.wear ?? []) if (typeof p !== 'object') bad.push(`wear "${p}" is only a name. Write it as wear: [{ style: "${p}" }]`); else one('wear.style', p.style, wearNames(), 'defineWearable'), color(`${p.style}.color`, p.color), color(`${p.style}.accent`, p.accent);
   for (const k of ['inkColor', 'arms', 'legs', 'hands', 'feet'] as const) if (c.art?.[k]) color(`art.${k}`, c.art[k]);
   for (const kind of ['eyes', 'mouth'] as const) {
     const v = c.face?.[kind];

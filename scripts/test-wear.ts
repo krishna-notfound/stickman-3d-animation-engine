@@ -102,5 +102,7 @@ for (const [weapon, at, o] of [['katana', 'hip', {}], ['katana', 'hip', { as: 'm
   check('broken on purpose: a floating and a buried badge are found', pieceFaults('test floating badge', 'normal')[0]?.what === 'floats' && pieceFaults('test buried badge', 'normal')[0]?.what === 'hidden'); }
 // ---- nothing changes for people who carry nothing
 { const a = new Actor({ look: character({}), seed: 2 }); a.walkTo([2, 0], 0); check('without carry no pose has any of this', a.pose(20).gear === undefined && !a.smokes.length); }
+{ let said = ''; try { character({ wear: ['cap'] } as never); } catch (e) { said = (e as Error).message; }
+  check('a name alone in wear is told how to be written, not turned grey', said.includes('wear: [{ style: "cap" }]'), said); }
 console.log(failed ? `\n${failed} failed` : '\nAll passed');
 process.exit(failed ? 1 : 0);

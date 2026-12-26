@@ -7,7 +7,7 @@ import '../src/engine/fight/all.ts';
 import { FACE } from '../src/engine/actor.ts';
 import { inHand } from '../src/engine/fight/blades/arm.ts';
 import { mob } from '../src/engine/fight/mob.ts';
-import { answerOf, defineAct, defineAnswer, doubles, findAct, moveOf } from '../src/engine/fight/moves.ts';
+import { allMoves, answerOf, defineAct, defineAnswer, doubles, findAct, moveOf } from '../src/engine/fight/moves.ts';
 import { Fighter } from '../src/engine/fight/rig.ts';
 import { defineStance } from '../src/engine/fight/stances.ts';
 import { fight, type Fight } from '../src/engine/fight/script.ts';
@@ -29,6 +29,8 @@ const throws = (go: () => unknown): string => { try { go(); return ''; } catch (
 
 // ---------------------------------------------------------------- 0. every name has one owner
 check('no move, act or art of the engine has the name of another one', !doubles.length, doubles.join(', '));
+{ const both = allMoves().flatMap((m) => (m.words ?? []).filter((w) => findAct(w) && w !== 'picks up').map((w) => `${m.name}: ${w}`));   // 'picks up' is meant twice: a man, or a thing
+  check('no word of a move is taken from an act', !both.length, both.join(', ')); }
 { const say = console.warn; const heard: string[] = []; console.warn = (x: string) => void heard.push(x); defineAct('bows', findAct('bows')!); console.warn = say; check('broken: a name that is taken is said in one line', heard.length === 1 && heard[0].includes("'bows'") && !heard[0].includes('\n')); }
 
 // ---------------------------------------------------------------- 1. nothing old has changed
