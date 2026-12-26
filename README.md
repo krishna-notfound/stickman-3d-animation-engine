@@ -84,7 +84,7 @@ No Node on your computer yet? `setup.cmd` on Windows, `bash setup.sh` on Mac and
 | `npm run shot -- Baker` | Full-size picture: four angles, both styles, five faces |
 | `npm run look -- Greeting` | The whole performance in one picture |
 | `npm run look -- Greeting 40 60` | Every frame from 40 to 60 |
-| `npm run check` and `npm test` | Checks the types and more than 1300 rules of movement, contact and drawing |
+| `npm run check` and `npm test` | Checks the types and more than 1200 rules of movement, contact and drawing |
 
 ### Examples
 
