@@ -57,7 +57,7 @@ wizard.face('happy', pick.end).dance(pick.end + 10, 200);
 - **Characters with a nature.** Each has a walk, a resting face, energy and habits. Build families of them with classes.
 - **56 kinds of animals** with their own gaits, faces and gear. Ride them, lead them, pet them, feed them.
 - **Fights that write themselves.** 21 fighting arts at seven levels, heroes, one against many, 35 weapons, jousts on horseback: every blow lands on an exact frame. Cartoon fights: nobody bleeds.
-- **Anybody against anybody.** Art and level are pieces of a design like a hat: a grandmother can be a legend of the tiger style, and one sees it before the first blow.
+- **Anybody against anybody.** Art and level are pieces of a design like a hat: a grandmother can be a legend of Wing Chun, and one sees it before the first blow.
 - **Weapons that are worn.** One line in the design hangs a sword, bow or revolver on the body, with scabbard and strap. It is drawn along its line and put back the same way.
 - **Shots with an answer.** Guns, arrows, thrown stars and knives leave a mark in wood, glass or metal, and people react.
 - **Clothes as real cloth** in the hands: held up, shaken, put on one arm after the other.
@@ -276,7 +276,7 @@ Distance, footwork, contact, falling and getting up are looked after. You get ba
 An **art** is how somebody moves, a **level** how good they are. Both go on any body, and every art works at every level against every other one.
 
 ```ts
-const oma = role('grandmother', { look: fighter('tiger', 'legend'), at: [-1.2, 0], facing: FACE.right });
+const oma = role('grandmother', { look: fighter('wing chun', 'legend'), at: [-1.2, 0], facing: FACE.right });
 const nils = role('viking', { look: fighter('street', 'basic'), at: [1.2, 0], facing: FACE.left });
 fight(oma, nils, { from: 10, seconds: 13, stakes: 'friendly', pattern: 'lesson' });      // the engine writes it
 fight(a, b, { from: 10, fighters: ['karate master', 'drunken expert'] });                // for this fight only

@@ -1,4 +1,4 @@
-/** OldMaster: anybody can fight anybody. A grandmother who is a legend in the tiger style, and a viking who has never been told. The engine writes the fight; they bow to each other in the end. See it with: npm run look -- OldMaster */
+/** OldMaster: anybody can fight anybody. A grandmother who is a legend of Wing Chun, and a viking who has never been told. The engine writes the fight; they bow to each other in the end. See it with: npm run look -- OldMaster */
 import React from 'react';
 import { useCurrentFrame } from 'remotion';
 import { FACE, fight, FightEffects, fighter, Figure, FigureSettings, role } from '../engine';
@@ -8,7 +8,7 @@ const Play: React.FC = () => {
   const f = useCurrentFrame();
   const { a, b, duel } = usePlay(() => {
     // `fighter(art, level)` is a piece of a design like a hat: it goes on whoever is there.
-    const a = role('grandmother', { look: fighter('tiger', 'legend'), at: [-1.2, 0], facing: FACE.right, seed: 1 });
+    const a = role('grandmother', { look: fighter('wing chun', 'legend'), at: [-1.2, 0], facing: FACE.right, seed: 1 });
     const b = role('viking', { look: fighter('street', 'basic', { temper: 'hot' }), at: [1.2, 0], facing: FACE.left, seed: 2 });
     const duel = fight(a, b, { from: 10, seconds: 13, stakes: 'friendly', pattern: 'lesson', seed: 4 });
     return { a, b, duel };
@@ -27,4 +27,4 @@ const Play: React.FC = () => {
   );
 };
 
-export const demo = { id: 'OldMaster', width: 1280, height: 720, frames: 410, component: Play };
+export const demo = { id: 'OldMaster', width: 1280, height: 720, frames: 450, component: Play };

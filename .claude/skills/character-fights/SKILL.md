@@ -17,7 +17,7 @@ const f = fight(a, b, { style: 'street', from: 20, seconds: 10, winner: 'a', moo
 |---|---|
 | The engine writes the fight | `fight(a, b, { from: 20, style: 'street' })`, also `boxing martial hero mass sword` |
 | You write it | `beats: ['a jab > b blocks', 'b hook > a ducks', 'a uppercut!! > b flies']` |
-| Anybody against anybody | `fighters: ['master karate', 'basic street']`, or in the design: `role('grandmother', { look: fighter('tiger', 'legend') })`: copy `src/examples/OldMaster.tsx` |
+| Anybody against anybody | `fighters: ['master karate', 'basic street']`, or in the design: `role('grandmother', { look: fighter('wing chun', 'legend') })`: copy `src/examples/OldMaster.tsx` |
 | What the fight tells | `stakes: 'friendly'`, `pattern: 'lesson'`; the weaker one wins: `winner: 'b', because: 'habit'` |
 | One against many | `mob(hero, foes, { from: 0, seconds: 14, finish: 'ground punch' })` |
 | Weapons | `weapons: ['katana', 'talwar']`, draw `<Weapons of={f} frame={frame} />` |

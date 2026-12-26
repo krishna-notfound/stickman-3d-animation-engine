@@ -1,11 +1,11 @@
 # The arts, and anybody against anybody
 
-On top of `fights.md`. An **art** is how somebody stands, moves and strikes. A **level** is how good he is. A **pattern** is what the fight tells. The three are free of each other and of the person: a grandmother can be a master of the tiger, a king a beginner.
+On top of `fights.md`. An **art** is how somebody stands, moves and strikes. A **level** is how good he is. A **pattern** is what the fight tells. The three are free of each other and of the person: a grandmother can be a master of Wing Chun, a king a beginner.
 
 ## Copy this
 
 ```ts
-const oma = role('grandmother', { look: fighter('tiger', 'legend'), at: [-1.2, 0], facing: FACE.right, seed: 1 });
+const oma = role('grandmother', { look: fighter('wing chun', 'legend'), at: [-1.2, 0], facing: FACE.right, seed: 1 });
 const nils = role('viking', { look: fighter('street', 'basic'), at: [1.2, 0], facing: FACE.left, seed: 2 });
 const duel = fight(oma, nils, { from: 10, seconds: 13, stakes: 'friendly', pattern: 'lesson', seed: 4 });
 ```
