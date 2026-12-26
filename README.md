@@ -93,6 +93,7 @@ No Node on your computer yet? `setup.cmd` on Windows, `bash setup.sh` on Mac and
 | [`Hello`](src/examples/Hello.tsx) | One character walks in, turns and waves |
 | [`OwnCharacter`](src/examples/OwnCharacter.tsx) | A ready character, a changed one, and a new one in a new jacket |
 | [`Friends`](src/examples/Friends.tsx) | Two characters react, and a gift changes hands |
+| [`Startled`](src/examples/Startled.tsx) | They stroll in, something falls, and everybody answers in their own way |
 | [`Family`](src/examples/Family.tsx) | Classes: a base, two children, a grandchild who can fly |
 | [`Dressing`](src/examples/Dressing.tsx) | A jacket goes on arm by arm, a blanket is shaken out and laid over an arm |
 | [`Crowd`](src/examples/Crowd.tsx) | Thirty characters at once |

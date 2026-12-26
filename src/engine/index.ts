@@ -1,5 +1,8 @@
 export * from './math';
 export * from './actor';
+export { climbBy, climbLadder, ladder, type ClimbOptions, type Ladder } from './climb';
+export { inStep, ownRhythm, type Rhythm } from './rhythm';
+export { duckTo, legsIn, letPass, reachTo, sitDown, slideAlong, squeezeTo, stepBack, stepOver, turnRound, useDoor, useDrawer } from './moves';
 export * from './draw';
 export * from './cast';
 export * from './parts';
@@ -30,6 +33,8 @@ export { insideOf, heldIn } from './inside';
 export { cabin, headIn, headOutline, roomOf, stoodAt, type Box as RoomBox, type Piece as RoomPiece, type Room, type Stood } from './room';
 export { Sculpt, curve, spread, tone } from './solid/sculpt';
 export { skull } from './shape';
+export { defineOccasion, defineReaction, reactionNames, reactTo, type But, type Occasion, type Own, type Reactions } from './reaction';
+export { beyondNeck, humanNeck, keepNeck, NECK_LIMITS, neckOf } from './neck';
 export { Attention, boutsOf, noteBout, watchFights, type Bout, type Matter } from './gaze';
 export * from './fight';
 export * from './animals';

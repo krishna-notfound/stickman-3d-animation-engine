@@ -35,6 +35,15 @@ export function legRadius(look: Look, b: Build): number {
   }
   return r;
 }
+const hems = new WeakMap<object, number>();
+/** How far a skirt, dress or coat stands out from the middle at its hem, in metres. Without one: the waist. */
+export function hemRadius(look: Look, b: Build): number {
+  let r = hems.get(look);
+  if (r === undefined) hems.set(look, (r = Math.max(b.waist, ...wornParts(look, b).filter((w) => w.on === 'body').map((w) => partSculpt(w, b)?.extent().skirt ?? 0))));
+  return r;
+}
+/** How far the cloth stands out from the middle at the height of a hand that hangs, in metres. */
+export const clothBeside = (look: Look, b: Build): number => b.waist + (hemRadius(look, b) - b.waist) * 0.2;
 /** How far the hip joint is above a seat: under it is the thigh, and the round end of the body, which goes lower when it leans. */
 export const hipAbove = (r: number, b: Build, lean = 0, sway = 0): number => Math.max(r + 0.004, 0.038 + 0.075 * Math.min(1, Math.hypot(Math.sin(lean), Math.sin(sway))) * (b.waist / 0.165));
 /** Room for a heel in front of the edge. */

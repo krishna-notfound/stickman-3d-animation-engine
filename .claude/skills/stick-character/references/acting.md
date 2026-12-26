@@ -8,12 +8,14 @@ Give commands to each actor **in time order**.
 
 | Command | Returns |
 |---|---|
-| `walkTo([x, z], t, { style })`: `walk sneak run tired strut machine`, `prowl`, `'ninja run'`, `'edge walk'` (on a ridge or beam) | arrival frame |
+| `walkTo([x, z], t, { style })`: `walk stroll hurry run sprint sneak tired old strut soldier march machine`, `'ninja run'`, `'edge walk'` (on a ridge or beam), `prowl`. Leave `style` out: body, role and mood decide. `via: [[x, z]]` walks round corners, `turn: false` walks backwards | arrival frame |
+| **Several people.** In step: `const s = inStep(men, metres); men.forEach((a, i) => a.walkTo(goal[i], t, s))`, all the same way. Without order: `const r = ownRhythm(a, 'A-3'); a.walkTo(goal, t + r.late, r)` | `s.halt(t)`; arrival frame |
 | `turnTo(FACE.camera, t)` | end frame |
 | `walkTo(actor or animal, t, { gap: 0.5 })`: walk up to somebody, also one who is moving | arrival frame |
 | `turnToward(actor, animal or point, t)`: **turn to the one you talk to**, still a little open to us. `{ open: 0 }` faces them fully | end frame |
 | `standNear(point, t)`: where to stand to reach something | `[x, z]` |
-| `climb(stairs, t, { down })` | end frame |
+| **In rooms and cabins:** `reachTo(a, point, t)` (the hand is exact, with a step if needed; `standNear(point, t)` gives only the place), `sitDown(a, { at: [x, y, z], facing }, t, { close, along })`, `a.standUp(t)`, `squeezeTo` `letPass(a, b, t)` `duckTo` `stepOver` `turnRound` `slideAlong` `legsIn` `useDoor` `useDrawer`: `src/engine/moves.ts`. They wait until the actor is free: go on from the frame they return | end frame; `{ there, end }`; door: `{ angle, end }` |
+| `climb(stairs, t, { down })`; `climbLadder(a, ladder({ at, facing, height }), t, { down })`; into and out of a cab or truck: `climbBy(a, t, { feet: [step], grips: [handle], to: [x, y, z], back })` | end frame |
 | `push((f) => [x, y, z], t, until, 'cart')`: lean on something and push; the name goes into the log. Combine with `walkTo` | the actor |
 | `jump(t, height)` `sit(t, { height: 0.42, back: 0.3, front: 0.2 })` (the seat is solid; `front`: metres from the hips to its front edge) `bow(t)` `foldHands(t, { until, begging: true })` (greeting, prayer, or pleading) | the actor |
 | `dance(t, until, { style, beat })`: `bounce disco twist bhangra` | the actor |
@@ -106,13 +108,21 @@ These are the only names. Voice moods such as `excited` or `calm` belong to the 
 | `idle(t, until)` | Small habits, so nobody stands frozen |
 | `releaseHand('L', t)` | 10 |
 
+## Something happens: `reactTo`
+
+`reactTo(people, { at, place, kind, strength }, { name: 'what this one does' })`. People: an actor, a list, a record, animals. Give it after all other orders; what hands hold, who sits, rides or walks is found by itself.
+
+- `place`: `[x, y, z]`, an actor, or `(f) => [x, y, z]`. `strength`: 0.2 a cup breaks, 1 a blast near by. `loud: false`: who looks there sees it first. `flee: true`: some run, where there is room. `long`: frames it stays worth a look.
+- Words: `ducks freezes shields grabs clings points leans in covers mouth covers ears steps back runs goes on` · `jumps claps raises a fist smiles wipes eyes hugs` · `hides face looks away scratches neck shrinks` · `sinks comforts shakes head holds head` · `laughs giggles slaps knee does not get it`. More exactly: `{ does: 'grabs', whom: chintu, late: 6, brave: 0.9, after: 'sad', hands: 'L' }`.
+- `reactTo(...).tell()` says who does what and when. Own ones: `defineReaction`, `defineOccasion`.
+
 ## Two people
 
 | Command | Stand | Returns |
 |---|---|---|
 | `a.give(b, t)` | 0.8 to 1.2 m apart | `{ take, end, from, side }` |
 | `a.highFive(b, t)` | 0.7 to 1.1 m | `{ hit, end }` |
-| `a.hug(b, t, hold)` | 0.5 m, face to face. Gives both the `love` face | `{ close, end }` |
+| `a.hug(b, t, hold)` | 0.5 m, face to face. The tall one bends to a child, both faces open to a camera at +z (else `{ viewer: radians }`), then a hand stays on the shoulder (`{ stays: false }`: none). | `{ close, end }` |
 | `const toss = a.throwAt(b, t)` then `b.receive(toss)` | 1.5 to 4 m | `{ release, land }` |
 
 ## Objects
@@ -198,6 +208,7 @@ Fingers close round things by themselves in `<InHand>`, `<HeldTool>` and `<Carri
 - A hand anywhere: `a.hand('R', t, [0.5, 0.9, 0])`, or measured from the hips: `a.hand('R', t, { right: 0.2, up: 0.4, forward: 0.3 })`. For the left hand `right` is negative.
 - A body part for a moment: `a.pulse('lean', t, 0.15, 6, 20, 10)` is 6 frames in, hold 20, 10 out. Useful: `lean sway crouch headRoll headPitch squash twist lift tears sweat`. Pulses add up.
 - To keep feet from sliding, move people only with `walkTo`, `turnTo`, `climb` or `step`.
+- A neck nods 20 degrees, leans back 22, tilts 16, turns 65 against the trunk. More comes from `lean`, `twist`, `turnTo`. `keepNeck(a, from, until)` holds your own movements to it; `reactTo`, `hug` and pilots do it by themselves.
 
 ## A conversation that always works
 

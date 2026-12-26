@@ -4,6 +4,7 @@
  * `src/crowd/watch.ts` turns it into eyes, heads and shoulders. Orders of a scene always win over what is found here.
  */
 import type { Actor } from './actor.ts';
+import { occasionsOf } from './reaction.ts';
 import { add, clamp, lerp3, mul, ramp, type Vec3 } from './math.ts';
 
 interface Blow { frame: number; at: Vec3; power: number; kind: string; by?: string; on?: string; missed?: boolean }
@@ -24,7 +25,7 @@ export function decision(hits: Blow[], loser: string): { decided: number; landed
 }
 
 /** Something worth looking at. `at(f, own)`: where it is; `own` is 0 to 1, a number of the watcher, so that not everybody looks at the same button. */
-export interface Matter { why: 'fight' | 'entrance' | 'speech' | 'deed' | 'walk'; from: number; until: number; rank: number; at: (f: number, own: number) => Vec3; who: Actor[]; name: string; bout?: Bout }
+export interface Matter { why: 'event' | 'fight' | 'entrance' | 'speech' | 'deed' | 'walk'; from: number; until: number; rank: number; at: (f: number, own: number) => Vec3; who: Actor[]; name: string; bout?: Bout }
 
 /** Heads are asked for by everybody around, so each place is worked out once for a frame. */
 const heads = new WeakMap<Actor, Map<number, Vec3>>();
@@ -73,6 +74,8 @@ export class Attention {
         }
       }
     }
+    // Something happened that people of this scene answered: whoever stands around looks there too.
+    for (const { e, place } of occasionsOf(Object.values(this.actors))) out.push({ why: 'event', from: e.at + 2, until: e.at + (e.long ?? 110), rank: 4.5 + (e.strength ?? 0.6) * 2, at: (f) => place(f), who: [], name: `the ${e.kind}` });
     const seen = (m: Matter) => m.who.every((a) => !this.shown || Object.entries(this.actors).every(([n, b]) => b !== a || this.shown!(n, Math.max(0, Math.round(m.from)))));
     return (this.found = out.filter(seen).sort((a, b) => b.rank - a.rank || b.from - a.from));
   }

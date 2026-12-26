@@ -114,6 +114,7 @@ export function cameraView(root: Vec3, camera: Vec3, offset = 0.32): View {
 export function armInFront(pose: Pose, s: 'L' | 'R', n: Vec3): boolean {
   const a = s === 'L' ? pose.armL : pose.armR;
   const depth = (p: Vec3) => dot(sub(p, pose.hips), n);
+  if (pose.atHead?.[s]) return depth(a.end) * 0.6 + depth(a.mid) * 0.4 > depth(pose.headCenter) - 0.02;
   return depth(a.end) + depth(a.a) * 0.8 > depth(pose.torsoTop) * 0.7 - 0.015;
 }
 
@@ -2099,7 +2100,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     const s = px(q.at);
     return { x: s.x, y: s.y, z: (depth(q.at) - depth(q.core)) * M, deep: depth(q.at) * M, core: depth(q.core) * M };
   };
-  const loosely = saddleOf(pose) ? trailOf(pose, F) : null;
+  const loosely = trailOf(pose, F);
   /** Capes and scarf ends of a rider. */
   const trail: Trailed | null = loosely && ((t) => {
     const put = loosely(t);

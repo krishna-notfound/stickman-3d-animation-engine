@@ -224,7 +224,8 @@ for (const [name, build] of Object.entries(BUILDS)) {
   const h = a.hug(b, 10);
   const p = b.pose(h.close + 15);
   const behind = (['L', 'R'] as const).map((s) => dot(sub(a.handPoint(h.close + 15, s), p.hips), forwardOf(p.yaw)));
-  check('hug: both hands reach round the back', behind.every((d) => d < -0.05) && !a.problems.length, `hands ${behind.map((d) => mm(-d)).join(' and ')} behind`);
+  // One hand lies low on the back, the other at the shoulder: that one is less far behind.
+  check('hug: both hands reach round the back', Math.min(...behind) < -0.05 && behind.every((d) => d < -0.025) && !a.problems.length, `hands ${behind.map((d) => mm(-d)).join(' and ')} behind`);
 }
 {
   const keys: Vec3 = [0, 0.75, 0.42];

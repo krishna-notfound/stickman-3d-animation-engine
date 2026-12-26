@@ -200,14 +200,28 @@ export function drape(p: Pose, F: Frame, legs = 0): (q: Vec3) => { at: Vec3; cor
       lay(at);
       return { at, core: lerp3(v.c, p.hips, S!.sits) };
     }
+    if (p.flow && q[1] < 0) { const by = p.flow(at, v.c, clamp(-q[1] / p.build.hip, 0, 1)); for (let i = 0; i < 3; i++) at[i] += by[i]; }
     lay(at);
     return { at, core: v.c };
   };
 }
 
-/** Capes and scarf ends of a rider, or null for everybody else: they hang and swing as they always do. */
+/** The ends of a scarf on somebody who walks: they swing off the chest and to the side with every step. A cape turns as a whole, see `sway` of tailor.ts. */
+function walked(p: Pose, F: Frame): (t: Trail) => (q: Vec3) => Vec3 {
+  const side = Math.sin(p.torsoYaw - p.yaw) * 1.1;
+  return (t) => (q) => {
+    const down = Math.max(0, t.top - q[1]);
+    const out = t.way === 'cape' ? -1 : Math.cos(t.az) < 0 ? -1 : 1;
+    const a = Math.min(0.9, Math.max(0, p.stride! * 1.7)) * Math.min(1, down * 6);
+    const v: Vec3 = [q[0] + down * side, q[1] + down * (1 - Math.cos(a)), q[2] + out * down * Math.sin(a)];
+    return [0, 1, 2].map((k) => F.at[k] + F.x[k] * v[0] * F.fat + F.y[k] * v[1] * F.tall + F.z[k] * v[2] * F.fat) as Vec3;
+  };
+}
+
+/** Capes and scarf ends of a rider, or of somebody who walks; null for everybody else: they hang and swing as they always do. */
 export function trailOf(p: Pose, F: Frame = torsoFrame(p)): ((t: Trail) => (q: Vec3) => Vec3) | null {
   const S = saddleOf(p);
+  if (p.stride !== undefined && !S) return walked(p, F);
   if (!S || S.sits <= 0) return null;
   const free = trailing(p, F, S);
   const w = S.sits;
