@@ -6,6 +6,7 @@ import { Heads, Options, Poses, Talking, Wardrobe, wardrobeHeight } from './shee
 import { Loose, Pairs, Solo } from './sheets/Acting';
 import { GripSheet, HeldCrowd, HeldSheet, WearSheet } from './sheets/Wear';
 import { CarrySheet, FightView, MobView, WEAPON_ROWS, WeaponSheet } from './sheets/Fights';
+import { ArtSheet, ART_HIGH, ART_ROWS, LEVEL_HIGH, LevelSheet, TAKE_HIGH, TAKE_ROWS, TakeSheet } from './sheets/Arts';
 import { HerdSpeed, RideCam, Strip, Turn, Zoo } from './sheets/Animals';
 import { BeastFaces, BeastGrid, BeastRow, BeastSheet } from './sheets/Beasts';
 import { Crowd } from './examples/Crowd';
@@ -47,6 +48,9 @@ export const RemotionRoot: React.FC = () => (
       {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Mob-${style}`} component={MobView} width={960} height={540} fps={30} durationInFrames={500} defaultProps={{ style }} />)}
       {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Weapons-${style}`} component={WeaponSheet} width={1600} height={WEAPON_ROWS * 400} fps={30} durationInFrames={60} defaultProps={{ style }} />)}
       {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Carry-${style}`} component={CarrySheet} width={1920} height={880} fps={30} durationInFrames={60} defaultProps={{ style }} />)}
+      {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Arts-${style}`} component={ArtSheet} width={2100} height={ART_ROWS * ART_HIGH} fps={30} durationInFrames={2} defaultProps={{ style }} />)}
+      {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Levels-${style}`} component={LevelSheet} width={2100} height={40 + 4 * LEVEL_HIGH} fps={30} durationInFrames={2} defaultProps={{ style }} />)}
+      {(['2d', '3d'] as const).map((style) => <Composition key={style} id={`Takes-${style}`} component={TakeSheet} width={2100} height={TAKE_ROWS * TAKE_HIGH} fps={30} durationInFrames={2} defaultProps={{ style }} />)}
     </Folder>
     <Folder name="Sheets">
       <Composition id="GripSheet" component={GripSheet as never} width={2100} height={400} fps={30} durationInFrames={30} defaultProps={{ style: '2d' as const }} />
