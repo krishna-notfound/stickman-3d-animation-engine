@@ -11,6 +11,6 @@ For the maintainer. A version that is published cannot be changed any more, only
 3. `npm publish --dry-run` shows what would be sent: about 400 files, 1 MB, only `dist`, `README.md`, `LICENSE`, `package.json`.
 4. `npm publish`. It builds by itself and asks for the code of the two-factor login.
 5. `git push --follow-tags`.
-6. Try it in an empty folder: `npm install stickman-3d-animation-engine three react @react-three/fiber`.
+6. Try it in an empty folder: `npm install stickman-3d-animation-engine`.
 
 **A mistake is out?** Publish a repaired version at once and mark the bad one: `npm deprecate stickman-3d-animation-engine@0.4.0 "use 0.4.1"`.
