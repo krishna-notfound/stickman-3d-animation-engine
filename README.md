@@ -368,13 +368,11 @@ actor({ look, style: '3d' })
 
 The engine is the folder `src/engine`. It needs `three`, `react` and `@react-three/fiber`, and nothing else.
 
-**Copy the folder** into your project, or install it from GitHub:
-
 ```bash
-npm install github:krishna-notfound/stickman-3d-animation-engine
+npm install stickman-3d-animation-engine three react @react-three/fiber
 ```
 
-It is written in TypeScript and shipped as source. Vite compiles it as it is. In Next.js add it to `transpilePackages`.
+It is plain JavaScript with types, so Vite, Next.js, Remotion and webpack take it as it is. In Next.js use it in a client component (`'use client'`). You can also copy the folder `src/engine` into your project and change it: it needs nothing else from this repository.
 
 ### React Three Fiber
 

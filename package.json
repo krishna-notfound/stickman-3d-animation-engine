@@ -1,6 +1,6 @@
 {
   "name": "stickman-3d-animation-engine",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "description": "Cartoon stick characters for React Three Fiber: one performance, drawn as flat 2D ink or solid 3D figures",
   "keywords": [
@@ -15,18 +15,29 @@
     "rig"
   ],
   "license": "MIT",
-  "author": "krishna-notfound",
+  "author": "krishna (https://github.com/krishna-notfound)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/krishna-notfound/stickman-3d-animation-engine.git"
   },
+  "homepage": "https://github.com/krishna-notfound/stickman-3d-animation-engine#readme",
+  "bugs": "https://github.com/krishna-notfound/stickman-3d-animation-engine/issues",
   "sideEffects": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/engine/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
-    "src/engine"
+    "dist"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "dev": "remotion studio",
@@ -39,7 +50,9 @@
     "catalogue": "node scripts/catalogue.ts",
     "sync-skills": "node scripts/sync-skills.mjs",
     "check": "tsc --noEmit",
-    "test": "node scripts/test-all.mjs"
+    "test": "node scripts/test-all.mjs",
+    "build": "node scripts/build-package.mjs",
+    "prepack": "node scripts/build-package.mjs"
   },
   "peerDependencies": {
     "@react-three/fiber": ">=9",
