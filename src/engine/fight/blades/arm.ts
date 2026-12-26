@@ -14,14 +14,25 @@ export interface Arms { main?: Tool; off?: Tool; /** Everything that belongs to 
 
 export const armsOf = (f: Fighter): Arms | undefined => f.gear.arms as Arms | undefined;
 /** The weapon that is in the leading hand on a frame. */
-export const inHand = (f: Fighter, t: number): Tool | undefined => { const m = armsOf(f)?.main; return m && m.owner === f && m.inHand(t) ? m : undefined; };
-export const shieldOf = (f: Fighter, t: number): Tool | undefined => { const m = armsOf(f)?.off; return m && m.weapon.as === 'shield' && m.inHand(t) ? m : undefined; };
+export const inHand = (f: Fighter, t: number): Tool | undefined => {
+  const arms = armsOf(f);
+  const m = arms?.main;
+  if (m?.heldBy(f, t)) return m;
+  // Before that it was another one: the own sword, until somebody had it.
+  return m?.moved || (arms?.all.length ?? 0) > 1 ? arms!.all.find((q) => q !== m && q.heldBy(f, t) && !q.offAt(t)) : undefined;
+};
+/** Every weapon of these people, each one once, also when it has been in several hands. */
+export const weaponsOf = (people: Fighter[]): Tool[] => [...new Set(people.flatMap((f) => armsOf(f)?.all ?? []))];
+export const shieldOf = (f: Fighter, t: number): Tool | undefined => { const m = armsOf(f)?.off; return m && m.weapon.as === 'shield' && m.heldBy(f, t) ? m : undefined; };
 
 /** Called for every weapon that is given to somebody: a whip gets its lash. */
 export const whenArmed: ((t: Tool) => void)[] = [];
 type Body = Omit<Stance, 'hands'>;
 const SWORD: Body = { front: [-0.03, 0.2, 0.05, 0], back: [0.06, -0.2, 0.75, 0.25], low: 0.08, turn: 0.22, lean: 0.07, alive: 0.45 };
 const stance = (name: string, body: Body, hands: Stance['hands'], main: Way, off?: Way, elbows?: Stance['elbows']) => { defineStance(name, { ...body, hands, elbows }); defineReady(name, main, off); };
+/** Stances of an art that are made for a kind of weapon. Whoever stands in one of them when he is armed keeps it, instead of the usual stance of that weapon. */
+const MADE = new Map<StanceName, WeaponKind[]>();
+export const defineArmedStance = (name: string, s: Stance, kinds: WeaponKind[], main: Way, off?: Way): string => { MADE.set(name, kinds); defineReady(name, main, off); return defineStance(name, s); };
 const free: Vec3 = [-0.24, 0.16, 0.12];
 // One hand: the blade points up and at the other one, the free arm keeps the balance.
 stance('sword', SWORD, { front: free, back: [0.08, 0.17, 0.36] }, { y: [-0.1, 0.78, 0.62] });
@@ -49,6 +60,8 @@ const STANCE: Partial<Record<WeaponKind, StanceName>> = { sword: 'sword', dagger
 export function stanceWith(f: Fighter, t: number, guard?: 'high' | 'low' | 'back'): StanceName {
   const m = inHand(f, t);
   if (!m) return 'unarmed';
+  const own = f.gear.ready as StanceName | undefined;
+  if (own && !guard && MADE.get(own)?.includes(m.weapon.as)) return own;
   if (shieldOf(f, t) && m.weapon.as === 'sword' && !guard) return 'sword and shield';
   const base = m.weapon.as === 'sword' && m.weapon.grip2 !== undefined ? 'katana' : STANCE[m.weapon.as] ?? 'sword';
   return guard && (base === 'sword' || base === 'katana') ? `${base} ${guard}` : base;
@@ -82,6 +95,7 @@ export function arm(f: Fighter, what: Arming, o: { drawn?: boolean } = {}): Arms
   for (const fn of whenArmed) fn(arms.main);
   if (w.off) { arms.off = new Tool(f, w.off, { hand: free, off: true, drawn: true, colors: w.offColors }); arms.all.push(arms.off); }
   f.gear.arms = arms;
+  if (MADE.get(f.stance)?.includes(main.as)) f.gear.ready = f.stance;
   f.stance = stanceWith(f, f.start);
   return arms;
 }

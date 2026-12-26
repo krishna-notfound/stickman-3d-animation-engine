@@ -26,6 +26,7 @@ export function landOn(a: Fighter, t: number, at: [number, number], yaw: number,
 }
 
 defineMove('sweep', {
+  needs: 0.3, asWritten: true,
   styles: ['martial', 'street', 'mass'], words: ['leg sweep', 'sweeps the legs'], kind: 'kick', distance: 0.86, frames: { wind: 15, recover: 14 }, zone: 'legs', direction: [-1, 0, 0.1], power: 0.55, often: 0.7,
   answers: { hit: ['trip'], avoid: ['hop', 'back'] },
   contact: (_a, b, h) => add(legSpot(b, h, 'front', 0.02), [0, 0.05, 0]),
@@ -131,18 +132,21 @@ function reaching(limb: 'foot' | 'fist') {
   };
 }
 defineMove('flying kick', {
+  needs: 0.33,
   styles: ['martial', 'hero', 'mass'], words: ['jump kick', 'leaps and kicks', 'flying side kick'], kind: 'kick', distance: 0.95, start: 2.1, frames: { wind: 22, recover: 18 }, zone: 'body', direction: [0, 0.18, 1], power: 0.95, part: 'end', often: 0.7,
   answers: { hit: ['fly'], avoid: ['roll', 'sidestep'] },
   contact: (a, b, h) => bodySpot(b, h, dirTo(a, b, h), 0.82, 0.025),
   perform: reaching('foot'),
 });
 defineMove('flying punch', {
+  needs: 0.33,
   styles: ['hero', 'mass'], words: ['superman punch', 'jump punch', 'leaps and punches'], kind: 'punch', distance: 0.85, start: 2.1, frames: { wind: 22, recover: 16 }, zone: 'head', direction: [0, -0.15, 1], power: 0.95, part: 'end', often: 0.8,
   answers: { hit: ['down', 'fly', 'fly'], avoid: ['roll', 'sidestep', 'back'] },
   contact: (a, b, h) => headSpot(b, h, dirTo(a, b, h), 0, -0.1),
   perform: reaching('fist'),
 });
 defineMove('wall kick', {
+  needs: 0.5,
   styles: ['martial', 'hero', 'mass'], words: ['kicks off the wall', 'runs up the wall', 'jumps off the wall'], kind: 'kick', distance: 0.95, frames: { wind: 40, recover: 18 }, zone: 'head', direction: [0, -0.1, 1], power: 0.95, part: 'end', often: 0,
   answers: { hit: ['fly', 'down', 'fly far'], avoid: ['roll', 'sidestep'] },
   contact: (a, b, h) => headSpot(b, h, dirTo(a, b, h), 0, 0.1, 0.025),

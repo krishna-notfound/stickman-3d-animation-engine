@@ -5,6 +5,7 @@
 import type { Actor, Build } from './actor.ts';
 import { custom, customNames, nearest } from './custom.ts';
 import { carryProblems } from './carry/places.ts';
+import { fightProblems, mergeFights, type FightChanges } from './fight/skill/profile.ts';
 // Loaded for what they define: `character()` alone must know every ready-made part and piece of clothing, also in the short bundle of one scene.
 import './parts.ts';
 import './wardrobe.ts';
@@ -31,11 +32,13 @@ type Change<T> = T extends readonly unknown[] ? T : T extends object ? { [K in k
  * A partial design. Nested parts merge, so `{ hat: { color: '#c23b32' } }` keeps the rest of the hat.
  * `null` removes something. `parts` merge by style; `{ style: 'bag', remove: true }` takes one off.
  */
-export type DesignChanges = { [K in Exclude<keyof Look, 'parts' | 'wear'>]?: Change<Look[K]> | null } & {
+export type DesignChanges = { [K in Exclude<keyof Look, 'parts' | 'wear' | 'fights'>]?: Change<Look[K]> | null } & {
   build?: BuildName | Partial<Build>;
   parts?: (Worn & { remove?: boolean })[];
   /** Clothes and accessories by name. A new piece takes the place of whatever was in its slot; `remove: true` takes one off. */
   wear?: (Wear & { remove?: boolean })[];
+  /** How they fight. Arts and powers add up, see `mergeFights`: `extend(fighter('boxing', 'expert'))`. */
+  fights?: FightChanges | null;
 };
 /** A finished design. Give it to `actor({ look })`, or grow another from it with `extend`. */
 export type CharacterDesign = Look & {
@@ -47,7 +50,7 @@ export type CharacterDesign = Look & {
 const HEX = /^#[0-9a-f]{6}$/i;
 const SHAPE = ['headWide', 'headTall', 'headSquare', 'bodySquare'];
 const SHAPES = { eyes: ['normal', 'wide', 'happy', 'closed', 'squint', 'wink', 'angry'], mouth: ['flat', 'smile', 'grin', 'open', 'gasp', 'worry', 'grit', 'frown'] };
-const KEYS = ['build', 'skin', 'hair', 'hat', 'outfit', 'glasses', 'sunglasses', 'eyepatch', 'headset', 'blush', 'moustache', 'beard', 'parts', 'wear', 'carry', 'face', 'art'];
+const KEYS = ['build', 'skin', 'hair', 'hat', 'outfit', 'glasses', 'sunglasses', 'eyepatch', 'headset', 'blush', 'moustache', 'beard', 'parts', 'wear', 'carry', 'fights', 'face', 'art'];
 const EYEWEAR = ['glasses', 'sunglasses', 'eyepatch', 'headset'] as const;
 const builtInWear = (): string[] => [...HATS.filter((h) => h !== 'none'), ...OUTFITS, ...EYEWEAR, ...customNames('hat'), ...customNames('outfit')];
 /** Everything that can be named in `wear`. */
@@ -83,7 +86,7 @@ export function designProblems(c: DesignChanges): string[] {
     one('outfit.style', c.outfit.style, [...OUTFITS, ...customNames('outfit')], 'defineOutfit');
     for (const k of ['color', 'accent', 'pants'] as const) color(`outfit.${k}`, c.outfit[k]);
   }
-  bad.push(...carryProblems(c.carry));
+  bad.push(...carryProblems(c.carry), ...fightProblems(c.fights));
   color('moustache', c.moustache);
   color('beard', c.beard);
   color('skin', c.skin);
@@ -171,13 +174,14 @@ const withExtend = (d: Plain): CharacterDesign => {
 export function mergeDesign(base: Look & { build?: Partial<Build> }, changes: DesignChanges | undefined, who = 'mergeDesign()'): CharacterDesign {
   if (!changes) return withExtend({ ...base });
   insist(who, designProblems(changes));
-  const { build, parts, wear, ...rest } = changes;
+  const { build, parts, wear, fights, ...rest } = changes;
   const out = deep(base as unknown as Plain, rest as Plain);
   // Taking off hair or a hat leaves "none", which the renderers understand.
   if (!out.hair) out.hair = { style: 'none', color: '#000000' };
   if (!out.hat) out.hat = { style: 'none', color: '#000000' };
   if (parts || base.parts) out.parts = mergeParts(base.parts, parts);
   if (wear || base.wear) dress(out, base.wear ?? [], wear);
+  if (fights !== undefined) { const f = mergeFights(base.fights, fights); if (f) out.fights = f; else delete out.fights; }
   // A build name is a whole new body; an object changes only those sizes.
   if (build) out.build = typeof build === 'string' ? { ...DEFAULT_BUILD, ...builds[build] } : { ...DEFAULT_BUILD, ...base.build, ...build };
   return withExtend(out);

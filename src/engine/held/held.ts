@@ -207,7 +207,7 @@ export class Held {
       else if (!first) this.takeHold(s, p, t + n * 0.5);
     }
     if (!first) this.letGo(t + n * 0.5 + 6, 4, (g) => !((g.side === 'L' && g.at === l) || (g.side === 'R' && g.at === r)));
-    a.lookAt((f) => a.bodyPoint(f, side, up * 0.7, fwd), t + 3);
+    a.lookAt({ right: side, up: up * 0.7, forward: fwd }, t + 3);
     a.note('holdUp', t, t + n);
     return { start: t, end: t + n };
   }
@@ -306,7 +306,7 @@ export class Held {
     a.hand(first, T(15), this.pointOf(k1 * 0.52, 0.62 * b.torso, 0.1), { frames: 13 * q });
     a.hand(second, T(12), this.pointOf(k1 * b.chest * 1.15, b.shoulder * 0.98, 0.16), { frames: 14 * q });
     this.sleeves[first].go(T(9), T(27), 1, 'inOut');
-    a.lookAt((f) => a.bodyPoint(f, k1 * 0.42, 0.45 * b.torso, 0.1), T(2));
+    a.lookAt({ right: k1 * 0.42, up: 0.45 * b.torso, forward: 0.1 }, T(2));
     a.pulse('twist', T(8), -0.22 * k1, 10 * q, 8 * q, 12 * q).pulse('lean', T(8), 0.08, 8 * q, 8 * q, 12 * q);
     this.letGo(T(27), 6, (g) => g.side === second);
     // The rest swings round behind the back to the other side.
@@ -326,7 +326,7 @@ export class Held {
     a.hand(second, T(41), this.pointOf(k2 * 0.5, 0.62 * b.torso, 0.1), { frames: 13 * q });
     a.hand(first, T(32), this.pointOf(k1 * 0.3, 0.2 * b.torso, 0.2), { frames: 14 * q });
     this.sleeves[second].go(T(37), T(54), 1, 'inOut');
-    a.lookAt((f) => a.bodyPoint(f, k2 * 0.4, 0.2, 0.1), T(28));
+    a.lookAt({ right: k2 * 0.4, up: 0.2, forward: 0.1 }, T(28));
     a.pulse('twist', T(28), 0.24 * k1, 9 * q, 8 * q, 12 * q).pulse('sway', T(36), 0.06 * k1, 8 * q, 4 * q, 10 * q);
     // A tug at both edges, and it sits.
     for (const [k, s] of [[-1, 'L'], [1, 'R']] as const) {
@@ -378,7 +378,7 @@ export class Held {
     this.sleeves[second].go(T(36), T(51), 0, 'inOut');
     a.pulse('twist', T(34), -0.2 * k1, 8 * q, 8 * q, 10 * q);
     a.hand(second, T(47), this.pointOf(k2 * 0.24, 0.2 * b.torso, 0.14), { frames: 10 * q, until: T(58) });
-    a.lookAt((f) => a.bodyPoint(f, k2 * 0.3, 0.6 * b.torso, 0.2), T(26)).lookAt(null, T(58));
+    a.lookAt({ right: k2 * 0.3, up: 0.6 * b.torso, forward: 0.2 }, T(26)).lookAt(null, T(58));
     const end = Math.round(T(58));
     a.note('takeOff', t, end);
     this.touch();
@@ -408,7 +408,7 @@ export class Held {
       this.sleeves[s].go(T(26), T(42), 1, 'inOut');
     }
     this.letGo(T(3), 8);
-    a.lookAt((f) => a.bodyPoint(f, 0, b.torso + 0.5, 0.4), T(4)).lookAt(null, T(26));
+    a.lookAt({ right: 0, up: b.torso + 0.5, forward: 0.4 }, T(4)).lookAt(null, T(26));
     a.pulse('squash', T(6), 0.05, 8, 8, 10).pulse('headPitch', T(40), 0.16, 6, 4, 8);
     const end = Math.round(T(50));
     this.wornFrom.push({ t0: end, t1: Infinity });
@@ -570,7 +570,7 @@ export class Held {
     this.letGo(T(2), 4, (g) => g.side !== s);
     const other: Side = s === 'L' ? 'R' : 'L';
     a.releaseHand(other, T(2), 10);
-    a.lookAt(hook, T(-3));
+    a.lookAt(hook, T(-3), { aboard: true });
     a.hand(s, T(0), add(hook, [0, 0.07, 0]), { frames: 11 * q, arc: 0.05 });
     a.hand(s, T(12), hook, { frames: 4 * q, until: T(18), out: 12 });
     this.grip(at, () => hook, T(14), { in: 2, fist: false });
@@ -698,7 +698,7 @@ export class Held {
     // The hook goes under the crown.
     this.hatKeys.push({ t0: t, t1: t + 12 * q, to: () => add(hook, [0, -R * 0.72, 0]), turn: [0.18, 0, 0], arc: 0.06, on: 0 });
     this.rims(t, 5, s, t + 14 * q);
-    a.lookAt(hook, t - 3).lookAt(null, t + 20 * q);
+    a.lookAt(hook, t - 3, { aboard: true }).lookAt(null, t + 20 * q);
     const end = Math.round(t + 18 * q);
     a.note('hangOn', t, end);
     this.touch();

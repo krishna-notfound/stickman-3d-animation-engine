@@ -10,6 +10,7 @@
 import { drawIt, Gear, holdIt, putBack, type DrawOptions, type Hold } from './carry/gear.ts';
 import type { GearState } from './carry/places.ts';
 import type { StarThrow } from './carry/throws.ts';
+import { backInto, type Ride } from './aboard.ts';
 import type { Smoke } from './Smoke.tsx';
 import { custom, customNames, nearest } from './custom.ts';
 import { DEFAULT_BUILD, designOf, mergeDesign, type DesignChanges } from './design.ts';
@@ -64,7 +65,7 @@ export type Target = Vec3 | { right: number; up: number; forward: number } | ((t
 export interface Somebody { headPoint(t: number): Vec3; rootAt(t: number): Vec3; roomFor?(from: Vec3, t: number): number }
 export const isSomebody = (v: unknown): v is Somebody => typeof v === 'object' && v !== null && typeof (v as Somebody).headPoint === 'function' && typeof (v as Somebody).rootAt === 'function';
 
-export interface FootPose { ankle: Vec3; toe: Vec3; planted: boolean; /** Height of the ground below. */ floor?: number }
+export interface FootPose { ankle: Vec3; toe: Vec3; planted: boolean; /** Height of the ground below. */ floor?: number; /** The floor of a thing that leans, for somebody it carries: a point of it, and which way it looks. */ plane?: { at: Vec3; up: Vec3 } }
 export interface LimbPose { a: Vec3; mid: Vec3; end: Vec3 }
 export interface Pose {
   frame: number; build: Build; root: Vec3; yaw: number; hips: Vec3; torsoTop: Vec3; torsoYaw: number; squash: number;
@@ -239,7 +240,7 @@ interface Key { t: number; v: number; ease: EaseName }
 interface Pulse { ch: Channel; t: number; v: number; in: number; hold: number; out: number; ease: EaseName }
 interface FootEvent { lift: number; land: number; pos: Vec3; yaw: number; height: number; heel: number }
 interface HandMove { t: number; in: number; end: number; out: number; target: Target; ease: EaseName; arc: number; /** It holds the edge of the blanket. */ holds?: boolean }
-interface Gaze { t: number; target: Target | null }
+interface Gaze { t: number; target: Target | null; /** Given in the metres of what carries them, like the goal of a hand. */ aboard?: boolean }
 /** A floor spot, or somebody to walk up to. */
 export type Goal = [number, number] | Somebody;
 
@@ -299,6 +300,8 @@ export class Actor implements Personality {
   readonly log: { t: number; kind: string; until: number; /** Of a push: the name of the thing, and where the hands are on it. */ what?: string; at?: (t: number) => Vec3 }[] = [];
   /** Mistakes noticed while directing, in plain words. */
   readonly problems: string[] = [];
+  /** The ready role this one was made from, or grew out of: 'ninja'. A fight with levels finds there what such a person can do. */
+  readonly role?: string;
   /** Set for crowd members, which the scene checker treats as scenery. */
   background = false;
   /** Clothes and cloth to hold, put on and take off: made with `held()`. */
@@ -607,6 +610,18 @@ export class Actor implements Personality {
   draggedBy(puller: Puller, from: number, until: number, o?: DragOptions): Drag {
     return draggedBy(this, puller, from, until, o);
   }
+  /** The moving things that carry this one, noted by `ridesIn` of aboard.ts. */
+  readonly rides: Ride[] = [];
+  /** A point of the world in the metres this one lives in: those of the vehicle that carries them, or the same point. */
+  mine(p: Vec3, t: number): Vec3 {
+    for (let i = this.rides.length - 1; i >= 0; i--) if (this.rides[i].on(t)) p = backInto(this.rides[i].where(t), p);
+    return p;
+  }
+  /** Where they look or point, in their own metres. */
+  private aim(target: Target, t: number, aboard = false): Vec3 {
+    const p = this.resolve(target, t);
+    return aboard || (typeof target === 'object' && !Array.isArray(target)) ? p : this.mine(p, t);
+  }
   /** For whatever carries people: take over the body between two frames. */
   carriedBy(c: Carrier): this {
     this.carriers.push(c);
@@ -674,12 +689,17 @@ export class Actor implements Personality {
    */
   turnToward(target: Vec3 | ((t: number) => Vec3) | Somebody, t: number, o: { open?: number; frames?: number } = {}): number {
     this.lookAt(target, t - 2);
-    return this.turnTo(towardYaw(this.rootAt(t), isSomebody(target) ? target.rootAt(t) : typeof target === 'function' ? target(t) : target, o.open), t, o.frames);
+    const yaw = towardYaw(this.rootAt(t), isSomebody(target) ? target.rootAt(t) : typeof target === 'function' ? target(t) : target, o.open);
+    const [a, b] = [this.mine([0, 0, 0], t), this.mine(forwardOf(yaw), t)];
+    return this.turnTo(this.rides.length ? Math.atan2(b[0] - a[0], b[2] - a[2]) : yaw, t, o.frames);
   }
-  /** Look at a point, the head of a person or an animal, or `null` to look ahead again. */
-  lookAt(target: Target | Somebody | null, t: number): this {
+  /**
+   * Look at a point of the world, the head of a person or an animal, or `null` to look ahead again. From inside a vehicle too: the head
+   * turns with the vehicle and stays on what it looks at. `{ aboard: true }`: the point is in the metres of the vehicle, a dial or the wheel.
+   */
+  lookAt(target: Target | Somebody | null, t: number, o: { aboard?: boolean } = {}): this {
     const tg = isSomebody(target) ? (f: number) => target.headPoint(f) : target;
-    this.looks.push({ t, target: tg });
+    this.looks.push({ t, target: tg, aboard: o.aboard });
     this.looks.sort((a, b) => a.t - b.t);
     return this.touch();
   }
@@ -798,6 +818,12 @@ export class Actor implements Personality {
     this.note('appears', t, t + 30);
     return this.touch(), t + 26;
   }
+  /** Smoke and gone, or out of the smoke and there, without a movement of the arms: for a fight that moves the body itself. In order of time. `at` null: no smoke. */
+  puff(t: number, at: Vec3 | null, gone?: boolean, o: { color?: string; size?: number } = {}): this {
+    if (at) this.smokes.push({ t, at, color: o.color, size: (o.size ?? 1) * clamp((this.build.hip + this.build.torso) / 1.17, 0.6, 1.2), seed: this.seed + this.smokes.length });
+    if (gone !== undefined) this.away.push({ t: t + 7, gone });
+    return this.touch();
+  }
   /** Is nobody to be seen on this frame? */
   hidden(t: number): boolean { let gone = false; for (const a of this.away) if (t >= a.t) gone = a.gone; return gone; }
   /** Hold what is drawn in another way: `ready`, `low`, `high`, `out` or `back`. */
@@ -810,7 +836,7 @@ export class Actor implements Personality {
     const need = this.reachFor(target, t, side);
     const grab = t + F;
     this.note('pickUp', t, grab + 4);
-    this.lookAt(target, t - 6);
+    this.lookAt(target, t - 6, { aboard: true });
     this.pulse('lean', t - 3, -0.05, 3, 0, 4);
     this.pulse('lean', t, need.lean, F - 1, 4, 14);
     this.pulse('crouch', t, need.crouch, F - 1, 4, 14);
@@ -838,7 +864,7 @@ export class Actor implements Personality {
     // The hand stops short of the target by the length of the tool.
     if (tool) target = add(target, add(mul(face, -Math.sin(TOOL_HIT) * tool), [0, -Math.cos(TOOL_HIT) * tool, 0]));
     const need = this.reachFor(target, t, side);
-    this.lookAt(goal, t - 3);
+    this.lookAt(goal, t - 3, { aboard: true });
     this.hand(side, t, { right: 0.2 * s, up: 0.8, forward: -0.24 }, { frames: w - 6, ease: 'out' });
     this.hand(side, hit - 3, target, { frames: 3, ease: 'in' });
     this.pulse('lean', t, -0.2, w - 6, 6, 3);
@@ -910,10 +936,10 @@ export class Actor implements Personality {
     }
     const goal = target;
     this.note('point', t, t + 6 + hold);
-    const s = side ?? this.nearSide(this.resolve(goal, t), t);
+    const s = side ?? this.nearSide(this.aim(goal, t), t);
     const aim = (f: number): Vec3 => {
       const sh = this.shoulder(f, s);
-      const d = sub(this.resolve(goal, f), sh);
+      const d = sub(this.aim(goal, f), sh);
       return add(sh, mul(d, (this.build.arm * 1.92) / Math.max(0.01, dist([0, 0, 0], d))));
     };
     this.hand(s, t, aim, { frames: 6, ease: 'back', until: t + 6 + hold });
@@ -1326,7 +1352,7 @@ export class Actor implements Personality {
     const right = rightOf(this.channel('yaw', t));
     const grab = t + F;
     this.note('liftUp', t, grab + 6);
-    this.lookAt(target, t - 5);
+    this.lookAt(target, t - 5, { aboard: true });
     this.pulse('lean', t, need.lean, F - 1, 5, 16).pulse('crouch', t, need.crouch, F - 1, 5, 16);
     for (const s of ['L', 'R'] as const) this.hand(s, t + 1, add(target, mul(right, s === 'R' ? w : -w)), { frames: F - 1 });
     this.carry(grab + 5, { width: o.width, frames: 15 });
@@ -1340,7 +1366,7 @@ export class Actor implements Personality {
     const need = this.reachFor(target, t, 'R', w - this.build.chest * 0.92);
     const right = rightOf(this.channel('yaw', t));
     this.note('putDown', t, t + F);
-    this.lookAt(target, t - 4);
+    this.lookAt(target, t - 4, { aboard: true });
     this.pulse('lean', t, need.lean + 0.1, F - 1, 4, 14).pulse('crouch', t, need.crouch, F - 1, 4, 14);
     for (const s of ['L', 'R'] as const) this.hand(s, t, add(target, mul(right, s === 'R' ? w : -w)), { frames: F, until: t + F + 2, out: 14 });
     // End the backward balance of carrying.
@@ -1733,7 +1759,7 @@ export class Actor implements Personality {
       if (t < l.t) break;
       let d = home;
       if (l.target) {
-        const q = sub(this.resolve(l.target, t), c.headBase);
+        const q = sub(this.aim(l.target, t, l.aboard), c.headBase);
         const n = Math.max(1e-6, Math.hypot(...q));
         d = within(home, mul(q, 1 / n), 1);
       }
@@ -1766,7 +1792,7 @@ export class Actor implements Personality {
       if (t <= h.t) continue;
       // Still travelling, or already released: nothing to measure.
       if (t < h.t + h.in || t > h.end || !Array.isArray(h.target)) return null;
-      return dist(this.handPoint(t, side), h.target);
+      return dist(this.mine(this.handPoint(t, side), t), h.target);
     }
     return null;
   }
@@ -2055,7 +2081,7 @@ export class Actor implements Personality {
       let yaw = 0;
       let pitch = 0;
       if (l.target) {
-        const d = sub(this.resolve(l.target, t), c.headBase);
+        const d = sub(this.aim(l.target, t, l.aboard), c.headBase);
         yaw = wrapPi(Math.atan2(d[0], d[2]) - c.torsoYaw);
         pitch = -Math.atan2(d[1], Math.hypot(d[0], d[2]));
       }

@@ -84,20 +84,26 @@ const One: React.FC<{ tool: Tool; frame: number; style: FigureStyle; camera: Vec
       edge: withCardDepth(line.material, depth),
       glint: withCardDepth(new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }), depth),
       sheathDepth: null as null | { d: CardDepth; plain: THREE.Material; edge: THREE.Material },
-      lash: { g: null as THREE.BufferGeometry | null },
+      lash: { g: null as THREE.BufferGeometry | null, shine: null as THREE.BufferGeometry | null },
     };
   }, []);
-  useEffect(() => () => { for (const m of [own.solid.material, own.plain, own.edge, own.glint]) m.dispose(); own.lash.g?.dispose(); }, [own]);
+  useEffect(() => () => { for (const m of [own.solid.material, own.plain, own.edge, own.glint]) m.dispose(); own.lash.g?.dispose(); own.lash.shine?.dispose(); }, [own]);
   const second = useMemo(() => { const d = cardDepth(); const line = inkMaterial(); return { d, plain: withCardDepth(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), d), edge: withCardDepth(line.material, d) }; }, []);
   useEffect(() => () => { second.plain.dispose(); second.edge.dispose(); }, [second]);
+  /** The light on a band of steel, always before its dark line. */
+  const bright = useMemo(() => { const d = cardDepth(); return { d, plain: withCardDepth(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), d) }; }, []);
+  useEffect(() => () => bright.plain.dispose(), [bright]);
 
   const w = tool.weapon;
   const where = tool.whereAt(frame);
   const spot = tool.at(frame);
-  const pose = tool.owner.actor.pose(frame);
+  const owner = tool.ownerAt(frame);
+  const pose = owner.actor.pose(frame);
+  const second2 = tool.heldByBoth(frame);
   own.solid.fill.set(tint);
   own.plain.color.set(tint);
   second.plain.color.set(tint);
+  bright.plain.color.set(tint);
   const outlined = (art.ink ?? 1) > 0;
   own.line.width.value = art.ink ?? 1;
   own.edge.color.set(art.inkColor ?? INK);
@@ -108,15 +114,15 @@ const One: React.FC<{ tool: Tool; frame: number; style: FigureStyle; camera: Vec
   // In ink: before or behind the card of the one who holds it.
   const eye: Vec3 = norm([camera[0] - pose.root[0], 0, camera[2] - pose.root[2]]);
   // A weapon goes with the arm as everything people hold: when every hand on it is drawn behind the body, it is behind too.
-  const far = flat && where.kind === 'hand' && heldBehind(pose, !tool.off && tool.heldByBoth(frame) > 0.5 ? ['L', 'R'] : [where.side], camera);
-  const place = (d: CardDepth, at: Vec3, held: boolean, hidden = false) => {
+  const far = flat && where.kind === 'hand' && heldBehind(pose, !tool.offAt(frame) && second2 > 0.5 ? ['L', 'R'] : [where.side], camera);
+  const place = (d: CardDepth, at: Vec3, held: boolean, hidden = false, p = pose, e = eye) => {
     d.on.value = flat && held ? 1 : 0;
-    const off = hidden ? cardOffset(pose) : 0.32 + (pose.nearer ?? 0);
-    d.origin.value.set(pose.root[0] + eye[0] * off, pose.root[1] + 0.8, pose.root[2] + eye[2] * off);
-    d.normal.value.set(...eye);
-    const middle = mul(add(pose.hips, pose.torsoTop), 0.5);
+    const off = hidden ? cardOffset(p) : 0.32 + (p.nearer ?? 0);
+    d.origin.value.set(p.root[0] + e[0] * off, p.root[1] + 0.8, p.root[2] + e[2] * off);
+    d.normal.value.set(...e);
+    const middle = mul(add(p.hips, p.torsoTop), 0.5);
     d.mid.value = seen(at);
-    d.pull.value = !hidden && dot(sub(at, middle), eye) > -0.03 ? 0.07 : -0.07;
+    d.pull.value = !hidden && dot(sub(at, middle), e) > -0.03 ? 0.07 : -0.07;
   };
   const held = where.kind === 'hand' || where.kind === 'worn';
   place(own.depth, add(spot.at, mul(spot.y, w.long * 0.3)), held, far);
@@ -144,22 +150,41 @@ const One: React.FC<{ tool: Tool; frame: number; style: FigureStyle; camera: Vec
   let lash: React.ReactNode = null;
   if (tool.lash) {
     own.lash.g?.dispose();
+    own.lash.shine?.dispose();
+    own.lash.shine = null;
     const s = new Sculpt(1);
-    s.tube(tool.lash(frame), (t) => 0.0128 - 0.006 * t, { color: w.accent ?? '#8a5a36', ink: 0.9 }, { sides: 7 });
+    const line = tool.lash(frame);
+    if (w.ribbon && flat) {
+      // In ink a band this thin breaks into dashes when its line is drawn round it. So it is a dark line with a light one lying on it, a little nearer to the viewer.
+      s.tube(line, (t) => 0.0185 - 0.006 * t, { color: art.inkColor ?? INK, ink: 0 }, { sides: 8 });
+      const light1 = new Sculpt(1);
+      light1.tube(line, (t) => 0.0102 - 0.0035 * t, { color: w.accent ?? '#dfe6ee', ink: 0 }, { sides: 8 });
+      own.lash.shine = light1.build();
+    }
+    if (w.ribbon && !flat) {
+      // Flat steel bends only one way: its broad side stands across the plane it curves in. Never quite edge on, or it would vanish.
+      let n: Vec3 = [0, 0, 0];
+      for (let i = 2; i < line.length; i++) n = add(n, cross(sub(line[i - 1], line[i - 2]), sub(line[i], line[i - 1])));
+      const up = norm(add(Math.hypot(...n) < 1e-6 ? [0, 0, 1] : norm(n), [0.12, 0.3, 0.12]));
+      s.tube(line, (t) => 0.0052 - 0.002 * t, { color: w.accent ?? '#dfe6ee', ink: 0.7, shine: 0.9 }, { sides: 8, flat: w.ribbon / 0.0052, up });
+    } else if (!w.ribbon) s.tube(line, (t) => 0.0128 - 0.006 * t, { color: w.accent ?? '#8a5a36', ink: 0.9 }, { sides: 7 });
     own.lash.g = s.build();
     // Before everything it winds itself round.
     place(second.d, add(spot.at, mul(spot.y, w.long)), held, far);
     second.d.pull.value = far ? -0.07 : 0.14;
-    lash = body(own.lash.g, second);
+    lash = w.ribbon && flat ? <><mesh geometry={own.lash.g} material={second.plain} castShadow={shadow} /><mesh geometry={own.lash.shine!} material={bright.plain} /></> : body(own.lash.g, second);
+    if (w.ribbon && flat) { place(bright.d, add(spot.at, mul(spot.y, w.long)), held, far); bright.d.pull.value = second.d.pull.value + 0.03; }
   }
   const hand = art.hands ?? (art.arms || art.inkColor || INK);
   const big = clamp((art.handSize ?? 1) * Math.max(1, (art.limb ?? 1) * 0.85), 0.7, 1.4);
-  const arms = tool.hand === 'L' ? [pose.armL, pose.armR] : [pose.armR, pose.armL];
-  const grips = where.kind === 'hand' && art.arms !== false ? [0, ...(w.grip2 !== undefined && !tool.off && dist2(arms[1].end, add(spot.at, mul(spot.y, tool.secondAt(pose, spot)))) < 0.0009 && tool.heldByBoth(frame) > 0.5 ? [tool.secondAt(pose, spot)] : [])] : [];
+  const arms = tool.handOn(frame) === 'L' ? [pose.armL, pose.armR] : [pose.armR, pose.armL];
+  const reach = tool.secondAt(pose, spot, frame);
+  const grips = where.kind === 'hand' && art.arms !== false ? [tool.slipAt(frame), ...(w.grip2 !== undefined && !tool.offAt(frame) && dist2(arms[1].end, add(spot.at, mul(spot.y, reach))) < 0.0009 && second2 > 0.5 ? [reach] : [])] : [];
   const m = matrix(spot);
-  if (tool.worn && !tool.place) { const q = tool.sheathAt(frame); place(second.d, add(q.at, mul(q.y, w.long * 0.4)), true); if (second.d.pull.value > 0) second.d.pull.value += 0.05; }
+  // The scabbard stays on the one who had it first.
+  if (tool.worn && !tool.place) { const q = tool.sheathAt(frame); const h = tool.home === owner ? pose : tool.home.actor.pose(frame); place(second.d, add(q.at, mul(q.y, w.long * 0.4)), true, false, h, h === pose ? eye : norm([camera[0] - h.root[0], 0, camera[2] - h.root[2]])); if (second.d.pull.value > 0) second.d.pull.value += 0.05; }
   return (
-    <group dispose={null} userData={held ? goesWith(tool.owner.actor, frame) : goesWith((f) => tool.at(f).at, frame)}>
+    <group dispose={null} userData={held ? goesWith(owner.actor, frame) : goesWith((f) => tool.at(f).at, frame)}>
       <group matrix={m} matrixAutoUpdate={false}>
         {body(shape)}
         {w.as === 'bow' && body(bowShape(color, accent, tool.pull(frame)))}
@@ -178,10 +203,10 @@ const dist2 = (a: Vec3, b: Vec3) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a
 
 const Styled: React.FC<{ tool: Tool; frame: number; style?: FigureStyle; shadow: boolean }> = ({ tool, frame, style, shadow }) => {
   const stage = useStage();
-  const actor = tool.owner.actor;
+  const actor = tool.ownerAt(frame).actor;
   const kind = useFigureStyle(actor, style);
   const art = useMemo(() => dressedArt(actor.look, stage.art), [actor, stage.art]);
-  if (tool.whereAt(frame).kind === 'gone') return null;
+  if (tool.whereAt(frame).kind === 'gone' || (actor.hidden(frame) && tool.inHand(frame))) return null;
   // What hangs on the design is drawn with the person, scabbard and all.
   if (tool.place && (tool.whereAt(frame).kind === 'worn' || (kind === '2d' && tool.coverState(frame).run !== undefined))) return null;
   return <One tool={tool} frame={frame} style={kind} camera={stage.camera} light={stage.light} tint={stage.tint} art={art} shadow={shadow} />;

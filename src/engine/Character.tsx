@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { soberly, type Actor, type Pose } from './actor';
 import { cameraView, cardOffset, drawCharacter, heldOffset, lightView, poseArea, riderCards, type Area, type Art, type Look, type View } from './draw';
+import { footShadow } from './aboard';
 import type { Vec3 } from './math';
 import { wornParts } from './shape';
 import { Bedding } from './Bedding';
@@ -53,6 +54,10 @@ export const contactTexture = (() => {
     return (t = texture);
   };
 })();
+
+const FLAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+/** Lays a flat picture on a floor that looks to `up`. */
+export const layOn = (up: Vec3): THREE.Quaternion => (up[1] === 1 ? FLAT : new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...up)).multiply(FLAT));
 
 const cardPosition = (v: View, a: Area): Vec3 => {
   const x = a.x + a.w / 2;
@@ -196,11 +201,9 @@ export const Character: React.FC<CharacterProps> = (props) => {
         );
       })}
       {[pose.footL, pose.footR].map((f, i) => {
-        const floor = f.floor ?? pose.root[1];
-        const high = Math.max(0, f.ankle[1] - floor - 0.022);
-        const fade = Math.max(0, 1 - high * 5);
+        const { at, up, fade } = footShadow(f, pose.root);
         return (
-          <mesh key={i} position={[(f.ankle[0] + f.toe[0]) / 2, floor + 0.006, (f.ankle[2] + f.toe[2]) / 2]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+          <mesh key={i} position={at} quaternion={layOn(up)} renderOrder={1}>
             <planeGeometry args={[0.36, 0.24]} />
             <meshBasicMaterial map={contactTexture()} transparent opacity={0.9 * fade} depthWrite={false} toneMapped={false} />
           </mesh>

@@ -1,5 +1,5 @@
 /** How a fighter stands ready. A stance is data: feet, height, turn of the hips, and where the hands wait. */
-import type { Fighter } from './rig.ts';
+import type { Fighter, Part } from './rig.ts';
 import type { StanceName } from './moves.ts';
 import type { Vec3 } from '../math.ts';
 
@@ -14,6 +14,24 @@ export interface Stance {
   elbows?: { front?: Vec3; back?: Vec3 };
   /** How lively it is while waiting, 0 to 1. */
   alive: number;
+  /** What the body does while it waits, on top of the guard and instead of the small bounce of everybody: hopping, nodding, one leg in the air. A blow or a step takes it away by itself. */
+  idle?: (t: number, seed: number) => Idle;
+  /** How the feet go when he moves in the guard: how high they are lifted, and how deep the body dips (negative: it bounces up). */
+  glide?: { height?: number; dip?: number };
+  /** How he comes closer, goes back and circles in this stance: written instead of the usual glide. Returns when both feet stand in their places. */
+  goes?: (a: Fighter, t: number, to: [number, number], F: number, o: { yaw: number; from: [number, number] }) => number;
+}
+/** A moment of waiting. Everything is added to the guard, for a left lead. */
+export interface Idle {
+  body?: Partial<Record<Part, number>>;
+  /** Both feet off the ground, metres. */
+  hop?: number;
+  /** A hand away from its place in the guard: [right, up, forward]. */
+  front?: Vec3; back?: Vec3;
+  /** One foot held in the air instead of standing: [outward, up, forward] of the hips, where the toes point, and the knee. */
+  leg?: { which: 'front' | 'back'; at: Vec3; toe: Vec3; knee: Vec3 };
+  /** Standing feet: [lifted in metres, heel up in radians], for somebody on his toes or with a tapping foot. */
+  feet?: { front?: [number, number]; back?: [number, number] };
 }
 const STANCES = new Map<string, Stance>(Object.entries({
   boxer: { front: [-0.08, 0.17, 0.35, 0], back: [0.11, -0.17, 0.95, 0.55], low: 0.07, turn: 0.5, lean: 0.13, twist: 0.1, hands: { front: [-0.1, 0.5, 0.37], back: [0.15, 0.47, 0.25] }, alive: 1 },
@@ -31,10 +49,20 @@ export function stanceOf(name: StanceName): Stance {
   if (!s) throw new Error(`Unknown stance "${name}". Use one of: ${stanceNames().join(', ')}. Or make your own with defineStance('${name}', ...).`);
   return s;
 }
+/** The stance somebody is in now, as his level stands in it. */
+export const standing = (a: Fighter): Stance => {
+  const s = stanceOf(a.stance);
+  if (!a.ways) return s;
+  const q = a.ways.stand(s);
+  // Whoever still stands like this also waits and goes like this; who is afraid, or far above it, does not.
+  const far = Math.hypot(...s.hands.front.map((v, i) => v - q.hands.front[i]));
+  return (s.idle || s.goes) && far < 0.2 ? { ...q, idle: s.idle ?? q.idle, goes: s.goes } : q;
+};
 /** Hands and trunk go back to the guard. Feet are left alone: see `plant` in steps.ts. */
 export function guard(a: Fighter, t0: number, t1: number, o: { only?: 'hands' | 'body' } = {}): void {
-  const s = stanceOf(a.stance);
+  const s = standing(a);
   const F = t1 - t0;
+  a.waits(t0, s.alive > 0 ? s.idle : undefined, s.alive);
   if (o.only !== 'hands') {
     // Hips come back first, the chest and the head follow.
     a.set(t0, t0 + F * 0.8, { hip: -s.turn, h: a.build.hip - s.low * (a.build.hip / 0.67), shiftF: 0, shiftR: 0 });

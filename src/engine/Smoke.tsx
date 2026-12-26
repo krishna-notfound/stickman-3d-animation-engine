@@ -5,7 +5,7 @@ import { useStage } from './Character';
 import { clamp, lerp, ramp, seeded, type Vec3 } from './math';
 import { solidMaterial } from './solid/materials';
 
-export interface Smoke { t: number; at: Vec3; color?: string; /** 1 hides a grown person. */ size?: number; seed?: number }
+export interface Smoke { t: number; at: Vec3; color?: string; /** 1 hides a grown person. */ size?: number; seed?: number; /** Frames until the last of it is gone, 52 without it: thrown sand is quicker. */ life?: number }
 /** Frames from the first puff until nothing can be seen through it, and until the last of it is gone. */
 export const SMOKE = { full: 6, end: 52 } as const;
 const ball = new THREE.SphereGeometry(1, 22, 16);
@@ -14,7 +14,7 @@ export const SmokePuffs: React.FC<{ of: Smoke; frame: number }> = ({ of, frame }
   const stage = useStage();
   const kit = useMemo(() => ({ cloud: solidMaterial({ gloss: 0, rim: 0.12 }), line: new THREE.MeshBasicMaterial({ side: THREE.BackSide, toneMapped: false }) }), []);
   useEffect(() => () => { kit.cloud.material.dispose(); kit.line.dispose(); }, [kit]);
-  const age = frame - of.t;
+  const age = (frame - of.t) * (SMOKE.end / (of.life ?? SMOKE.end));
   const puffs = useMemo(() => { const r = seeded((of.seed ?? 1) * 131 + 7); // A dense middle that hides somebody, and many small ones round it that make the edge of a cloud.
     return Array.from({ length: 58 }, (_, i) => { const core = i < 20; const n = core ? 20 : 38; const j = core ? i : i - 20; const h = Math.min(1, Math.max(0, j / (n - 1) + (r() - 0.5) * 0.06)); const a = j * 2.4 + r() * 0.5; const belly = 0.75 + 0.35 * Math.sin(Math.PI * Math.min(1, h * 1.25)); return { a, h, wide: core ? 0.1 + 0.12 * r() : (0.33 + 0.12 * r()) * belly, r: core ? 0.2 + 0.05 * r() : 0.075 + 0.1 * r(), late: 2.5 * r() + 3 * h, last: 30 + 18 * r(), rise: 0.25 + 0.5 * r(), turn: (r() - 0.5) * 0.02 }; }); }, [of.seed]);
   if (age < 0 || age > SMOKE.end) return null;

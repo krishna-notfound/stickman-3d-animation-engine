@@ -169,7 +169,7 @@ defineAnswer('knees', { down: true, words: ['knees give way', 'crumples'], perfo
   b.set(go, go + 9, { lean: 0, neckF: 0, headPitch: 0, look: 0 });
   b.pulse('h', go + 11, 0.03, 3, 0, 4);
   HALVES.forEach((h, i) => { b.hand(h, go + 3, go + 12 + i, { right: h === 'front' ? -0.3 : 0.24, up: h === 'front' ? 0.6 : 0.1, forward: 0.1 }, { ease: 'in' }); b.foot(h, go + 2, go + 12, b.legAt(h, 0.12, -0.66, 0.03, [0.35, -1, 0.35]), { knee: [0.5, 0, -0.2] }); });
-  b.down = true;
+  b.down = true; for (const k of b.along) k.guard?.(go, go + 8);
   return { free: go + 20, hits: [{ frame: go + 11, at: add(b.rootAt(go + 11), [0, 0.02, 0]), dir: [0, -1, 0], power: 0.45, kind: 'fall', on: b.name, by: hit.by }] };
 } });
 defineAnswer('fly', { down: true, words: ['flies', 'is thrown back', 'flies back'], perform: (b, a, hit) => {
@@ -250,7 +250,7 @@ defineAnswer('giveup', { down: true, words: ['gives up', 'surrenders', 'begs'], 
 /** Give way a little under a blow that is stopped. */
 const give = (b: Fighter, t: number, hit: Hit, k: number) => { const q = felt(b, t, hit.dir); b.pulse('lean', t, q.f * 0.2 * k, 2, 1, 8).pulse('h', t, -0.03, 2, 1, 7); b.go(t, t + 6, spotBack(b, t, hit.dir, 0.12 * k), 'out'); plant(b, t + 1, 8, { at: spotBack(b, t, hit.dir, 0.12 * k), yaw: b.value('yaw', t), first: 'back', height: 0.02 }); };
 
-defineAnswer('block', { avoids: true, kind: 'block', words: ['guards', 'covers'], meet: (_b, _a, at, d) => add(at, mul(flat(d), -0.11)), perform: (b, a, hit) => {
+defineAnswer('block', { avoids: true, kind: 'block', words: ['guards', 'covers', 'cross block', 'crosses the arms', 'crossed forearms', 'blocks with both arms'], meet: (_b, _a, at, d) => add(at, mul(flat(d), -0.11)), perform: (b, a, hit, _m, size = 1) => {
   const h = hit.frame;
   const t = Math.max(h - 6, b.start);
   const stay = planned(b, h, dirTo(a, b, h), 0);
@@ -273,7 +273,7 @@ defineAnswer('block', { avoids: true, kind: 'block', words: ['guards', 'covers']
   // Then the arms go with the body.
   HALVES.forEach((q) => b.hand(q, h + 1, h + 5, { right: q === 'front' ? -0.05 : 0.07, up: high ? 0.62 : 0.36, forward: 0.3 }, { ease: 'out', elbow: [0.45, -1, 0.35] }));
   b.face('effort', t, 0.4).face('angry', h + 10, 0);
-  give(b, h, hit, 0.6 + hit.power);
+  give(b, h, hit, (0.6 + hit.power) * size);
   guard(b, h + 6, h + 14);
   return { free: h + 8 };
 } });
@@ -295,16 +295,16 @@ defineAnswer('parry', { avoids: true, kind: 'block', words: ['deflects', 'slaps 
 } });
 /** The hand of `a` that is nearest to a point. */
 export const handOf = (a: Fighter, t: number, at: Vec3): Half => { const far = (h: Half) => { const v = sub(a.handAt(t, h), at); return dot(v, v); }; return far('front') < far('back') ? 'front' : 'back'; };
-defineAnswer('duck', { avoids: true, words: ['ducks', 'goes under'], perform: (b, a, hit) => {
+defineAnswer('duck', { avoids: true, sized: true, words: ['ducks', 'goes under'], perform: (b, a, hit, _m, size = 1) => {
   const h = hit.frame;
   const t = Math.max(h - 7, b.start);
-  const to = planned(b, h, dirTo(a, b, h), 0.38);
+  const to = planned(b, h, dirTo(a, b, h), 0.38 * size);
   b.cut(t);
   const q = felt(b, h, hit.dir);
   const away = Math.abs(q.r) > 0.3 ? -Math.sign(q.r) : 1;
   // Straight down with the knees, under the arm, and up on the other side.
-  b.set(t, h - 1.5, { h: b.build.hip * 0.42, lean: 0.7, sway: 0.1 * away, hip: -0.2, neckF: 0.12, headPitch: -0.35, alive: 0 }, 'out');
-  b.set(h + 1, h + 6, { sway: -0.2 * away });
+  b.set(t, h - 1.5, { h: b.build.hip * (1 - 0.58 * Math.min(1, size)), lean: 0.7 * size, sway: 0.1 * away * size, hip: -0.2, neckF: 0.12 * size, headPitch: -0.35 * size, alive: 0 }, 'out');
+  b.set(h + 1, h + 6, { sway: -0.2 * away * size });
   for (const k of HALVES) b.hand(k, t, h - 1, { right: k === 'front' ? -0.13 : 0.13, up: 0.42, forward: 0.3 }, { ease: 'out' });
   b.go(t, h - 1, to);
   plant(b, t, h + 1 - t, { at: to, yaw: b.value('yaw', t), wide: 1.35, height: 0.02 });
@@ -313,12 +313,12 @@ defineAnswer('duck', { avoids: true, words: ['ducks', 'goes under'], perform: (b
   plant(b, h + 9, 7, { at: to, yaw: b.value('yaw', t) });
   return { free: h + 9 };
 } });
-defineAnswer('lean', { avoids: true, words: ['leans back', 'sways back', 'dodges'], perform: (b, a, hit) => {
+defineAnswer('lean', { avoids: true, sized: true, words: ['leans back', 'sways back', 'dodges'], perform: (b, a, hit, _m, size = 1) => {
   const h = hit.frame;
   const t = Math.max(h - 6, b.start);
-  const to = planned(b, h, dirTo(a, b, h), 0.05);
+  const to = planned(b, h, dirTo(a, b, h), 0.05 * size);
   b.cut(t);
-  b.set(t, h - 0.5, { lean: -0.34, neckF: -0.2, headPitch: 0.25, hip: -0.7, h: b.build.hip - 0.12, shiftF: -0.05, alive: 0 }, 'out');
+  b.set(t, h - 0.5, { lean: -0.34 * size, neckF: -0.2 * size, headPitch: 0.25 * size, hip: -0.7, h: b.build.hip - 0.12 * size, shiftF: -0.05 * size, alive: 0 }, 'out');
   b.hand('front', t, h, { right: -0.2, up: 0.14, forward: 0.32 }).hand('back', t, h, { right: 0.3, up: 0.2, forward: 0.12 });
   b.go(t, h, to);
   plant(b, t, 7, { at: to, yaw: b.value('yaw', t), first: 'back', wide: 1.2, height: 0.02 });
@@ -326,10 +326,10 @@ defineAnswer('lean', { avoids: true, words: ['leans back', 'sways back', 'dodges
   guard(b, h + 4, h + 14);
   return { free: h + 9 };
 } });
-defineAnswer('back', { avoids: true, words: ['steps back', 'jumps back', 'backs off'], perform: (b, a, hit) => {
+defineAnswer('back', { avoids: true, sized: true, words: ['steps back', 'jumps back', 'backs off'], perform: (b, a, hit, _m, size = 1) => {
   const h = hit.frame;
   const t = Math.max(h - 8, b.start);
-  const to = planned(b, h, dirTo(a, b, h), 0.28);
+  const to = planned(b, h, dirTo(a, b, h), 0.28 * size);
   b.cut(t);
   shuffle(b, t, to, h - t, { ease: 'out', yaw: b.value('yaw', t), height: 0.05 });
   b.set(t, h, { lean: -0.1, alive: 0 });
@@ -337,7 +337,7 @@ defineAnswer('back', { avoids: true, words: ['steps back', 'jumps back', 'backs 
   guard(b, h + 2, h + 9);
   return { free: h + 4 };
 } });
-defineAnswer('sidestep', { avoids: true, words: ['steps aside', 'sidesteps'], perform: (b, a, hit) => {
+defineAnswer('sidestep', { avoids: true, sized: true, words: ['steps aside', 'sidesteps'], perform: (b, a, hit, _m, size = 1) => {
   const h = hit.frame;
   const t = Math.max(h - 8, b.start);
   const p = b.rootAt(h);
@@ -345,7 +345,7 @@ defineAnswer('sidestep', { avoids: true, words: ['steps aside', 'sidesteps'], pe
   // Toward the open side of the viewer, a quarter round the one who attacks.
   const d = flat(hit.dir);
   const s = Math.sign(rightOfDir(d)[2]) || 1;
-  const to: [number, number] = [p[0] + rightOfDir(d)[0] * 0.5 * s + d[0] * 0.05, p[2] + rightOfDir(d)[2] * 0.5 * s + d[2] * 0.05];
+  const to: [number, number] = [p[0] + rightOfDir(d)[0] * 0.5 * size * s + d[0] * 0.05, p[2] + rightOfDir(d)[2] * 0.5 * size * s + d[2] * 0.05];
   const c = a.rootAt(h);
   shuffle(b, t, to, h - t, { yaw: Math.atan2(c[0] - to[0], c[2] - to[1]), ease: 'out' });
   b.set(t, h, { lean: 0.05, h: b.build.hip - 0.1, alive: 0 });
@@ -370,7 +370,7 @@ defineAnswer('hop', { avoids: true, words: ['jumps over', 'jumps', 'hops'], perf
   return { free: up + T + 5 };
 } });
 const G2 = (9.8 / 900) * 0.62;
-defineAnswer('catch', { avoids: true, kind: 'block', words: ['catches', 'catches the fist'], meet: (_b, _a, at, d) => add(at, mul(flat(d), -0.14)), perform: (b, a, hit) => {
+defineAnswer('catch', { avoids: true, holdsBoth: true, kind: 'block', words: ['catches', 'catches the fist'], meet: (_b, _a, at, d) => add(at, mul(flat(d), -0.14)), perform: (b, a, hit) => {
   const h = hit.frame;
   const t = Math.max(h - 5, b.start);
   b.cut(t);

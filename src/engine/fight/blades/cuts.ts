@@ -279,13 +279,13 @@ const armed = (b: Fighter, a: Fighter, h: number) => !!inHand(b, h) && !!inHand(
 for (const name of ['parry', 'block'] as const) defineAnswer(name, {
   ...old[name],
   words: [...(old[name].words ?? []), ...(name === 'parry' ? ['parries', 'meets it', 'stops it'] : [])],
-  meet: (b, a, at, d) => (a.gear.arms || a.gear.missile ? at : old[name].meet!(b, a, at, d)),
-  perform: (b, a, hit, m) => {
+  meet: (b, a, at, d, h) => (a.gear.arms || a.gear.missile ? at : old[name].meet!(b, a, at, d, h)),
+  perform: (b, a, hit, m, size) => {
     const h = hit.frame;
     const shot = missileOf(a, h);
     if (shot) { const r = stopMissile(b, a, hit, shot, name); if (r) return r; }
     const shield = !!shieldOf(b, h) && !!inHand(a, h)?.cutting && (name === 'block' || !inHand(b, h) || h % 2 === 0);
-    if (!shield && !armed(b, a, h)) return old[name].perform(b, a, hit, m);
+    if (!shield && !armed(b, a, h)) return old[name].perform(b, a, hit, m, size);
     if (shield) shieldUp(b, a, hit); else meet(b, a, hit);
     b.face('effort', h - 5, 0.3);
     b.pulse('lean', h, -0.1 * hit.power, 2, 1, 7).pulse('h', h, -0.03, 2, 1, 7);

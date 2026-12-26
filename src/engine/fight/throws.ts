@@ -14,10 +14,10 @@ const HALVES: Half[] = ['front', 'back'];
 const near = (now: number, goal: number) => now + Math.atan2(Math.sin(goal - now), Math.cos(goal - now));
 const smooth = (u: number) => { const x = clamp(u, 0, 1); return x * x * (3 - 2 * x); };
 const still = (b: Fighter, t: number) => b.set(t, t + 4, { hip: 0, twist: 0, sway: 0, shiftF: 0, shiftR: 0, tilt: 0, spin: 0, alive: 0, look: 0, headPitch: 0, headYaw: 0, headRoll: 0, neckR: 0 });
-const slam = (b: Fighter, a: Fighter, f: number, dir: Vec3, power: number): Hit => ({ frame: f, at: add(b.rootAt(f), [0, 0.03, 0]), dir: norm(add(mul(dir, 0.4), [0, -1, 0])), power, kind: 'slam', by: a.name, on: b.name });
+export const slam = (b: Fighter, a: Fighter, f: number, dir: Vec3, power: number): Hit => ({ frame: f, at: add(b.rootAt(f), [0, 0.03, 0]), dir: norm(add(mul(dir, 0.4), [0, -1, 0])), power, kind: 'slam', by: a.name, on: b.name });
 
 /** The grab: step in, the front hand on the arm, the back one on the chest. */
-function grab(a: Fighter, b: Fighter, t: number, c: MoveCall): void {
+export function grab(a: Fighter, b: Fighter, t: number, c: MoveCall): void {
   lunge(a, b, t, c, { wide: 1.1 });
   a.key('alive', t, t + 3, 0);
   a.set(t, c.hit - 3, { hip: -0.2, twist: 0, lean: 0.1, h: a.build.hip - 0.1 });
@@ -29,7 +29,7 @@ function grab(a: Fighter, b: Fighter, t: number, c: MoveCall): void {
 const empty = (c: MoveCall): Performed => ({ end: c.hit + 11 });
 
 /** `b` goes over `a` in an arc from where they are to `to`, turning over forward, and lands on the back. */
-function over(a: Fighter, b: Fighter, t0: number, t1: number, to: [number, number], top: number): void {
+export function over(a: Fighter, b: Fighter, t0: number, t1: number, to: [number, number], top: number): void {
   const c = b.bones(t0);
   const from = c.root;
   const y0 = c.hips[1] - from[1];
@@ -47,7 +47,7 @@ function over(a: Fighter, b: Fighter, t0: number, t1: number, to: [number, numbe
   b.set(t0, t0 + 6, { lean: 0.45, neckF: 0.2 }).set(t1 - 5, t1, { lean: 0, neckF: 0 });
   limp(b, t0, t0 + 5, { arms: 0.5 });
 }
-function landing(b: Fighter, t: number, d: Vec3, slide: number): number {
+export function landing(b: Fighter, t: number, d: Vec3, slide: number): number {
   const P = b.rootAt(t);
   const hop = 8;
   b.pulse('squash', t - 0.5, -0.16, 1.5, 1, 7);
@@ -105,10 +105,11 @@ function shoulder(high: boolean) {
 }
 const HELD = { hit: ['down'], avoid: ['back', 'sidestep'] };
 const chest = (a: Fighter, b: Fighter, h: number) => bodySpot(b, h, dirTo(a, b, h), 0.75);
-defineMove('shoulder throw', { styles: ['martial', 'street', 'mass'], words: ['throws over the shoulder', 'judo throw', 'throw'], kind: 'throw', holds: true, distance: 0.72, frames: { wind: 11, recover: 40 }, zone: 'body', direction: [0, 0, -1], power: 0.8, part: 'end', often: 0.8, answers: HELD, contact: chest, perform: shoulder(true) });
-defineMove('hip throw', { styles: ['martial', 'street'], words: ['throws over the hip'], kind: 'throw', holds: true, distance: 0.7, frames: { wind: 11, recover: 40 }, zone: 'body', direction: [0, 0, -1], power: 0.65, often: 0.5, answers: HELD, contact: chest, perform: shoulder(false) });
+defineMove('shoulder throw', { needs: 0.3, styles: ['martial', 'street', 'mass'], words: ['throws over the shoulder', 'judo throw', 'throw'], kind: 'throw', holds: true, distance: 0.72, frames: { wind: 11, recover: 40 }, zone: 'body', direction: [0, 0, -1], power: 0.8, part: 'end', often: 0.8, answers: HELD, contact: chest, perform: shoulder(true) });
+defineMove('hip throw', { needs: 0.3, styles: ['martial', 'street'], words: ['throws over the hip'], kind: 'throw', holds: true, distance: 0.7, frames: { wind: 11, recover: 40 }, zone: 'body', direction: [0, 0, -1], power: 0.65, often: 0.5, answers: HELD, contact: chest, perform: shoulder(false) });
 
 defineMove('spin throw', {
+  needs: 0.33,
   styles: ['mass', 'hero'], words: ['giant swing', 'spins and throws', 'swings round'], kind: 'throw', holds: true, distance: 0.72, frames: { wind: 11, recover: 55 }, zone: 'body', direction: [0, 0.2, 1], power: 0.95, part: 'end', often: 0.6, answers: HELD, contact: chest,
   perform: (a, b, t, c) => {
     grab(a, b, t, c);
@@ -166,6 +167,7 @@ defineMove('spin throw', {
   },
 });
 defineMove('lift', {
+  needs: 0.33,
   styles: ['mass', 'hero'], words: ['lifts and throws', 'lifts overhead', 'body slam', 'picks up'], kind: 'throw', holds: true, distance: 0.72, frames: { wind: 11, recover: 50 }, zone: 'body', direction: [0, 1, 0.3], power: 0.95, part: 'end', often: 0.6, answers: HELD, contact: chest,
   perform: (a, b, t, c) => {
     grab(a, b, t, c);
@@ -205,6 +207,7 @@ defineMove('lift', {
   },
 });
 defineMove('suplex', {
+  needs: 0.33,
   styles: ['mass', 'street'], words: ['throws over the head', 'throws backwards'], kind: 'throw', holds: true, distance: 0.62, frames: { wind: 11, recover: 44 }, zone: 'body', direction: [0, 0.6, -1], power: 0.9, part: 'end', often: 0.4, answers: HELD, contact: (a, b, h) => bodySpot(b, h, dirTo(a, b, h), 0.3),
   perform: (a, b, t, c) => {
     grab(a, b, t, c);
@@ -234,6 +237,8 @@ defineMove('suplex', {
     return { at: c.at, end: t1 + 18, free, hits: [slam(b, a, t1, d, 0.9)] };
   },
 });
+
+export { still };
 
 // ---------------------------------------------------------------- against things
 defineAnswer('wall', { down: true, words: ['hits the wall', 'against the wall', 'into the wall'], perform: (b, a, hit) => {

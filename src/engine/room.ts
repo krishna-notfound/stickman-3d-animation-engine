@@ -146,13 +146,13 @@ export function crossing(room: Room, from: Vec3, face: Vec3[], wide = 0.03): { s
 }
 /**
  * Where a camera stands inside, so that no bar, frame or edge crosses eyes, nose or mouth: metres from the middle of the head. `heads` are
- * places where the head is during the shot. `clear` false: there is no such place, then the bars are left out for this shot. `glass`: one looks through it, and its shine would lie on the face.
+ * places where the head is during the shot. Whole glass alone is no reason to go nearer, it is left out before a face; a nearer camera cuts the head. `clear` false: there is no such place, then the bars are left out for this shot. `glass`: one looks through it, and its shine would lie on the face.
  */
 export function faceSpot(room: Room, b: Build, heads: Vec3[], dir: Vec3, o: { size?: number; side?: 1 | -1 } = {}): { from: Vec3; clear: boolean; glass: boolean } {
   const small = near(room, heads[0], 2.1); const side = o.side ?? 1; const out: Vec3 = [-dir[2], 0, dir[0]]; const faces = heads.map((h) => facePoints(b, h, dir)); let best: { from: Vec3; cost: number; solid: number; glass: boolean } | null = null; const n = o.size ?? 1;
   for (const [i, far] of [1.02, 0.92, 1.14, 0.82, 0.7, 0.6].entries()) for (const [j, turn] of [0.25, 0.1, 0.42, -0.1, 0.62, -0.3, 0.85].entries()) for (const [k, up] of [0.16, 0.28, 0.05, 0.4, -0.08, 0.6, 0.85].entries()) {
     const f = far * n; const from: Vec3 = [dir[0] * Math.cos(turn) * f + out[0] * Math.sin(turn) * side * f, up * f, dir[2] * Math.cos(turn) * f + out[2] * Math.sin(turn) * side * f]; let [solid, glass, close, edge] = [0, 0, 9, 0]; heads.forEach((h, q) => { const c = crossing(small, [h[0] + from[0], h[1] + from[1], h[2] + from[2]], faces[q]); solid += c.solid; glass += c.glass; edge += c.edge ? 1 : 0; close = Math.min(close, c.near); });
-    const cost = (solid ? 100 + solid : 0) + (edge ? 4 : glass ? 3 : 0) + (close < 0.1 ? 40 : 0) + [0, 0.4, 0.8, 1.4, 12, 20][i] + j * 0.5 + k * 0.4; if (!best || cost < best.cost) best = { from, cost, solid: solid + (close < 0.05 ? 1 : 0), glass: glass > 0 };
+    const cost = (solid ? 100 + solid : 0) + (edge ? 4 : glass ? 0.3 : 0) + (close < 0.1 ? 40 : 0) + [0, 0.4, 0.8, 1.4, 12, 20][i] + j * 0.5 + k * 0.4; if (!best || cost < best.cost) best = { from, cost, solid: solid + (close < 0.05 ? 1 : 0), glass: glass > 0 };
   }
   return { from: best!.from, clear: best!.solid === 0, glass: best!.glass };
 }

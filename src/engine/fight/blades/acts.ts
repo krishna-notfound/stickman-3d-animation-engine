@@ -325,8 +325,8 @@ export function pickUp(f: Fighter, t: number, tool: Tool, o: { quick?: boolean }
 }
 const lost = (f: Fighter): Tool | undefined => {
   const all = [f, ...f.others].flatMap((q) => armsOf(q)?.all ?? []);
-  const own = (armsOf(f)?.all ?? []).filter((t) => t.whereAt(1e5).kind === 'lies');
-  return own[own.length - 1] ?? all.find((t) => t.whereAt(1e5).kind === 'lies');
+  const own = (armsOf(f)?.all ?? []).filter((t) => t.liesAt(1e5));
+  return own[own.length - 1] ?? all.find((t) => t.liesAt(1e5));
 };
 defineAct('picks it up', { words: ['picks up', 'picks up the sword', 'takes it back', 'gets the sword', 'grabs it'], perform: (f, _o, t) => { const w = lost(f); return w ? pickUp(f, t, w) : t; } });
 
@@ -364,9 +364,14 @@ export function loseIt(b: Fighter, h: number, way: Vec3, tool = inHand(b, h)): n
   tool.fly(h, h + air, sticks ? stuckAt(b, at, tool, back) : lyingAt(b, at, tool, Math.atan2(back[0], back[2]) + 0.6), { turns: 2, stuck: sticks, lift: 1.15, aside: past(b, h, tool) });
   return h + air;
 }
-defineAnswer('disarmed', { avoids: true, kind: 'clash', words: ['loses the sword', 'loses it', 'is disarmed', 'drops the sword', 'disarm'], meet: (_b, _a, at) => at, perform: (b, a, hit) => {
+/** Fist or foot against the wrist of the hand with the weapon. */
+const bareHanded = (a: Fighter, b: Fighter, h: number): boolean => !inHand(a, h) && !!inHand(b, h);
+const wristOf = (b: Fighter, h: number, side: 'L' | 'R', dir: Vec3): Vec3 => add(b.handAt(h, side), add(mul(dir, -0.045), [0, -0.03, 0]));
+defineAnswer('disarmed', { avoids: true, kind: 'clash', words: ['loses the sword', 'loses it', 'is disarmed', 'drops the sword', 'disarm'], meet: (b, a, at, d, h) => (bareHanded(a, b, h) ? wristOf(b, h, inHand(b, h)!.hand, d) : at), perform: (b, a, hit) => {
   const h = hit.frame;
-  if (!meet(b, a, hit, { give: 0 })) return answerOf('back').perform(b, a, hit, null as never);
+  if (!inHand(b, h)) throw new Error(`"${b.name} disarmed" at frame ${Math.round(h)}: ${b.name} has nothing in the hand.`);
+  if (bareHanded(a, b, h)) { b.cut(h); hit.kind = 'block'; }
+  else if (!meet(b, a, hit, { give: 0 })) return answerOf('back').perform(b, a, hit, null as never);
   const tool = inHand(b, h)!;
   const main = tool.hand;
   hit.power = Math.max(hit.power, 0.8);

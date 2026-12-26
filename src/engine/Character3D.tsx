@@ -3,7 +3,8 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { GearSolid } from './carry/Solid';
-import { contactTexture, dressedFor, useStage, type CharacterProps } from './Character';
+import { footShadow } from './aboard';
+import { contactTexture, dressedFor, layOn, useStage, type CharacterProps } from './Character';
 import { brushFor, INK, paintFace, towardViewer, type Art, type Look } from './draw';
 import { soberly, type Build, type Pose } from './actor';
 import { clamp, mul, wrapPi, type Vec3 } from './math';
@@ -306,11 +307,9 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
         )}
       </group>
       {[pose.footL, pose.footR].map((foot, i) => {
-        const floor = foot.floor ?? pose.root[1];
-        const high = Math.max(0, foot.ankle[1] - floor - 0.022);
-        const fade = Math.max(0, 1 - high * 5);
+        const { at, up, fade } = footShadow(foot, pose.root);
         return (
-          <mesh key={i} position={[(foot.ankle[0] + foot.toe[0]) / 2, floor + 0.006, (foot.ankle[2] + foot.toe[2]) / 2]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+          <mesh key={i} position={at} quaternion={layOn(up)} renderOrder={1}>
             <planeGeometry args={[0.3, 0.22]} />
             <meshBasicMaterial map={contactTexture()} transparent opacity={0.6 * fade} depthWrite={false} toneMapped={false} />
           </mesh>

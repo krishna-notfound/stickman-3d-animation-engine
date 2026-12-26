@@ -146,7 +146,7 @@ export class Gear {
     if (last && last.owner === this.stand) return last;
     const h = this.holsters[i];
     if (last) {
-      const [held, was] = [last.inHand(t), last.at(t)];
+      const [held, was] = [last.inHand(t) && last.ownerAt(t).actor === this.actor, last.at(t)];
       const next = new Tool(this.stand, h.weapon, { hand: last.hand, worn: last.worn, place: h, drawn: held, colors: last.colors });
       if (held) next.turn(t - 2, t - 1, () => ({ y: was.y, x: was.x })); else if (last.whereAt(t).kind !== 'worn') next.hide(-1e6);
       if (held) last.hide(t);

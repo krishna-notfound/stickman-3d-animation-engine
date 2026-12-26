@@ -69,9 +69,11 @@ export function measure(a: Fighter, b: Fighter, hits: Hit[], from: number, to: n
     if (d > m.reach.worst) m.reach = { worst: d, frame: h.frame };
   }
   let last: [Pose, Pose] | null = null;
+  // Whoever is hidden in smoke goes from one place to the other unseen: there is nothing to measure on these frames.
+  const unseen = (x: Fighter, f: number) => x.actor.hidden(f) || x.actor.hidden(f - 1);
   for (let f = from; f <= to; f++) {
     const [p, q] = [a.actor.pose(f), b.actor.pose(f)];
-    if (!skip(f)) {
+    if (!skip(f) && !unseen(a, f) && !unseen(b, f)) {
       for (const [x, y, name] of [[p, q, a.name], [q, p, b.name]] as const) for (const r of rods(x)) { const d = depthIn(y, r); if (d > m.through.worst) m.through = { worst: d, frame: f, what: `${name} ${r.name}` }; }
       const heads = p.build.head + q.build.head - dist(p.headCenter, q.headCenter);
       const bodies = (p.build.waist + q.build.waist) * 0.8 - between(p.hips, p.torsoTop, q.hips, q.torsoTop).d;
@@ -79,6 +81,7 @@ export function measure(a: Fighter, b: Fighter, hits: Hit[], from: number, to: n
       if (c > m.crowd.worst) m.crowd = { worst: c, frame: f };
     }
     for (const [i, x] of [p, q].entries()) {
+      if (unseen(i ? b : a, f)) continue;
       const y0 = Math.min(x.footL.floor ?? 0, x.footR.floor ?? 0);
       const low = Math.max(...ends(x).map((v) => y0 + 0.015 - v[1]), y0 + x.build.head * 0.9 - x.headCenter[1], y0 + 0.08 - x.hips[1]);
       if (low > m.sunk.worst) m.sunk = { worst: low, frame: f };

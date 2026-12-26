@@ -14,6 +14,7 @@ import { tone } from './solid/sculpt.ts';
 import { dressLimb, limbPath, trouserRadius, type Band, type Cuff, type Dressed } from './bands.ts';
 import { inkGear } from './carry/ink.ts';
 import { gearIn, type Carry } from './carry/places.ts';
+import type { FightProfile } from './fight/skill/profile.ts';
 import { custom, type Brush, type ClothBrush, type PartInfo } from './custom.ts';
 import { drawPieces, pictureOf, pieces, type Piece } from './held/ink.ts';
 import { surfaces } from './held/mesh.ts';
@@ -76,7 +77,7 @@ export interface FaceLayout {
   eyes?: string | Record<string, string>;
   mouth?: string | Record<string, string>;
 }
-export interface Look { skin?: string; hair: Hair; hat: Hat; outfit: Outfit; glasses?: boolean; sunglasses?: boolean; eyepatch?: boolean; headset?: boolean; blush?: boolean; moustache?: string; beard?: string; parts?: Worn[]; /** Weapons worn on the body: `[{ weapon: 'katana', at: 'back' }]`. */ carry?: Carry[]; wear?: Wear[]; face?: FaceLayout; art?: Art }
+export interface Look { skin?: string; hair: Hair; hat: Hat; outfit: Outfit; glasses?: boolean; sunglasses?: boolean; eyepatch?: boolean; headset?: boolean; blush?: boolean; moustache?: string; beard?: string; parts?: Worn[]; /** Weapons worn on the body: `[{ weapon: 'katana', at: 'back' }]`. */ carry?: Carry[]; /** How they fight: level, arts, powers. See `fighter()`. Nothing is drawn from it. */ fights?: FightProfile; wear?: Wear[]; face?: FaceLayout; art?: Art }
 
 export const INK = '#20161a';
 const INK_COLOR = INK;

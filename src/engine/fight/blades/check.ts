@@ -52,7 +52,7 @@ export function untangle(tools: Tool[], from: number, to: number): number {
     const [a, b] = [all[i], all[j]];
     let was: { v: number; n: Vec3 } | null = null;
     for (let f = from; f <= to; f += 0.5) {
-      if (a.owner === b.owner || !a.inHand(f) || !b.inHand(f)) { was = null; continue; }
+      if (!a.inHand(f) || !b.inHand(f) || a.ownerAt(f) === b.ownerAt(f)) { was = null; continue; }
       const now = sideOf(a, b, f);
       if (passed(now, was)) {
         const nA = mul(was!.n, Math.sign(was!.v) || 1);
@@ -77,7 +77,7 @@ export function measureBlades(people: Fighter[], tools: Tool[], hits: Hit[], fro
   const m: BladesMeasured = { meet: w(), cut: w(), blunt: w(), self: w(), through: { count: 0, frames: [] }, grip: w(), second: w(), wrist: w(), turn: w(), ground: w() };
   const up = (k: Worst, v: number, frame: number, what: string) => { if (v > k.worst) Object.assign(k, { worst: v, frame, what }); };
   const byName = (n?: string) => people.find((p) => p.name === n);
-  const held = (f: Fighter | undefined, t: number) => tools.filter((q) => q.owner === f && (q.inHand(t) || q.inHand(t - 1.5)) && q.weapon.as !== 'arrow');
+  const held = (f: Fighter | undefined, t: number) => tools.filter((q) => f && (q.heldBy(f, t) || q.heldBy(f, t - 1.5)) && q.weapon.as !== 'arrow');
   for (const h of hits) {
     if (h.kind !== 'clash' || h.missed) continue;
     const [A, B] = [held(byName(h.by), h.frame), held(byName(h.on), h.frame)];
@@ -101,19 +101,22 @@ export function measureBlades(people: Fighter[], tools: Tool[], hits: Hit[], fro
     for (const t of tools) {
       if (!t.inHand(f) || t.weapon.as === 'arrow') { last.delete(t); continue; }
       const s = t.at(f);
-      const own = t.owner.actor.pose(f);
-      const arm = t.hand === 'L' ? own.armL : own.armR;
-      up(m.grip, dist(arm.end, s.at), f, `${t.owner.name} ${t.weapon.name}`);
-      if (t.heldByBoth(f) > 0.99 && (!t.owner.held || f <= t.owner.held.until)) up(m.second, dist((t.hand === 'L' ? own.armR : own.armL).end, add(s.at, mul(s.y, t.secondAt(own, s)))), f, `${t.owner.name} ${t.weapon.name}`);
+      const owner = t.ownerAt(f);
+      const own = owner.actor.pose(f);
+      const hand = t.handOn(f);
+      const arm = hand === 'L' ? own.armL : own.armR;
+      const name = `${owner.name} ${t.weapon.name}`;
+      up(m.grip, dist(arm.end, add(s.at, mul(s.y, t.slipAt(f)))), f, name);
+      if (t.heldByBoth(f) > 0.99 && (!owner.held || f <= owner.held.until)) up(m.second, dist((hand === 'L' ? own.armR : own.armL).end, add(s.at, mul(s.y, t.secondAt(own, s, f)))), f, name);
       if (t.weapon.as !== 'shield') {
-        up(m.wrist, (Math.acos(clamp(dot(norm(sub(arm.end, arm.mid)), s.y), -1, 1)) * 180) / Math.PI, f, `${t.owner.name} ${t.weapon.name}`);
+        up(m.wrist, (Math.acos(clamp(dot(norm(sub(arm.end, arm.mid)), s.y), -1, 1)) * 180) / Math.PI, f, name);
         const o = last.get(t);
-        if (o) up(m.turn, (Math.acos(clamp(dot(o.y, s.y), -1, 1)) * 180) / Math.PI, f, `${t.owner.name} ${t.weapon.name}`);
+        if (o) up(m.turn, (Math.acos(clamp(dot(o.y, s.y), -1, 1)) * 180) / Math.PI, f, name);
         const e = seg(t, s);
-        const floor = t.owner.actor.groundAt(s.at[0], s.at[2]);
-        up(m.ground, floor - Math.min(e[0][1], e[1][1]), f, `${t.owner.name} ${t.weapon.name}`);
+        const floor = owner.actor.groundAt(s.at[0], s.at[2]);
+        up(m.ground, floor - Math.min(e[0][1], e[1][1]), f, name);
         const into = (p: Pose, a: number): number => depthIn(p, { name: 'blade', a: add(s.at, mul(s.y, a)), b: e[1], r: 0 });
-        for (const [p, q] of poses) if (p === t.owner) up(m.self, into(q, 0.16), f, `${p.name} ${t.weapon.name}`); else if (lies(q) && lies(own)) continue; else up(t.weapon.blunt ? m.blunt : m.cut, into(q, 0), f, `${t.owner.name} ${t.weapon.name} in ${p.name}`);
+        for (const [p, q] of poses) if (p === owner) up(m.self, into(q, 0.16), f, `${p.name} ${t.weapon.name}`); else if (lies(q) && lies(own)) continue; else up(t.weapon.blunt ? m.blunt : m.cut, into(q, 0), f, `${name} in ${p.name}`);
       }
       last.set(t, s);
     }
@@ -121,10 +124,10 @@ export function measureBlades(people: Fighter[], tools: Tool[], hits: Hit[], fro
   // Four looks at every frame: did one weapon change its side of the other one while they crossed?
   for (let i = 0; i < tools.length; i++) for (let j = i + 1; j < tools.length; j++) {
     const [a, b] = [tools[i], tools[j]];
-    if (a.owner === b.owner || a.weapon.face || b.weapon.face || a.weapon.as === 'arrow' || b.weapon.as === 'arrow') continue;
+    if ((a.owner === b.owner && !a.moved && !b.moved) || a.weapon.face || b.weapon.face || a.weapon.as === 'arrow' || b.weapon.as === 'arrow') continue;
     let was: { v: number; n: Vec3 } | null = null;
     for (let f = from; f <= to; f += 0.25) {
-      const now = a.inHand(f) && b.inHand(f) ? sideOf(a, b, f) : null;
+      const now = a.inHand(f) && b.inHand(f) && a.ownerAt(f) !== b.ownerAt(f) ? sideOf(a, b, f) : null;
       if (passed(now, was)) { m.through.count++; m.through.frames.push(f); }
       was = now;
     }

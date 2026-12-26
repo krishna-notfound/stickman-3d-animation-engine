@@ -4,7 +4,7 @@ import type { Hit } from './moves.ts';
 import type { FootAt, Half } from './rig.ts';
 import { toward, type Fighter } from './rig.ts';
 import { flat, inFrame, yawOf } from './space.ts';
-import { guard, stanceOf } from './stances.ts';
+import { guard, standing } from './stances.ts';
 import { facing, plant, travel } from './steps.ts';
 
 /** Gravity in metres per frame squared: a little lighter than real, so that a flight can be read. */
@@ -181,7 +181,7 @@ export function getUp(b: Fighter, t: number, how: 'slow' | 'normal' | 'quick' | 
   const kneels = Math.abs(flip) < 0.5;
   const back = flip < 0;
   const D = { slow: 58, normal: 34, quick: 24, kip: 22 }[how] * (kneels ? 0.6 : 1);
-  const s = stanceOf(b.stance);
+  const s = standing(b);
   const yaw = b.value('yaw', t);
   const f: Vec3 = [Math.sin(yaw), 0, Math.cos(yaw)];
   const P = b.rootAt(t);

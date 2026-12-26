@@ -155,6 +155,7 @@ defineAnswer('fly far', { down: true, words: ['is sent flying', 'flies far', 'fl
   return { free: r.still, hits: r.hits };
 } });
 defineMove('mega punch', {
+  needs: 0.3,
   styles: ['hero', 'mass'], words: ['super punch', 'one punch', 'power punch', 'hero punch'], distance: 0.9, frames: { wind: 26, recover: 22 }, zone: 'head', direction: [0, 0.18, 1], power: 1, kind: 'punch', part: 'end', often: 0.7,
   answers: { hit: ['fly far'], avoid: ['roll', 'sidestep', 'back'] },
   contact: (a, b, h) => headSpot(b, h, dirTo(a, b, h), 0, 0.3),

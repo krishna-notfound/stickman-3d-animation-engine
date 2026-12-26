@@ -112,6 +112,14 @@ export function drape(p: Pose, F: Frame, legs = 0): (q: Vec3) => { at: Vec3; cor
   }) as Vec3;
   const [L, R] = [curve(p.legL), curve(p.legR)];
   const floor = Math.min(p.footL.floor ?? p.root[1], p.footR.floor ?? p.root[1]) + 0.012;
+  // In a boat or a plane that leans, the floor leans too: there cloth is lifted square to it.
+  const deck = [p.footL.plane, p.footR.plane].filter((q) => q !== undefined);
+  const lay = (at: Vec3): void => {
+    if (!deck.length) { at[1] = Math.max(at[1], floor); return; }
+    const up = deck[0].up;
+    const less = 0.012 - Math.max(...deck.map((q) => dot(sub(at, q.at), up)));
+    if (less > 0) for (let i = 0; i < 3; i++) at[i] += up[i] * less;
+  };
   const levels = new Map<number, { c: Vec3; x: Vec3; z: Vec3; half: Vec3; w: number; level: number; flat: number; inner: Vec3; room: number }>();
   // How level the thighs are, and with them the cloth on them: in a chair, squatting, on the ground, bent deep.
   const thigh = norm(sub([0, 1, 2].map((i) => p.legL.mid[i] + p.legR.mid[i]) as Vec3, [0, 1, 2].map((i) => p.legL.a[i] + p.legR.a[i]) as Vec3));
@@ -189,10 +197,10 @@ export function drape(p: Pose, F: Frame, legs = 0): (q: Vec3) => { at: Vec3; cor
       const w = S!.sits * smooth(-q[1], 0, 0.09);
       const there = astride(ux, uz, d * F.fat, -q[1] * F.tall);
       for (let i = 0; i < 3; i++) at[i] = lerp(at[i], there[i], w);
-      at[1] = Math.max(at[1], floor);
+      lay(at);
       return { at, core: lerp3(v.c, p.hips, S!.sits) };
     }
-    at[1] = Math.max(at[1], floor);
+    lay(at);
     return { at, core: v.c };
   };
 }

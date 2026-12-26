@@ -21,7 +21,7 @@ const reaches = (tool: Tool): Reach[] => ((tool as unknown as { reaches?: Reach[
 export function lashed(tool: Tool): void {
   tool.lash = (t) => {
     const s = tool.at(t);
-    const o = tool.owner;
+    const o = tool.ownerAt(t);
     const b = o.bones(t);
     const root = add(s.at, mul(s.y, tool.long));
     const piece = LONG / N;

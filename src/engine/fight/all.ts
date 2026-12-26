@@ -7,3 +7,4 @@ import './throws.ts';
 import './hero.ts';
 import './blades/all.ts';
 import './mounted/all.ts';
+import './arts/all.ts';

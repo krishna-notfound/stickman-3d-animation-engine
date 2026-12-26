@@ -10,8 +10,8 @@ import type { Actor, Build, Core, FootPose, LimbPose, Pose, Side } from '../acto
 import { add, clamp, dist, dot, EASE, forwardOf, lerp, lerp3, len, mul, norm, ramp, rightOf, sub, twoBone, wrapPi, type EaseName, type Vec3 } from '../math.ts';
 import { headAngles, squared, turned, within } from '../rest.ts';
 import { chestYaw, cross, flatFrame, flipped, flatDist, inFrame, spun, swing, tilted, yawOf, type Frame3 } from './space.ts';
-import { stanceOf, type Stance } from './stances.ts';
-import type { StanceName } from './moves.ts';
+import { stanceOf, type Idle, type Stance } from './stances.ts';
+import type { Answer, Hit, Move, MoveCall, Performed, StanceName } from './moves.ts';
 
 /** Numbers that a move can write. Angles are radians, distances metres. */
 export const BODY = {
@@ -33,8 +33,12 @@ export const BODY = {
   solid: 1,
   squash: 1,
 } as const;
-/** Solid things of the place, for falls against a wall or through a table. `facing` points out of the wall, `size` is half of the top. */
-export interface Place { walls?: { at: Vec3; facing: Vec3 }[]; tables?: { at: Vec3; height: number; size?: number }[] }
+/**
+ * Solid things of the place, for falls against a wall or through a table, and for whoever climbs and jumps over them. `facing` points out of the
+ * wall, `size` is half of the top. `blocks` have a flat top for hands and feet: a car, a crate, a low wall; `at` is the middle of the bottom,
+ * `size` wide, high, deep, `turn` in radians to the left. `rails` are bars to jump from, to swing on and to vault, at the height of both ends.
+ */
+export interface Place { walls?: { at: Vec3; facing: Vec3; wide?: number; high?: number }[]; tables?: { at: Vec3; height: number; size?: number }[]; blocks?: { at: Vec3; size: Vec3; turn?: number }[]; rails?: { from: Vec3; to: Vec3 }[] }
 export type Part = keyof typeof BODY;
 export type Half = 'front' | 'back';
 /**
@@ -86,7 +90,31 @@ export class Track<T> {
   active(t: number): Go<T>[] { return this.list.slice(Math.max(0, this.first(t))).filter((g) => g.t0 < t); }
   copy(): Go<T>[] { return [...this.list]; }
 }
+/**
+ * How somebody does what a move or an answer asks for: larger or smaller than it is written. Everything is measured from the own guard:
+ * 1 is as written, 0 would not leave the guard. `wind` until `go`, `land` at the contact, `after` until `end`. See `skill/manner.ts`.
+ */
+export interface Manner { t0: number; go: number; hit: number; end: number; wind: number; land: number; after: number; /** The body in the guard. */ rest: Partial<Record<Part, number>>; /** The hand that goes back for the blow, and where it waits in the guard. */ hand?: { side: Side; rest: (t: number) => Vec3 }; cut?: number }
+/** What the level of a fighter does to a blow and to an answer. `exchange()` asks it; without it everything is as written. */
+export interface Ways {
+  /** Place on the ladder in the art he uses now, 0 to 1. */
+  readonly rank: number;
+  /** What his blows do, 0 to 1. */
+  readonly force: number;
+  /** Frames of the wind-up. */
+  wind(m: Move, frames: number): number;
+  strike(a: Fighter, b: Fighter, m: Move, t: number, c: MoveCall, perform: () => Performed): Performed;
+  answer(b: Fighter, a: Fighter, m: Move, hit: Hit, answer: Answer, perform: (size?: number) => Performed): Performed;
+  /** Called when both have their part of a blow: nobody's head may end up in the other one. */
+  apart(a: Fighter, b: Fighter, hit: number, until: number): void;
+  /** His own way to stand in a stance. */
+  stand(s: Stance): Stance;
+  /** Faces: ready, striking, after a blow that landed. */
+  face(when: 'ready' | 'strike' | 'after'): [string, number];
+}
+interface Nudge { side: Side; t: number; v: Vec3; in: number; hold: number; out: number; cut?: number }
 interface Pulse { ch: Part; t: number; v: number; in: number; hold: number; out: number; ease: EaseName; cut?: number }
+const NONE: { w: number; is: Idle }[] = [];
 const other = (s: Side): Side => (s === 'L' ? 'R' : 'L');
 const mixFeet = (a: FootAt, b: FootAt, w: number): FootAt => ({ p: lerp3(a.p, b.p, w), d: swing(a.d, b.d, clamp(w, 0, 1)), g: lerp(a.g, b.g, clamp(w, 0, 1)) });
 /** Something that is planned together with the body: a sword in the hand, a shield. */
@@ -94,6 +122,16 @@ export interface Along { cut(t: number): void; mark(): () => void; /** The body 
 /** Any change of any fighter, so that nobody keeps a picture of the others that is not true any more. */
 let version = 0;
 const mirrored: Partial<Record<Part, true>> = { hip: true, twist: true, sway: true, shiftR: true, tilt: true, spin: true, neckR: true, headYaw: true, headRoll: true };
+
+/** A manner ends within four frames when the plan is thrown away. */
+const uncut = (m: { cut?: number }, t: number) => (m.cut === undefined ? 1 : 1 - ramp(t, m.cut, m.cut + 4));
+const winding = (m: Manner, t: number) => ramp(t, m.t0, m.t0 + 3) * (1 - ramp(t, m.go - 1, m.hit - 0.5));
+/** The factor on a frame: from 1 to `wind`, over to `land` at the contact, to `after`, and back to 1. */
+const mannered = (m: Manner, t: number): number => {
+  const hits = ramp(t, m.go - 1, m.hit - 0.5) * (1 - ramp(t, m.hit, m.hit + 3));
+  const after = ramp(t, m.hit, m.hit + 3) * (1 - ramp(t, m.end - 4, m.end + 5));
+  return 1 + ((m.wind - 1) * winding(m, t) + (m.land - 1) * hits + (m.after - 1) * after) * uncut(m, t);
+};
 
 /** A point with a radius, moved out of one body. `k` below 1 moves it only a part of the way. */
 export function pushedOut(q: Vec3, r: number, c: Pick<Bones, 'hips' | 'trunk' | 'chest' | 'headBase' | 'squash'>, b: Build, k = 1): Vec3 {
@@ -121,13 +159,21 @@ export class Fighter {
   /** Everybody else in the fight, whose bodies are solid for this one. */
   others: Fighter[] = [];
   stance: StanceName;
+  /** From this frame on not even the breath moves: he does not get up again. */
+  stillFrom = Infinity;
   /** Frame until which this one is busy. */
   free: number;
   /** Frame from which this one can be hit again. */
   open = -Infinity;
+  /** Frame until which he does not know where the other one is: turned round by his own swing, sand in the eyes. Nobody turns him back, and he can be hit. */
+  lost = -Infinity;
   /** Lies on the ground since the last fall. */
   down = false;
   place: Place = {};
+  /** Has not noticed the other one: he stands as he stood, does not turn round and does not raise his hands, until something touches him or he does something. */
+  unaware = false;
+  /** In full run on the frame `at`: what grows out of a run goes on from there, everything else waits until he has come to a stop. */
+  rushing?: { at: number; stops: number };
   /** Room for what others hang on a fighter: a sword, a shield, a cape. The fight itself never reads it. */
   gear: Record<string, unknown> = {};
   /** What is planned together with the body, see `blades/`. */
@@ -141,6 +187,12 @@ export class Fighter {
   layer(t0: number, t1: number, v: number): this { this.layers = [...this.layers.filter((l) => l.t1 <= t0), { t0, t1, v }]; return this; }
   /** Called for each frame after the body is placed, to correct hands that hold something. */
   readonly after: ((pose: Pose, t: number) => void)[] = [];
+  /** What the stances do while they wait, each from its guard on. */
+  private idles: { t: number; fn?: Stance['idle']; full: number }[] = [];
+  /** How his level moves him. Nothing set: exactly as every move is written. */
+  ways?: Ways;
+  private manners: Manner[] = [];
+  private nudges: Nudge[] = [];
   private parts: Record<Part, Track<number>>;
   private roots: Track<Vec3>;
   private hands: Record<Side, Track<Vec3>>;
@@ -189,7 +241,7 @@ export class Fighter {
   get build() { return this.actor.build; }
 
   // ---------------------------------------------------------------- writing
-  private touch(): this { version++; this.cache.clear(); return this; }
+  private touch(): this { version++; this.cache.clear(); if (this.idles.length) this.still.clear(); return this; }
   /** Counts every change of anybody. */
   version(): number { return version; }
   /** Say that something carried by somebody has changed. */
@@ -210,6 +262,38 @@ export class Fighter {
     this.pulses.push({ ch, t, v: v * (mirrored[ch] ? this.m : 1), in: inF, hold, out, ease });
     return this.touch();
   }
+  /** From here on the guard waits in its own way: see `Stance.idle`. `full` is how lively this guard is. */
+  waits(t: number, fn: Stance['idle'], full: number): this {
+    const last = this.idles[this.idles.length - 1];
+    if (last?.fn === fn && (last || !fn)) return this;
+    this.idles.push({ t, fn, full });
+    return this.touch();
+  }
+  private still = new Map<number, { w: number; is: Idle }[]>();
+  /** The waiting of a frame and how much of it there is: `alive` goes to 0 when a blow begins, and this with it. */
+  private idleAt(t: number): { w: number; is: Idle }[] {
+    if (!this.idles.length) return NONE;
+    const id = Math.round(t * 100); let v = this.still.get(id); if (v) return v;
+    let k = this.idles.length - 1; while (k >= 0 && this.idles[k].t >= t) k--;
+    // A new way to wait grows over the old one: nobody's knee is up within one frame.
+    const now = this.idles[k]; const before = this.idles[k - 1]; const grown = now ? clamp((t - now.t) / 15, 0, 1) : 0; const alive = this.value('alive', t);
+    v = ([[now, grown], [before, 1 - grown]] as const).flatMap(([q, g]) => { const w = q?.fn ? Math.min(g, clamp(alive / q.full, 0, 1)) : 0; return w > 0.001 ? [{ w: w * w * (3 - 2 * w), is: q!.fn!(t, this.seed) }] : []; });
+    this.still.set(id, v); return v;
+  }
+  /** From now on, until its end, everything is done in this manner. */
+  manner(m: Manner): this { this.manners.push(m); return this.touch(); }
+  /** What is planned from `t` on begins `wait` frames later and takes `k` times as long: he holds his last picture, and then is back sooner. */
+  pace(t: number, k: number, wait = 0): this {
+    const on = (x: number) => t + wait + (x - t) * k;
+    for (const l of [...Object.values(this.parts), this.roots, ...[this.hands, this.elbows, this.feet, this.knees].flatMap((x) => [x.L, x.R])] as { list: Go<unknown>[] }[]) l.list = l.list.map((g) => (g.t0 < t ? g : { ...g, t0: on(g.t0), t1: on(g.t1) }));
+    return this.touch();
+  }
+  /** Less overshoot in the manner that is running, because there is no room for it. */
+  calmer(k: number): this { const m = this.manners[this.manners.length - 1]; if (m) this.manners[this.manners.length - 1] = { ...m, after: m.after * k }; return this.touch(); }
+  /** Forget the manners that begin at `t` or later: to try another one. */
+  unmanner(t: number): this { this.manners = this.manners.filter((m) => m.t0 < t - 1e-6); return this.touch(); }
+  /** A hand is somewhere else for a moment, on top of everything: [right, up, forward] of the body, `right` written for a left lead. */
+  nudge(h: Half | Side, t: number, v: Vec3, inF = 3, hold = 0, out = 8): this { this.nudges.push({ side: this.side(h), t, v: [v[0] * this.m, v[1], v[2]], in: inF, hold, out }); return this.touch(); }
   aim(a: Aim): (t: number) => Vec3 {
     if (typeof a === 'function') return a;
     if (Array.isArray(a)) return () => a;
@@ -257,14 +341,19 @@ export class Fighter {
   }
   /** An expression from a frame on. It is given to the actor at the end, so an interrupted plan leaves no trace. */
   face(e: string, t: number, accent = 1): this { this.faces.push({ t, e, accent }); return this; }
+  /** Changes the faces that are planned between two frames: somebody calm does not show a shock. */
+  recast(t0: number, t1: number, to: (e: string) => string): this { this.faces = this.faces.map((q) => (q.t >= t0 && q.t <= t1 && to(q.e) !== q.e ? { t: q.t, e: to(q.e), accent: 0 } : q)); return this; }
   /** Forget everything planned from `t` on. What runs at that moment is taken over by whatever is written next. */
   cut(t: number): this {
     for (const k of Object.values(this.parts)) k.cut(t);
     this.roots.cut(t);
     for (const s of ['L', 'R'] as const) for (const k of [this.hands, this.elbows, this.feet, this.knees]) k[s].cut(t);
     for (const k of this.along) k.cut(t);
+    if (this.idles.length) this.idles = this.idles.filter((q) => q.t < t);
     this.faces = this.faces.filter((q) => q.t < t);
     this.pulses = this.pulses.filter((p) => p.t < t).map((p) => (p.t + p.in + p.hold + p.out > t && p.cut === undefined ? { ...p, cut: t } : p));
+    if (this.manners.length) this.manners = this.manners.filter((m) => m.t0 < t).map((m) => (m.end > t && m.cut === undefined ? { ...m, cut: t } : m));
+    if (this.nudges.length) this.nudges = this.nudges.filter((p) => p.t < t).map((p) => (p.t + p.in + p.hold + p.out > t && p.cut === undefined ? { ...p, cut: t } : p));
     return this.touch();
   }
   /** Remember the plan, to try something and take it back. */
@@ -272,7 +361,9 @@ export class Fighter {
     const parts = Object.values(this.parts).map((k) => [k, k.copy()] as const);
     const more = [this.roots, ...(['L', 'R'] as const).flatMap((s) => [this.hands[s], this.elbows[s], this.feet[s], this.knees[s]])].map((k) => [k as Track<unknown>, k.copy() as Go<unknown>[]] as const);
     const along = this.along.map((k) => k.mark());
-    const [pulses, layers, faces, leads, down, free, stance] = [[...this.pulses], [...this.layers], [...this.faces], [...this.leads], this.down, this.free, this.stance];
+    const [pulses, layers, faces, leads, down, free, stance, lost] = [[...this.pulses], [...this.layers], [...this.faces], [...this.leads], this.down, this.free, this.stance, this.lost];
+    const idles = this.idles;
+    const [manners, nudges] = [this.manners, this.nudges];
     return () => {
       for (const [k, l] of parts) k.list = [...l];
       for (const [k, l] of more) k.list = [...l];
@@ -281,27 +372,47 @@ export class Fighter {
       this.layers = [...layers];
       this.faces = [...faces];
       this.leads = [...leads];
-      Object.assign(this, { down, free, stance });
+      this.idles = [...idles];
+      this.manners = [...manners];
+      this.nudges = [...nudges];
+      Object.assign(this, { down, free, stance, lost });
       this.touch();
     };
   }
 
   // ---------------------------------------------------------------- reading
   value(ch: Part, t: number): number {
+    const v = this.raw(ch, t);
+    // However much somebody overshoots: a back bends so far and no further, unless the move itself has written it so.
+    if (ch !== 'lean' || !this.manners.length || Math.abs(v) < 0.78) return v;
+    const as = this.parts.lean.at(t); return v > 0 ? Math.min(v, Math.max(0.78, as)) : Math.max(v, Math.min(-0.6, as));
+  }
+  private raw(ch: Part, t: number): number {
     let v = this.parts[ch].at(t);
+    for (const m of this.manners) { const r = m.rest[ch]; if (r !== undefined && t > m.t0 && t < m.end + 6) v = r + (v - r) * mannered(m, t); }
     for (const p of this.pulses) {
       if (p.ch !== ch || t <= p.t || t >= p.t + p.in + p.hold + p.out) continue;
       const w = ramp(t, p.t, p.t + p.in, p.ease) * (1 - ramp(t, p.t + p.in + p.hold, p.t + p.in + p.hold + p.out));
       v += p.v * w * (p.cut === undefined ? 1 : 1 - ramp(t, p.cut, p.cut + 4));
     }
+    if (ch !== 'alive') for (const q of this.idleAt(t)) { const x = q.is.body?.[ch]; if (x) v += x * q.w * (mirrored[ch] ? this.mAt(t) : 1); }
     return v;
   }
   rootAt(t: number): Vec3 { return this.bones(t).root; }
-  footAt(h: Half | Side, t: number): FootAt { return this.feet[this.side(h, t)].at(t, (v, y) => ({ ...v, p: [v.p[0], v.p[1] + y, v.p[2]] })); }
+  footAt(h: Half | Side, t: number): FootAt {
+    const s = this.side(h, t);
+    const f = this.feet[s].at(t, (v, y) => ({ ...v, p: [v.p[0], v.p[1] + y, v.p[2]] }));
+    let g = f;
+    for (const q of this.idleAt(t)) { const l = q.is.leg; if (l && this.side(l.which, t) === s) g = mixFeet(g, this.legAt(s, ...l.at, l.toe)(t), q.w); else if (q.is.hop) g = { ...g, p: [g.p[0], g.p[1] + q.is.hop * q.w, g.p[2]] }; }
+    return g;
+  }
   /** True when the foot stands still on the ground. */
   planted(h: Half | Side, t: number): boolean {
+    if (this.idleAt(t).some((q) => (q.is.hop ?? 0) * q.w > 0.001 || (q.is.leg && this.side(q.is.leg.which, t) === this.side(h, t)))) return false;
     const now = this.feet[this.side(h, t)].active(t);
     if (!now.length) return true;
+    // A foot that is still coming down on its own place does not stand yet.
+    if (this.ways && now.some((g) => g.arc && g.t1 > t)) return false;
     const v = now.map((g) => (typeof g.to === 'function' ? null : g.to));
     return v.every((q) => q && q.g === 1 && dist(q.p, v[0]!.p) < 1e-6) && (now[0].t1 <= t || dist(this.footAt(h, t).p, v[0]!.p) < 1e-6);
   }
@@ -315,7 +426,9 @@ export class Fighter {
   private solve(t: number): Bones {
     const b = this.build;
     const v = (k: Part) => this.value(k, t);
-    const alive = v('alive');
+    // His own life takes the place of the small bounce that everybody has.
+    const life = this.idleAt(t);
+    const alive = v('alive') * (1 - Math.min(1, life.reduce((n, q) => n + q.w, 0)));
     const beat = t * 0.36 + this.seed * 2.1;
     const yaw = v('yaw');
     const g = this.roots.at(t);
@@ -329,7 +442,7 @@ export class Fighter {
     let hips = add(root, [0, v('h') + alive * 0.012 * (Math.sin(beat) - 1), 0]);
     // Bending forward pushes the hips back, so that the weight stays over the feet.
     hips = add(hips, add(mul(body.f, v('shiftF') - 0.17 * clamp(lean, -0.5, 1.2) * (1 - 0.3 * Math.abs(lean))), mul(body.r, v('shiftR') - 0.12 * sway)));
-    const squash = v('squash') + 0.004 * Math.sin(t * 0.075 + this.seed * 1.7);
+    const squash = v('squash') + 0.004 * Math.sin(t * 0.075 + this.seed * 1.7) * (this.stillFrom === Infinity ? 1 : 1 - ramp(t, this.stillFrom - 24, this.stillFrom));
     // A leg that stands cannot be longer than it is: the hips come down instead.
     let drop = 0;
     const feet = {} as Record<Side, FootAt>;
@@ -337,7 +450,8 @@ export class Fighter {
     const c: Bones = { root, yaw, body, pelvis, trunk, chest, hips, top: hips, neck: trunk.u, headBase: hips, feet, squash, lean, sway, flip: v('flip') };
     this.cache.set(Math.round(t * 100), c);
     for (const s of ['L', 'R'] as const) {
-      const f = this.footAt(s, t);
+      let f = this.footAt(s, t);
+      for (const q of f.g >= 1 ? life : NONE) { const own = q.is.feet?.[s === this.leadAt(t) ? 'front' : 'back']; if (own) { const heel = Math.asin(clamp(-f.d[1], -1, 1)) + own[1] * q.w; const flat = norm([f.d[0], 0, f.d[2]]); f = { ...f, p: [f.p[0], f.p[1] + own[0] * q.w, f.p[2]], d: [flat[0] * Math.cos(heel), -Math.sin(heel), flat[2] * Math.cos(heel)] }; } }
       feet[s] = f;
       if (f.g <= 0) continue;
       const joint = add(hips, mul(pelvis.r, (s === 'R' ? 1 : -1) * b.waist * 0.45));
@@ -375,13 +489,19 @@ export class Fighter {
   }
   handAt(t: number, h: Half | Side): Vec3 {
     const s = this.side(h, t);
-    const p = this.hands[s].at(t, (v, y) => add(v, mul(this.bones(t).body.u, y)));
-    const alive = this.value('alive', t);
+    let p = this.hands[s].at(t, (v, y) => add(v, mul(this.bones(t).body.u, y)));
+    for (const m of this.manners) if (m.hand?.side === s && t > m.t0 && t < m.hit) { const r = m.hand.rest(t); const v = sub(p, r); const more = m.wind > 1 ? Math.min(m.wind - 1, 0.1 / Math.max(0.05, len(v))) : m.wind - 1; p = add(r, mul(v, 1 + more * winding(m, t) * uncut(m, t))); }
+    for (const n of this.nudges) {
+      if (n.side !== s || t <= n.t || t >= n.t + n.in + n.hold + n.out) continue;
+      const w = ramp(t, n.t, n.t + n.in) * (1 - ramp(t, n.t + n.in + n.hold, n.t + n.in + n.hold + n.out)) * uncut(n, t);
+      const c = this.bones(t).body;
+      p = add(p, add(mul(c.r, n.v[0] * w), add(mul(c.u, n.v[1] * w), mul(c.f, n.v[2] * w))));
+    }
+    const life = this.idleAt(t); const alive = this.value('alive', t) * (1 - Math.min(1, life.reduce((n, q) => n + q.w, 0)));
+    for (const q of life) { const x = q.is[s === this.leadAt(t) ? 'front' : 'back']; if (x) { const c = this.bones(t).trunk; p = add(p, add(mul(c.r, x[0] * q.w * this.mAt(t)), add(mul(c.u, x[1] * q.w), mul(c.f, x[2] * q.w)))); } }
     if (alive > 0) {
       const k = t * 0.36 + this.seed * 2.1 + (s === 'L' ? 0 : 2.2);
-      p[1] += alive * 0.012 * Math.sin(k);
-      const f = this.bones(t).body.f;
-      return add(p, mul(f, alive * 0.012 * Math.cos(k)));
+      return add(p, add([0, alive * 0.012 * Math.sin(k), 0], mul(this.bones(t).body.f, alive * 0.012 * Math.cos(k))));
     }
     return p;
   }
@@ -429,7 +549,7 @@ export class Fighter {
       const k = s === 'R' ? 1 : -1;
       const a = add(c.hips, mul(c.pelvis.r, k * b.waist * 0.45));
       let ankle = low(sub(f.p, mul(f.d, b.foot)), 0.022);
-      const e = this.knees[s].at(t);
+      let e = this.knees[s].at(t); for (const q of this.idleAt(t)) if (q.is.leg && this.side(q.is.leg.which, t) === s) e = lerp3(e, q.is.leg.knee, q.w);
       const pole = add(mul(c.pelvis.r, e[0] * k), add(mul(c.pelvis.u, e[1]), mul(c.pelvis.f, e[2])));
       let ik = twoBone(a, ankle, b.leg, b.leg, pole, 1.1);
       if (this.others.length && f.g < 0.5) for (let i = 0; i < 5; i++) {
@@ -443,7 +563,7 @@ export class Fighter {
       ankle = ik.end;
       const toe = low(add(ankle, mul(f.d, b.foot)), 0.022);
       const drags = f.g >= 1 && dist(toe, f.p) > 0.001;
-      return { limb: { a, mid: low(ik.mid, 0.03), end: ankle }, foot: { ankle, toe, planted: !drags && this.planted(s, t), floor: this.actor.groundAt(ankle[0], ankle[2]) } };
+      return { limb: { a, mid: low(ik.mid, 0.03), end: ankle }, foot: { ankle, toe, planted: !drags && f.p[1] - this.footAt(s, t).p[1] < 0.004 && this.planted(s, t), floor: this.actor.groundAt(ankle[0], ankle[2]) } };
     };
     const [L, R] = [leg('L'), leg('R')];
     const mixLimb = (q: LimbPose, n: LimbPose): LimbPose => (w >= 1 ? n : { a: lerp3(q.a, n.a, w), mid: lerp3(q.mid, n.mid, w), end: lerp3(q.end, n.end, w) });

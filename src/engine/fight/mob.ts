@@ -6,22 +6,27 @@
 import './all.ts';
 import { noteBout } from '../gaze.ts';
 import type { Actor } from '../actor.ts';
-import { arm, armsOf, inHand, stanceWith, type Arming } from './blades/arm.ts';
-import { draw } from './blades/acts.ts';
+import { arm, armsOf, inHand, stanceWith, weaponsOf, type Arming } from './blades/arm.ts';
+import { draw, pickUp } from './blades/acts.ts';
 import { untangle } from './blades/check.ts';
 import { movesWith } from './blades/compose.ts';
 import { stopTwo } from './blades/heavy.ts';
+import { takesFor } from './blades/takes.ts';
 import type { Tool } from './blades/tool.ts';
-import { clamp, rightOf, seeded, type Vec3 } from '../math.ts';
+import { add, clamp, mul, rightOf, seeded, type Vec3 } from '../math.ts';
+import { depthIn } from './check.ts';
 import { getUp } from './falls.ts';
 import { groundPunch, heroLanding } from './hero.ts';
-import { answerOf, findAct, moveOf, movesOf, styleOf, type AnswerName, type Hit, type StyleName } from './moves.ts';
+import { doAct, answerOf, moveOf, movesOf, styleOf, type AnswerName, type Hit, type StyleName } from './moves.ts';
 import { Fighter, type Place } from './rig.ts';
 import { exchange, type Beat, type Best } from './script.ts';
 import { flatDist } from './space.ts';
 import { guard } from './stances.ts';
 import { facing, plant, shuffle, travel } from './steps.ts';
 import { dirTo } from './strikes.ts';
+import type { Wish } from './skill/able.ts';
+import { writeMany } from './skill/many.ts';
+import type { Stakes, Why } from './skill/mind.ts';
 
 export interface MobOptions {
   from: number; seconds?: number; seed?: number; mood?: 'comic' | 'serious';
@@ -33,13 +38,27 @@ export interface MobOptions {
   enters?: 'lands';
   /** What they fight with: `{ hero: 'staff', foes: ['sword', 'stick'] }`. The list is used again and again for more foes. */
   weapons?: { hero?: Arming; foes?: Arming | (Arming | null)[] };
+  /**
+   * He takes their weapons and uses them: how often he goes for it, 0 to 1, when somebody comes at him with one and his own hand is empty. He strikes
+   * the next ones with it, throws it at another, and is empty-handed again. Whoever lost his weapon is not the same any more: he hesitates, looks for
+   * another one, or runs. Without it nobody loses anything.
+   */
+  steals?: number;
   /** Radius of the ring round him. */
   ring?: number;
   /** How often one who fell gets up and tries again. */
   again?: number;
   view?: Vec3; place?: Place; names?: { hero: string; foes?: string[] };
+  /**
+   * Who they are for this one fight: `{ hero: 'master boxing', foes: ['basic', 'trained'] }`, the list is used again and again. As soon as somebody
+   * has a profile, or `stakes` or `winner` is given, all fight with level, art and mind: then he can be hit, and he can lose.
+   */
+  fighters?: { hero?: Wish; foes?: Wish | (Wish | null)[] };
+  stakes?: Stakes;
+  /** Who is left standing. Without it levels and number decide. */
+  winner?: 'hero' | 'foes';
 }
-export interface Mob { hits: Hit[]; beats: Beat[]; end: number; best: Best[]; hero: Fighter; foes: Fighter[]; script: string[]; /** Every weapon of the fight, for `<Weapons of={...} />`. */ arms: Tool[] }
+export interface Mob { hits: Hit[]; beats: Beat[]; end: number; best: Best[]; hero: Fighter; foes: Fighter[]; script: string[]; /** Every weapon of the fight, for `<Weapons of={...} />`. */ arms: Tool[]; /** Every decision with its reason. Empty without levels. */ why: Why[]; /** Who is left standing, in a fight with levels. */ winner?: 'hero' | 'foes' }
 
 const near = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
 /** Places round the hero: both sides and behind, never between him and the viewer. */
@@ -52,13 +71,15 @@ export function ringPlaces(n: number, view: number): number[] {
 export function mob(H: Actor, F: Actor[], o: MobOptions): Mob {
   if (!F.length) throw new Error('mob(hero, foes, ...): give at least one foe. For two people use fight(a, b, ...).');
   const wish = o.seconds ?? 14;
+  const minds = !!(o.fighters || o.stakes || o.winner || H.look.fights || F.some((x) => x.look.fights));
+  const write = minds ? writeMany : writeOld;
   const off = (m: Mob) => (m.end - o.from) / 30 - wish;
   // Written several times, with more or less in the middle and other choices, until the length is right and nobody stands in
   // somebody else. The first one that is good is taken, so the same wish always gives the same fight.
-  const faults = (m: Mob) => Math.max(0, Math.abs(off(m)) - 1) + 12 * crowded(m, o.from);
+  const faults = (m: Mob) => Math.max(0, Math.abs(off(m)) - 1) + 12 * crowded(m, o.from) + (o.steals ? 100 * inSomebody(m, o.from) : 0);
   let best = write(H, F, o, 0);
   let least = faults(best);
-  for (let i = 1, ask = wish - off(best) * 0.75; i < 12 && least > 0.6; i++) {
+  for (let i = 1, ask = wish - off(best) * 0.75; i < (o.steals ? 30 : 12) && least > 0.6; i++) {
     const other = write(H, F, { ...o, seconds: Math.max(4, ask) }, i >> 1);
     const n = faults(other);
     if (Math.abs(off(other)) > 1) ask -= off(other) * 0.5;
@@ -70,6 +91,18 @@ export function mob(H: Actor, F: Actor[], o: MobOptions): Mob {
   for (const t of best.arms) t.reachOrLetGo(o.from, best.end);
   noteBout({ from: o.from, end: best.end, who: [H, ...F], names: [best.hero.name, ...best.foes.map((f) => f.name)], hits: best.hits, beats: best.beats });
   return best;
+}
+/** How deep a sharp blade is in somebody who does not hold it, in metres. A neighbour who stumbles past must not run into it. */
+function inSomebody(m: Mob, from: number): number {
+  const all = [m.hero, ...m.foes]; let worst = 0;
+  for (const t of m.arms) { if (t.weapon.blunt) continue;
+    for (let f = from; f < m.end; f++) { // Every frame: a blade that has to give way does it in one.
+      if (!t.inHand(f)) continue;
+      const s = t.at(f); const own = t.ownerAt(f); const held = t.graspsAt(f);
+      const blade = { name: 'blade', a: add(s.at, mul(s.y, 0.05)), b: add(s.at, mul(s.y, t.long)), r: 0 };
+      for (const x of all) { if (x === own || held.some((g) => g.by === x)) continue; const h = x.bones(f).hips; if (Math.hypot(h[0] - s.at[0], h[2] - s.at[2]) < t.long + 0.4) worst = Math.max(worst, depthIn(x.look(f), blade)); }
+    } }
+  return worst;
 }
 /** How deep two heads or bodies stand in each other, in metres, beyond what cannot be seen. */
 function crowded(m: Mob, from: number): number {
@@ -87,7 +120,7 @@ function crowded(m: Mob, from: number): number {
   }
   return Math.max(0, worst - 0.05);
 }
-function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
+function writeOld(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
   const r = seeded((o.seed ?? 1) * 6007 + 5 + variant * 101);
   const view = o.view ?? [0, 0, 1];
   const eye = Math.atan2(view[0], view[2]);
@@ -117,7 +150,7 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
   const armed = !!o.weapons?.hero;
   /** How he waits: empty hands hang, a weapon stays ready. */
   const waits = (t: number) => (armed ? stanceWith(hero, t) : 'calm');
-  const out: Mob = { hits: [], beats: [], best: [], end: t0, hero, foes, script: [], arms: [] };
+  const out: Mob = { hits: [], beats: [], best: [], end: t0, hero, foes, script: [], arms: [], why: [] };
   const say = (text: string, frame: number, end: number, by: string, more: Partial<Beat> = {}) => out.beats.push({ text, frame, end, by, ...more });
   const R = o.ring ?? 2.3;
   const at = (f: Fighter, rad = R): [number, number] => { const q = f.gear.spot as number; const h = hero.rootAt(Math.max(t0, hero.free)); return [h[0] + Math.sin(q) * rad, h[2] + Math.cos(q) * rad]; };
@@ -215,6 +248,33 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
     return (last = early.find((f) => other(f) && !barred(f)) ?? early.find((f) => !barred(f)) ?? l.find((f) => !barred(f)) ?? early.find(other) ?? early[0]);
   };
 
+  // ---- weapons that change hands, only when `steals` asks for it
+  const steals = o.steals ?? 0;
+  if (steals && armed) throw new Error('mob({ steals }): the hero takes the weapons of the others, so he begins with empty hands. Leave out weapons.hero.');
+  const holds = (f: Fighter, q = f.free) => inHand(f, Math.max(q, t0));
+  /** How often he has struck with what he has taken. */
+  let struck = 0;
+  /** What somebody does who had a weapon a moment ago. Returns true when he does not attack now. */
+  const lostHis = (f: Fighter, q: number): boolean => {
+    if (!f.gear.lost || holds(f)) return false;
+    f.gear.lost = false;
+    const now = Math.round(Math.max(q, f.free));
+    const lying = weaponsOf(all).filter((w) => w.liesAt(now) && flatDist(w.at(now).at, f.rootAt(now)) < 2.6 && flatDist(w.at(now).at, hero.rootAt(now)) > 0.9);
+    const x = r();
+    if (lying.length && x < 0.6) { f.free = pickUp(f, now, lying[0]); say(`${f.name} finds another weapon`, now, f.free, f.name); return true; }
+    if (x < 0.3 && standing().length > 2) {
+      const d = dirTo(hero, f, now); const p = f.rootAt(now);
+      f.face('shock', now, 1.2).face('worried', now + 10, 0);
+      f.free = travel(f, now + 8, [p[0] + d[0] * 6, p[2] + d[2] * 6], { style: 'run', turn: true });
+      f.gear.out = true; f.down = true; say(`${f.name} runs away`, now, f.free, f.name); return true;
+    }
+    // Two steps back, a look at the others: does nobody go first?
+    const d = dirTo(hero, f, now); const p = f.rootAt(now);
+    f.face('worried', now, 1);
+    shuffle(f, now, [p[0] + d[0] * 0.35, p[2] + d[2] * 0.35], 12);
+    f.pulse('headYaw', now + 12, 0.7, 5, 6, 5, 'inOut').pulse('headYaw', now + 28, -0.7, 5, 6, 5, 'inOut');
+    f.free = now + 44; say(`${f.name} hesitates`, now, f.free, f.name); return true;
+  };
   // 2. One after another.
   const tries = o.again ?? 1;
   const END = o.finish === 'run away' ? 95 : 140;
@@ -249,7 +309,8 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
       // Two at once from both sides. He is not there any more, and they hit each other.
       const s0 = Math.sign(Math.sin((f.gear.spot as number) - eye));
       const g = standing().filter((q) => q !== f && Math.sign(Math.sin((q.gear.spot as number) - eye)) === -s0).sort((x, y) => x.free - y.free)[0];
-      if (g) {
+      // One with a sword and one without would be no fair picture: then he takes them one after the other.
+      if (g && !(steals && !!holds(f) !== !!holds(g))) {
         const b2 = Math.round(Math.max(begin, g.free, hero.free - 4));
         const [e1, e2] = [comeIn(f, b2, 1.25), comeIn(g, b2, 1.25)];
         const s = Math.round(Math.max(e1, e2));
@@ -267,6 +328,21 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
         hero.face('smug', hit + 4, 0.4);
         hero.free = hit + 14;
         for (const x of [f, g]) x.foe = x === f ? g : f;
+        const [wf, wg] = steals ? [holds(f, s), holds(g, s)] : [undefined, undefined];
+        if (wf && wg && wf.weapon.as !== 'dagger' && wg.weapon.as !== 'dagger') {
+          // Both strike where he stood: weapon meets weapon, and one of them flies.
+          const cut = moveOf(['staff', 'spear'].includes(wf.weapon.as) ? 'staff overhead' : 'overhead cut');
+          const x = exchange(f, g, cut, Math.round(hit - cut.frames.wind), { answer: 'disarmed', power: 0.8 });
+          g.gear.lost = true;
+          const shock = answerOf('stagger').perform(f, g, { frame: x.hit.frame + 6, at: f.bodyAt(x.hit.frame + 6, 0.7), dir: dirTo(g, f, x.hit.frame), power: 0.5, kind: 'clash', by: g.name, on: f.name }, cut);
+          f.free = shock.free ?? x.end;
+          for (const q of [f, g]) q.foe = hero;
+          out.hits.push(...x.hits);
+          say(`${f.name} and ${g.name} strike each other's weapon`, b2, Math.max(f.free, g.free), name, { hit: x.hit.frame, move: cut.name, answer: 'disarmed', power: 0.8 });
+          out.best.push({ frame: x.hit.frame, from: x.hit.frame - 8, to: x.hit.frame + 14, at: x.hit.at, why: 'dodge', by: name, on: f.name });
+          t = hero.free; last = g; rise(t);
+          continue;
+        }
         const ea = exchange(f, g, m, s, { answer: 'fly', power: 0.7 });
         // The second one of the pair strikes on the same frame.
         g.cut(s);
@@ -283,7 +359,42 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
         continue;
       }
     }
+    if (steals && lostHis(f, begin)) continue;
     hero.foe = f;
+    const mine = steals ? holds(hero, Math.max(hero.free, begin)) : undefined;
+    if (mine) {
+      // With what he has taken: twice, and then it flies at somebody else.
+      if (struck >= 2) {
+        const s = Math.round(Math.max(hero.free, f.free - 10));
+        turnTo(hero, f, s);
+        const x = exchange(hero, f, moveOf('throw it'), Math.round(Math.max(s, hero.free)), { answer: 'down', power: 0.8 });
+        f.gear.falls = (f.gear.falls as number) + 1; record(hero, f, 'throw it', 'down', x); struck = 0; hero.stance = 'calm';
+      } else {
+        const m = pick(movesWith(hero, hero.free).filter((q) => !q.holds && !q.start && (q.often ?? 1) > 0 && q.distance < 3 && q.answers.hit.some((n) => answerOf(n).down)));
+        const e = comeIn(f, begin, m.distance + 0.25);
+        // Steel on steel, or he goes down before it: nobody is cut.
+        const s = Math.round(Math.max(e - 4, hero.free)); turnTo(hero, f, s);
+        const met = holds(f); const answer: AnswerName = met ? 'disarmed' : 'down';
+        const x = exchange(hero, f, m, Math.round(Math.max(s, hero.free)), { answer, power: clamp(m.power + 0.15, 0.5, 1) });
+        if (met) f.gear.lost = true; else f.gear.falls = (f.gear.falls as number) + 1;
+        record(hero, f, m.name, answer, x); struck++;
+      }
+      open1(hero.free); t = hero.free; rise(t); continue;
+    }
+    if (steals && holds(f) && r() < steals) {
+      const at = Math.max(hero.free, begin);
+      const blows = movesWith(f, f.free).filter((m) => !m.start && m.distance < 3).map((m) => ({ m, name: m.name, l: takesFor(hero, f, at, m) })).filter((q) => q.l.length);
+      if (blows.length) {
+        const { m, l } = pick(blows); const c = l[Math.floor(r() * l.length)];
+        const e = comeIn(f, begin, m.distance + 0.3); const s = Math.round(Math.max(e, hero.free - m.frames.wind + 9));
+        turnTo(hero, f, s);
+        const x = exchange(f, hero, m, s, { answer: c.way.name });
+        f.gear.lost = true; if (f.down) f.gear.falls = (f.gear.falls as number) + 1; struck = 0;
+        record(f, hero, m.name, c.way.name, x);
+        out.best.push({ frame: x.hit.frame, from: x.hit.frame - 6, to: x.hit.frame + c.holds + 8, at: x.hit.at, why: 'catch', by: name, on: f.name });
+        t = hero.free; rise(t); continue;
+      }
+    }
     if (calm < 0.45) {
       // He waits for the blow, gives it nothing, and answers.
       const m = pick(theirsOf(f, f.free));
@@ -300,14 +411,14 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
     } else {
       // Faster than him: he is met on the way.
       const m = pick(pool.filter((q) => !q.start || r() < 0.4));
-      const e = comeIn(f, begin, (m.start ?? m.distance) + (m.start ? 0 : 0.25));
+      const e = comeIn(f, begin, (typeof m.start === 'number' ? m.start : m.start?.[0] ?? m.distance) + (m.start ? 0 : 0.25));
       strikeOut(f, m.name, Math.round(Math.max(e - Math.min(6, m.frames.wind - 7), hero.free)));
     }
     open1(hero.free);
     t = hero.free;
     if (round % 3 === 0 && goal - t > END + 70 && t + 6 < Math.min(...standing().map((q) => q.free + 60))) {
       const a = armed ? 'spins it' : r() < 0.6 ? 'adjusts cuff' : 'cracks knuckles';
-      hero.free = findAct(a)!.perform(hero, f, t + 2) as number;
+      hero.free = doAct(a, hero, f, t + 2, out.hits);
       say(`${name} ${a}`, t + 2, hero.free, name);
       t = hero.free - 8;
     }
@@ -362,6 +473,8 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
       if (now < f.free - 30) continue;
       const s = f.free + 4 + r() * 16;
       f.free = getUp(f, s, r() < 0.4 ? 'slow' : 'normal');
+      // The point up while he gets on his feet: somebody may stand beside him.
+      if (o.steals) inHand(f, s)?.turn(s, s + 6, { y: [0.05, 0.99, 0.05] }).turn(f.free - 8, f.free, { y: [0, 0.9, 0.4] });
       f.face('angry', f.free - 6, 0.5);
       const D = flatDist(f.rootAt(f.free), hero.rootAt(f.free));
       const p = f.rootAt(f.free);
@@ -376,7 +489,8 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
   }
   breathe(t0 + 20, Math.min(goal, t + 200), []);
 
-  // 3. The end.
+  // 3. The end. What he has taken he does not need for it.
+  if (steals && holds(hero, hero.free)) { const s = Math.round(Math.max(t, hero.free)); hero.free = doAct('throws it away', hero, foes[0], s, out.hits); hero.stance = 'calm'; say(`${name} throws it away`, s, hero.free, name); }
   t = Math.max(t, hero.free);
   const up = standing();
   if (up.length && (o.finish ?? (armed ? 'last one' : 'ground punch')) === 'ground punch') {
@@ -430,9 +544,9 @@ function write(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
   guard(hero, s, s + 13);
   s += 14;
   const last1 = !armed ? 'adjusts cuff' : ['staff', 'spear'].includes(inHand(hero, s)?.weapon.as ?? '') ? 'leans on it' : 'rests it on the shoulder';
-  hero.free = findAct(last1)!.perform(hero, foes[0], s) as number;
+  hero.free = doAct(last1, hero, foes[0], s, out.hits);
   say(`${name} ${last1}`, s, hero.free, name);
-  out.arms = all.flatMap((f) => armsOf(f)?.all ?? []);
+  out.arms = weaponsOf(all);
   out.end = Math.round(hero.free + 4);
   out.hits.sort((x, y) => x.frame - y.frame);
   out.beats.sort((x, y) => x.frame - y.frame);

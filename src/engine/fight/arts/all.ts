@@ -1,0 +1,19 @@
+/** Every art, one line each. A new art is one file in this folder and one line here. */
+import '../skill/extra.ts';
+import './first.ts';
+import './boxing.ts';
+import './street-stances.ts';
+import './muay-thai.ts';
+import './krav-maga.ts';
+import './brawl.ts';
+import './wrestling.ts';
+import './ninjutsu.ts';
+import './parkour.ts';
+import './capoeira.ts';
+import './asia.ts';
+import './kalari.ts';
+import './urumi.ts';
+import './kushti.ts';
+import './silambam.ts';
+import './gatka.ts';
+import './masshero.ts';

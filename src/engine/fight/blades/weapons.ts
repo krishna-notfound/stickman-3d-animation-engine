@@ -33,6 +33,8 @@ export interface WeaponDef {
   face?: [number, number];
   /** What it is carried in, if not a sheath: a holster, two loops of leather (the default), or a pouch. */
   cover?: 'sheath' | 'holster' | 'loops' | 'pouch';
+  /** A lash that is a flat band of steel, half as wide as this, instead of a round cord. */
+  ribbon?: number;
   /** Loops: where they hold it, along Y. */
   hold?: [number, number];
   /** A gun: its barrel points up, its grip stands out to -X. And how far its barrel or stock lies beside the grip, toward +X. */

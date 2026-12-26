@@ -10,6 +10,7 @@
 import '../parts.ts';
 import '../wardrobe.ts';
 import { NINJAS } from './ninja.ts';
+import { AKHARA } from './akhara.ts';
 import type { Actor, ActorOptions, Personality } from '../actor.ts';
 import { character, type ActorClass, type CharacterDesign } from '../design.ts';
 import { fur, Person } from '../person.ts';
@@ -28,6 +29,7 @@ function beast(color: string, light: string, o: { build: Partial<CharacterDesign
 
 export const ROLES = {
   ...NINJAS,
+  ...AKHARA,
   student: character({ hair: { style: 'short', color: '#4a2c1d' }, hat: { style: 'cap', color: '#2c4a86', accent: '#1c3160' }, outfit: { style: 'hoodie', color: '#e4573f', accent: '#fff3df' }, glasses: true }),
   manager: character({ hair: { style: 'bun', color: '#3a221a' }, outfit: { style: 'polo', color: '#1f9d8f', accent: '#f6c945' } }),
   shopkeeper: character({ hair: { style: 'short', color: '#2b2226' }, hat: { style: 'turban', color: '#e8952e', accent: '#a85a12' }, outfit: { style: 'apron', color: '#7a4fb0', accent: '#f4e6c8' }, moustache: '#2b2226' }),
@@ -92,6 +94,11 @@ export type RoleName = keyof typeof ROLES;
 type Info = { about: string; tags: string[]; personality?: Partial<Personality> };
 /** What each role is, for searching, and how they usually behave. */
 export const ROLE_INFO: Record<RoleName, Info> = {
+  pehlwan: { about: 'Wrestler of the akhara in a red langot, bare chest, moustache', tags: ['india', 'village', 'sport', 'strong', 'wrestler', 'warrior', 'action'], personality: { walkStyle: 'strut', restFace: 'neutral', energy: 0.9 } },
+  'kalari fighter': { about: 'Kalaripayattu fighter from Kerala in a short white mundu with a red band', tags: ['india', 'kerala', 'history', 'warrior', 'sport', 'quick', 'action'], personality: { restFace: 'neutral', quickness: 1.2 } },
+  'silambam fighter': { about: 'Staff fighter from Tamil Nadu in a yellow dhoti with a sash and a headband', tags: ['india', 'south', 'village', 'warrior', 'sport', 'quick', 'action'], personality: { restFace: 'smile', quickness: 1.2, energy: 1.2 } },
+  'gatka player': { about: 'Gatka player in a blue kurta with an orange sash', tags: ['india', 'punjab', 'festival', 'warrior', 'sport', 'quick', 'action'], personality: { restFace: 'smile', quickness: 1.2, energy: 1.2 } },
+  'mass hero': { about: 'Hero of South Indian mass cinema: open shirt, folded lungi, shades', tags: ['india', 'south', 'hero', 'action', 'strong', 'proud', 'cool'], personality: { walkStyle: 'strut', restFace: 'bored', energy: 0.8 } },
   student: { about: 'Boy in a red hoodie, cap and glasses', tags: ['everyday', 'young', 'city', 'modern', 'friendly'], personality: { restFace: 'neutral', energy: 1.1 } },
   manager: { about: 'Capable woman with a bun and a teal polo', tags: ['everyday', 'job', 'office', 'modern', 'calm', 'woman'], personality: { restFace: 'neutral' } },
   ninja: { about: 'Ninja in a dark suit with hood, sash, a sword on the back and throwing stars', tags: ['ninja', 'japan', 'history', 'warrior', 'night', 'quick', 'sneaky', 'action'], personality: { walkStyle: 'prowl', restFace: 'bored', quickness: 1.3, energy: 1.1 } },
@@ -162,7 +169,7 @@ export function roleClass(name: RoleName): ActorClass<Person> {
       static design = design;
       constructor(o: ActorOptions = {}) {
         super(o);
-        Object.assign(this, is);
+        Object.assign(this, is, { role: name });
       }
     };
     Object.defineProperty(c, 'name', { value: name[0].toUpperCase() + name.slice(1) });

@@ -9,6 +9,7 @@ export * from './carry/index';
 export { NINJAS } from './presets/ninja';
 export { SMOKE, SmokePuffs, type Smoke } from './Smoke';
 export { wearing } from './wear';
+export { backInto, carryPose, footShadow, ridesIn, through, type Mat } from './aboard';
 export * from './person';
 export * from './traits';
 export * from './presets/roles';

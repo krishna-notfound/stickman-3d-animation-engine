@@ -284,6 +284,7 @@ defineWearable('earrings', { slot: 'ears', color: '#f2c33d', tags: ['jewellery',
 
 // ================================================================= hands and feet
 defineWearable('gloves', { slot: 'hands', color: '#ffffff', tags: ['stage', 'winter'], about: 'Gloves with a cuff', make: (t) => { t.gloves(t.color, 1.3).cuff(t.color, { from: 0.03, to: 0.06, radius: 0.031 }); } });
+defineWearable('boxing gloves', { slot: 'hands', color: '#d8243a', accent: '#ffffff', tags: ['sport', 'fight'], about: 'Big padded gloves with a white cuff', make: (t) => { t.gloves(t.color, 2.7).cuff(t.accent, { from: 0.055, to: 0.095, radius: 0.043 }); } });
 defineWearable('watch', { slot: 'wrist', color: '#4a3226', accent: '#f2c33d', tags: ['office', 'rich'], about: 'Wrist watch', make: (t) => { t.cuff(t.color, { from: 0.045, to: 0.07, radius: 0.029, flare: 0 }); t.solid?.ball([0, 0.058, 0.03], [0.02, 0.02, 0.009], { color: t.accent, shine: 1, ink: 0.4 }, { detail: 14 }); } });
 defineWearable('bangles', { slot: 'wrist', color: '#d8324a', accent: '#f2c33d', tags: ['india', 'jewellery', 'festival'], about: 'Stack of bangles', make: (t) => { for (let i = 0; i < 3; i++) t.cuff(i % 2 ? t.accent : t.color, { from: 0.045 + i * 0.02, to: 0.059 + i * 0.02, radius: 0.034, flare: 0, shine: 0.9, gap: 0.013 }); } });
 defineWearable('sneakers', { slot: 'feet', color: '#e4573f', accent: '#ffffff', tags: ['everyday', 'sport', 'kid'], about: 'Trainers with a white sole', make: (t) => { t.shoes(t.color, 1.45).cuff(t.accent, { from: 0.02, to: 0.055, radius: 0.034 }).sole(t.accent); } });

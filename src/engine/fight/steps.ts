@@ -3,12 +3,12 @@ import { clamp, EASE, lerp, wrapPi, type EaseName, type Vec3 } from '../math.ts'
 import type { Fighter, Half } from './rig.ts';
 import { toward } from './rig.ts';
 import { flatDist, yawOf } from './space.ts';
-import { stanceOf } from './stances.ts';
+import { guard, standing, stanceOf } from './stances.ts';
 
 type Spot = [number, number];
 /** Where a foot of the stance stands, for a body at `at` that faces `yaw`. */
 export function spot(a: Fighter, h: Half, at: Spot | Vec3, yaw: number, wide = 1): { at: Spot; yaw: number; heel: number } {
-  const [r, f, turn, heel] = stanceOf(a.stance)[h];
+  const [r, f, turn, heel] = standing(a)[h];
   const k = (a.build.leg / 0.345) * wide;
   const [x, z] = [at[0], at.length === 3 ? at[2] : at[1]];
   return { at: [x + (-Math.cos(yaw) * r * a.m + Math.sin(yaw) * f) * k, z + (Math.sin(yaw) * r * a.m + Math.cos(yaw) * f) * k], yaw: yaw - turn * a.m, heel };
@@ -39,12 +39,15 @@ export function plant(a: Fighter, t: number, F = 10, o: { at?: Spot; yaw?: numbe
 export function shuffle(a: Fighter, t: number, to: Spot, F = 9, o: { yaw?: number; ease?: EaseName; height?: number } = {}): number {
   const yaw = near(a.value('yaw', t), o.yaw ?? (a.foe ? Math.atan2(a.foe.rootAt(t + F)[0] - to[0], a.foe.rootAt(t + F)[2] - to[1]) : a.value('yaw', t)));
   const from = a.rootAt(t);
+  const own = standing(a).goes;
+  if (own && Math.hypot(to[0] - from[0], to[1] - from[2]) > 0.12) return own(a, t, to, F, { yaw, from: [from[0], from[2]] });
   const ahead = (to[0] - from[0]) * Math.sin(yaw) + (to[1] - from[2]) * Math.cos(yaw);
   a.go(t, t + F, to, o.ease ?? 'inOut');
   a.key('yaw', t, t + F, yaw);
   // Lower while moving, never bobbing up.
-  a.pulse('h', t, -0.02, F * 0.4, 0, F * 0.6, 'inOut');
-  return plant(a, t, F, { at: to, yaw, first: ahead >= 0 ? 'front' : 'back', height: o.height ?? 0.04 });
+  const glide = stanceOf(a.stance).glide;
+  a.pulse('h', t, -(glide?.dip ?? 0.02), F * 0.4, 0, F * 0.6, 'inOut');
+  return plant(a, t, F, { at: to, yaw, first: ahead >= 0 ? 'front' : 'back', height: o.height ?? glide?.height ?? 0.04 });
 }
 /** Real steps for longer ways: a stalk, a run or a dash. Ends in the stance, facing the other one. */
 export function travel(a: Fighter, t: number, to: Spot, o: { style?: 'stalk' | 'walk' | 'run' | 'dash'; frames?: number; yaw?: number; /** Turn the body into the way, for running past or away. */ turn?: boolean; settle?: boolean } = {}): number {
@@ -52,6 +55,15 @@ export function travel(a: Fighter, t: number, to: Spot, o: { style?: 'stalk' | '
   const from = a.rootAt(t);
   const D = Math.hypot(to[0] - from[0], to[1] - from[2]);
   if (D < 0.03) return t;
+  const own = standing(a).goes;
+  if (own && !o.turn && (style === 'stalk' || style === 'walk')) {
+    // His own way to go, at the usual speed.
+    const F = o.frames ?? Math.max(12, Math.round(D * (style === 'stalk' ? 27 : 21)));
+    const yaw = near(a.value('yaw', t), o.yaw ?? (a.foe ? Math.atan2(a.foe.rootAt(t + F)[0] - to[0], a.foe.rootAt(t + F)[2] - to[1]) : Math.atan2(to[0] - from[0], to[1] - from[2])));
+    const e = own(a, t, to, F, { yaw, from: [from[0], from[2]] });
+    guard(a, e - 6, e + 2);
+    return e;
+  }
   const g = { stalk: { step: 0.42, f: 11, lift: 0.05, lean: 0.12, low: 0.07 }, walk: { step: 0.55, f: 11, lift: 0.06, lean: 0.05, low: 0.02 }, run: { step: 0.85, f: 6, lift: 0.18, lean: 0.3, low: 0.06 }, dash: { step: 1.15, f: 4.5, lift: 0.16, lean: 0.55, low: 0.13 } }[style];
   const n = Math.max(2, Math.ceil(D / g.step - 0.1) + 1);
   const F = o.frames ? o.frames / n : g.f;
@@ -64,7 +76,7 @@ export function travel(a: Fighter, t: number, to: Spot, o: { style?: 'stalk' | '
   a.go(t, end, to, 'inOut');
   a.key('yaw', t, t + F * 1.2, yaw);
   a.key('yaw', end - F * 1.4, end, final);
-  const s = stanceOf(a.stance);
+  const s = standing(a);
   a.set(t, t + F, { lean: back ? -0.04 : g.lean, h: a.build.hip - g.low, hip: style === 'stalk' ? -s.turn * 0.6 : 0, twist: 0, alive: 0.2 });
   const at = (f: number): Spot => { const u = EASE.inOut(clamp((f - t) / (end - t), 0, 1)); return [lerp(from[0], to[0], u), lerp(from[2], to[1], u)]; };
   const ahead = (h: Half) => { const p = a.footAt(h, t).p; return (p[0] - from[0]) * Math.sin(dir) + (p[2] - from[2]) * Math.cos(dir); };
