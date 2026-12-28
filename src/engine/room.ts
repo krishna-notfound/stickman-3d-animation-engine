@@ -19,15 +19,24 @@ export interface Box { x: [number, number]; y: [number, number]; z: [number, num
 
 /** What of these pieces lies in the box, as points `step` metres apart. */
 export function roomOf(pieces: Piece[], box: Box, step = 0.024): Room {
-  const at: number[] = []; const of: number[] = []; const names: string[] = []; const seen = new Set<string>();
-  const put = (x: number, y: number, z: number, n: number) => { if (x < box.x[0] || x > box.x[1] || y < box.y[0] || y > box.y[1] || z < box.z[0] || z > box.z[1]) return; const key = `${n},${Math.round(x / step)},${Math.round(y / step)},${Math.round(z / step)}`; if (seen.has(key)) return; seen.add(key); at.push(x, y, z); of.push(n); };
+  const at: number[] = []; const of: number[] = []; const names: string[] = [];
+  // One number instead of a text for each cell: the same points, many times faster. A room of an own design is measured in every program anew.
+  const seen = new Set<number>(); const [ox, oy, oz] = [Math.round(box.x[0] / step) - 1, Math.round(box.y[0] / step) - 1, Math.round(box.z[0] / step) - 1]; const [wy, wz] = [Math.round(box.y[1] / step) - oy + 2, Math.round(box.z[1] / step) - oz + 2];
+  const put = (x: number, y: number, z: number, n: number) => { if (x < box.x[0] || x > box.x[1] || y < box.y[0] || y > box.y[1] || z < box.z[0] || z > box.z[1]) return; const key = (((Math.round(x / step) - ox) * wy + Math.round(y / step) - oy) * wz + Math.round(z / step) - oz) * 256 + n; if (seen.has(key)) return; seen.add(key); at.push(x, y, z); of.push(n); };
   for (const p of pieces) {
     let n = names.indexOf(p.name); if (n < 0) n = names.push(p.name) - 1;
     for (let i = 0; i < p.index.length; i += 3) {
       const [a, b, c] = [p.index[i] * 3, p.index[i + 1] * 3, p.index[i + 2] * 3]; const q = (k: number, j: number) => p.pos[k + j];
       if ([0, 1, 2].some((j) => { const [lo, hi] = [box.x, box.y, box.z][j]; return Math.max(q(a, j), q(b, j), q(c, j)) < lo || Math.min(q(a, j), q(b, j), q(c, j)) > hi; })) continue;
       const long = (k: number, l: number) => Math.hypot(q(k, 0) - q(l, 0), q(k, 1) - q(l, 1), q(k, 2) - q(l, 2)); const m = Math.max(1, Math.ceil(Math.max(long(a, b), long(b, c), long(a, c)) / step));
-      for (let u = 0; u <= m; u++) for (let v = 0; v <= m - u; v++) { const [r, s] = [u / m, v / m]; const t = 1 - r - s; put(q(a, 0) * t + q(b, 0) * r + q(c, 0) * s, q(a, 1) * t + q(b, 1) * r + q(c, 1) * s, q(a, 2) * t + q(b, 2) * r + q(c, 2) * s, n); }
+      const [ax, ay, az, bx, by, bz, cx, cy, cz] = [p.pos[a], p.pos[a + 1], p.pos[a + 2], p.pos[b], p.pos[b + 1], p.pos[b + 2], p.pos[c], p.pos[c + 1], p.pos[c + 2]];
+      for (let u = 0; u <= m; u++) {
+        const r = u / m; let v0 = 0, v1 = m - u;
+        // Only the part of this row that crosses the box, and one point more at both ends: a long wall has a million points elsewhere.
+        const row = (p0: number, p1: number, p2: number, lo: number, hi: number) => { const at0 = p0 * (1 - r) + p1 * r, by = (p2 - p0) / m; if (Math.abs(by) < 1e-12) { if (at0 < lo - 1e-6 || at0 > hi + 1e-6) v1 = -1; return; } const [e, f] = by > 0 ? [(lo - at0) / by, (hi - at0) / by] : [(hi - at0) / by, (lo - at0) / by]; v0 = Math.max(v0, Math.floor(e) - 1); v1 = Math.min(v1, Math.ceil(f) + 1); };
+        row(ax, bx, cx, box.x[0], box.x[1]); row(ay, by, cy, box.y[0], box.y[1]); row(az, bz, cz, box.z[0], box.z[1]);
+        for (let v = v0; v <= v1; v++) { const s = v / m; const t = 1 - r - s; put(ax * t + bx * r + cx * s, ay * t + by * r + cy * s, az * t + bz * r + cz * s, n); }
+      }
     }
   }
   return { at: Float32Array.from(at), of: Uint8Array.from(of), names, count: of.length };
@@ -123,10 +132,18 @@ export function bowFor(room: Room, o: Outline, at: Vec3, h: Turned, dir: Vec3): 
 export function heldInside(p: Pose, was: Stood, room: Room, o: Outline): number {
   const spare = SPARE + (room.rough ?? 0);
   const way = p.headCenter.map((v, i) => v - was.headCenter[i]) as Vec3; const long = Math.hypot(...way); const at = (s: number): Vec3 => was.headCenter.map((v, i) => v + way[i] * s) as Vec3; // Shoulders and elbows count too. What touches a cushion while it sits still may go on touching it.
-  const ends = [[0, 0], [3, 1]].map(([i, n]) => ({ from: was.arms[i], to: (n ? p.armR : p.armL).a, mid: was.arms[i + 1], bent: (n ? p.armR : p.armL).mid })); const trunk = (s: number, u: number): Vec3 => between(between(was.hips, p.hips, s), between(was.torsoTop, p.torsoTop, s), u); const balls = (s: number): number[] => [...[0.75, 0.92].map((u) => ballIn(room, trunk(s, u), p.build.chest, undefined, 0.01).deep), ...ends.flatMap((e) => [ballIn(room, between(e.from, e.to, s), 0.05, undefined, 0.01).deep, ballIn(room, between(e.mid, e.bent, s), 0.03, undefined, 0.01).deep])]; const rest = balls(0).map((d) => Math.max(0, d) + 0.004);
-  const free = (s: number) => -headIn(room, o, at(s), p, spare * 2).deep >= spare && balls(s).every((d, i) => d <= rest[i]);
+  const ends = [[0, 0], [3, 1]].map(([i, n]) => ({ from: was.arms[i], to: (n ? p.armR : p.armL).a, mid: was.arms[i + 1], bent: (n ? p.armR : p.armL).mid })); const trunk = (s: number, u: number): Vec3 => between(between(was.hips, p.hips, s), between(was.torsoTop, p.torsoTop, s), u); const balls = (s: number): number[] => [...[0.75, 0.92].map((u) => ballIn(room, trunk(s, u), p.build.chest, undefined, 0.01).deep), ...ends.flatMap((e) => [ballIn(room, between(e.from, e.to, s), 0.05, undefined, 0.01).deep, ballIn(room, between(e.mid, e.bent, s), 0.03, undefined, 0.01).deep])]; let rest: number[] = [];
+  // The same question is asked up to 18 times along one short way: only the points near that way are looked at, and one that is too near is enough.
+  const lim = o.most + spare * 2; const R = turning(p); const P = room.at; const beside: number[] = [];
+  const free = (s: number): boolean => {
+    const c = at(s);
+    for (const i of beside) { const [x, y, z] = [P[i * 3] - c[0], P[i * 3 + 1] - c[1], P[i * 3 + 2] - c[2]]; const d2 = x * x + y * y + z * z; if (d2 > lim * lim) continue; const d = Math.sqrt(d2) || 1e-6; if (o.most - d <= -spare) continue; if (reach(o, R[0] * x + R[3] * y + R[6] * z, R[1] * x + R[4] * y + R[7] * z, R[2] * x + R[5] * y + R[8] * z, d) - d > -spare) return false; }
+    return balls(s).every((d, i) => d <= rest[i]);
+  };
   let k = 1;
-  if (long > 1e-4) { // How far it could go, up to three times as far as asked. Softly: it slows down before it arrives.
+  if (long > 1e-4) {
+    rest = balls(0).map((d) => Math.max(0, d) + 0.004); const wide = lim + long * 3 + 1e-6; const w = was.headCenter; around(room, w, wide, (i) => { const [x, y, z] = [P[i * 3] - w[0], P[i * 3 + 1] - w[1], P[i * 3 + 2] - w[2]]; if (x * x + y * y + z * z <= wide * wide) beside.push(i); });
+    // How far it could go, up to three times as far as asked. Softly: it slows down before it arrives.
     let [lo, hi] = [0, 3]; let shut = false; for (let s = 0.25; s <= 3; s += 0.25) if (!free(s)) { hi = s; shut = true; break; } else lo = s; if (shut) for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (free(m)) lo = m; else hi = m; } k = shut ? lo * Math.tanh(1 / Math.max(0.02, lo)) : 1; }
   const put = (v: Vec3, to: Vec3) => between(v, to, k); const A = was.arms; p.headCenter = at(k); p.torsoTop = put(was.torsoTop, p.torsoTop); p.hips = put(was.hips, p.hips); [p.armL, p.armR].forEach((l, i) => { l.a = put(A[i * 3], l.a); l.mid = put(A[i * 3 + 1], l.mid); l.end = put(A[i * 3 + 2], l.end); });
   // A turned head with a wide hat may touch where the straight one did not: it goes away from what touches it, a hand's breadth at most: nobody is pushed out through a wall. Who does not fit is told (`insideOf`).

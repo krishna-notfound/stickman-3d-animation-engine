@@ -8,6 +8,7 @@
  */
 import type { Actor, Build, Core, FootPose, LimbPose, Pose, Side } from '../actor.ts';
 import { add, clamp, dist, dot, EASE, forwardOf, lerp, lerp3, len, mul, norm, ramp, rightOf, sub, twoBone, wrapPi, type EaseName, type Vec3 } from '../math.ts';
+import { poseAboard } from '../aboard.ts';
 import { headAngles, squared, turned, within } from '../rest.ts';
 import { chestYaw, cross, flatFrame, flipped, flatDist, inFrame, spun, swing, tilted, yawOf, type Frame3 } from './space.ts';
 import { stanceOf, type Idle, type Stance } from './stances.ts';
@@ -212,7 +213,7 @@ export class Fighter {
     this.leads = [{ t: -Infinity, side: o.lead ?? 'L' }];
     this.stance = o.stance ?? 'street';
     this.seed = o.seed ?? 1;
-    const p = actor.pose(t);
+    const p = poseAboard(actor, t);
     const b = actor.build;
     const num = (v: number) => new Track<number>(v, lerp);
     this.parts = Object.fromEntries(Object.entries(BODY).map(([k, v]) => [k, num(v)])) as Record<Part, Track<number>>;
@@ -605,8 +606,10 @@ export class Fighter {
     this.seen.set(id, { v: version, p });
     return p;
   }
-  /** The body as it is seen on a frame: from the fight while it lasts, and otherwise from the actor. */
-  body(t: number): Pose { return !this.held || (t >= this.held.from && t <= this.held.until) ? this.look(t) : this.actor.pose(t); }
+  /** The body as it is seen on a frame: from the fight while it lasts, and otherwise from the actor. Like all of a fight in the metres of what carries them. */
+  body(t: number): Pose { return !this.held || (t >= this.held.from && t <= this.held.until) ? this.look(t) : poseAboard(this.actor, t); }
+  /** A point of the fight in the world. */
+  world(p: Vec3, t: number): Vec3 { return this.actor.world(p, t); }
   /** What the actor asks for in the middle of its own work: where the body is. */
   core(t: number): Partial<Core> {
     const c = this.bones(t);

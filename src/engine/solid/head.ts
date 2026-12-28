@@ -5,7 +5,7 @@
  */
 import type * as THREE from 'three';
 import type { Build } from '../actor.ts';
-import { faceSpots, INK, type Art, type Look } from '../draw.ts';
+import { combedLine, combOf, combTop, FRINGE, fringeAt, fringed, faceSpots, INK, PIGTAIL, type Art, type Look } from '../draw.ts';
 import { add, clamp, lerp, mul, norm, sub, type Vec3 } from '../math.ts';
 import { custom } from '../custom.ts';
 import { hatLine } from '../wear.ts';
@@ -71,8 +71,8 @@ function hair(s: Sculpt, look: Look): void {
   const paint = { color: H.color };
   const covered = line < 2;
 
-  if (H.style === 'bald') {
-    // A horseshoe of hair from ear to ear round the back.
+  if (H.style === 'bald' && !fringed(H)) {
+    // Without `fringe` it keeps this simple shape.
     const a0 = 1.32;
     const f = (r: number) => (u: number, v: number) => {
       const az = lerp(a0, Math.PI * 2 - a0, u);
@@ -91,17 +91,33 @@ function hair(s: Sculpt, look: Look): void {
     s.slab(under(1.008), under(0.98), LINE_PAINT, 48, 3);
     return;
   }
+  if (H.style === 'bald') {
+    // A horseshoe of hair from ear to ear round the back, where it goes down to the nape: the same shape as in ink.
+    const w = LINE * s.inkScale;
+    const round = (r: number, more: number) => (u: number, v: number) => {
+      const az = lerp(FRINGE - more, Math.PI * 2 - FRINGE + more, u);
+      // The line goes round the whole edge, so it is the same shape a little larger.
+      const e = fringeAt(Math.abs(wrap(az)) + more);
+      const puff = Math.sin(Math.PI * v) ** 0.5 * e.full * (0.1 + 0.014 * Math.sin(az * 14));
+      return skull(az, lerp(e.low - more, e.high + more, v), r > 1.5 ? 1 + puff : r);
+    };
+    s.slab(round(2, 0), round(0.97, 0), paint, 96, 10);
+    s.slab(round(1.008, w), round(0.98, w), LINE_PAINT, 96, 3);
+    return;
+  }
 
   const low = H.style === 'long' ? -0.5 : -0.14;
   const nape = H.style === 'long' ? -0.62 : -0.56;
+  const comb = combOf(H);
   /** The hairline, all the way round. */
   const edge = (az: number) => {
     const a = Math.abs(az);
+    if (comb && a < 1.35) return combedLine(az * comb, low, combTop(look));
     const front = 0.6 + 0.05 * Math.cos(az * 2.2 + 0.6);
     return a < 0.7 ? front : a < 1.3 ? lerp(front, low, smooth(a, 0.7, 1.3)) : lerp(low, nape, smooth(a, 1.4, 2.1));
   };
   const thick = H.style === 'afro' ? 0.05 : H.style === 'curly' ? 0.05 : H.style === 'long' ? 0.085 : 0.08;
-  const tuftAt = (az: number) => (H.style === 'short' || H.style === 'spiky' ? 0.045 * Math.abs(Math.sin(az * 5.5 + 0.7)) : 0.02 * Math.sin(az * 9)) * (Math.abs(az) > 1.35 ? 0.7 : 1);
+  const tuftAt = (az: number) => (H.style === 'short' || H.style === 'spiky' ? 0.045 * Math.abs(Math.sin(az * 5.5 + 0.7)) : 0.02 * Math.sin(az * 9)) * (Math.abs(az) > 1.35 ? 0.7 : comb ? 0 : 1);
   const skirt = (u: number, v: number, r: number) => {
     const az = wrap(u * Math.PI * 2);
     return skull(az, edge(az) - tuftAt(az) + lerp(0.1, -LINE * s.inkScale, v), r);
@@ -112,7 +128,8 @@ function hair(s: Sculpt, look: Look): void {
     const el = lerp(Math.PI / 2, bottom, v);
     if (!outer) return skull(az, el, 0.97);
     // Combed grooves, and a rounded lip where the hair ends.
-    const groove = 0.014 * Math.sin(az * 11 + el * 3) * smooth(v, 0.15, 0.6);
+    // Combed hair has its grooves along the hairline, and stands a little higher beside the parting.
+    const groove = comb && Math.abs(az) < 1.35 ? 0.016 * Math.sin((el - bottom) * 26) * smooth(v, 0.15, 0.6) + 0.035 * smooth(az * comb, -0.62, -0.42) * (1 - smooth(az * comb, -0.3, 0.9)) : 0.014 * Math.sin(az * 11 + el * 3) * smooth(v, 0.15, 0.6);
     const lip = 1 - 0.72 * smooth(v, 0.86, 1);
     let t = (thick + groove + (H.style === 'short' ? 0.05 * smooth(el, 0.4, 1.1) * smooth(Math.cos(az), -0.6, 0.8) : 0)) * lip;
     if (el > line - 0.12) t = Math.min(t, 0.03);
@@ -189,6 +206,17 @@ function ringAround(dir: Vec3, t: number, r: number): Vec3 {
 
 /** Where loose hair and headband ends hang from. They swing around this point. */
 export const TAIL_AT = skull(Math.PI, 0.45, 1.02);
+/** Where the lock of a pigtail hangs from, 1 the own left and -1 the right. */
+export const pigtailAt = (k: number): Vec3 => skull(k * PIGTAIL[0], PIGTAIL[1], 1.06);
+/** One pigtail with its band, a piece of its own that swings. */
+export function buildPigtail(look: Look, b: Build, k: number): THREE.BufferGeometry | null {
+  if (look.hair.style !== 'pigtails') return null;
+  const s = new Sculpt(b.head);
+  const path = curve(16, (t) => [k * (0.1 + 0.36 * Math.sin(t * 2.3)), 0.1 * Math.sin(t * 3) - 1.05 * t ** 1.35, -0.06 * Math.sin(t * 3)]);
+  s.tube(path, (t) => 0.09 + 0.17 * Math.sin(Math.PI * clamp(t * 0.93 + 0.03, 0, 1)) ** 0.8 - 0.05 * t, { color: look.hair.color }, { sides: 14 });
+  s.tube(curve(18, (t) => add([k * 0.1, 0, 0], ringAround([k, 0.25, 0], t, 0.1))), 0.055, { color: look.hair.tie ?? look.outfit.accent ?? tone(look.outfit.color, 0.05), ink: 0.5 }, { loop: true, sides: 8 });
+  return s.build();
+}
 /** Ponytail and headband ends, as a separate piece that swings. Null when the character has neither. */
 export function buildTail(look: Look, b: Build): THREE.BufferGeometry | null {
   const s = new Sculpt(b.head);
@@ -196,7 +224,7 @@ export function buildTail(look: Look, b: Build): THREE.BufferGeometry | null {
     const root = sub(skull(Math.PI, 0.42, 1.0), TAIL_AT);
     const path = curve(16, (t) => add(root, [0.03 * Math.sin(t * 5), 0.16 * Math.sin(t * 2.4) - 1.12 * t ** 1.5, -0.1 - 0.52 * Math.sin(t * 2.3) + 0.12 * t]));
     s.tube(path, (t) => 0.1 + 0.15 * Math.sin(Math.PI * clamp(t * 0.92 + 0.02, 0, 1)) ** 0.8 - 0.06 * t, { color: look.hair.color }, { sides: 14 });
-    s.tube(curve(18, (t) => add(add(root, [0, 0.03, -0.12]), ringAround([0, 0.35, -1], t, 0.12))), 0.05, { color: tone(look.outfit.color, 0.05), ink: 0.5 }, { loop: true, sides: 8 });
+    s.tube(curve(18, (t) => add(add(root, [0, 0.03, -0.12]), ringAround([0, 0.35, -1], t, 0.12))), 0.05, { color: look.hair.tie ?? tone(look.outfit.color, 0.05), ink: 0.5 }, { loop: true, sides: 8 });
   }
   if (look.hat.style === 'headband') {
     const at = sub(skull(Math.PI, 0.47, 1.1), TAIL_AT);

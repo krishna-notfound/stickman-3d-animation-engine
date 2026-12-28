@@ -53,6 +53,10 @@ export function bean(b: Build) {
     outline.push([cubic(1, 1, 0.92, 0, t), cubic(0, 0, 0, 1, t), cubic(y0 + yr, Math.max(y0 + yr, b.torso * 0.3), y1 - b.torso * 0.5, y1 - neck, t)]);
   }
   for (let i = 1; i <= 8; i++) outline.push([0, quad(1, lerp(0.95, 1, q), 0.02, i / 8), quad(y1 - neck, y1, y1, i / 8)]);
+  /** A belly comes to a third of the height of the body most, and is gone at the hips and the neck. */
+  const bulge = b.belly ? (y: number): number => b.belly! * Math.sin(Math.PI * clamp((y - y0) / (y1 - y0), 0, 1) ** 0.68) : () => 0;
+  /** It stands out ahead, not behind: the middle of the body moves forward there. */
+  const ahead = (y: number): number => bulge(y) * 0.55;
   const at = (y: number): [number, number] => {
     let i = 0;
     while (i < outline.length - 2 && outline[i + 1][2] < y) i++;
@@ -61,7 +65,7 @@ export function bean(b: Build) {
     const t = clamp((y - p[2]) / Math.max(1e-6, n[2] - p[2]), 0, 1);
     const k0 = lerp(p[0], n[0], t);
     const k1 = lerp(p[1], n[1], t);
-    return [k0 * wide[0] + k1 * wide[1], k0 * deep[0] + k1 * deep[1]];
+    return [k0 * wide[0] + k1 * wide[1] + bulge(y), k0 * deep[0] + k1 * deep[1] + ahead(y)];
   };
   /** How much a body with flat sides sticks out at an angle. */
   const side = (az: number) => boxy([Math.sin(az), 0, Math.cos(az)], q * 0.8);
@@ -70,15 +74,15 @@ export function bean(b: Build) {
     const y = lerp(y0, y1, h);
     const [w, d] = at(y);
     const k = side(az);
-    return [Math.sin(az) * (w * k + off), y, Math.cos(az) * (d * k + off)];
+    return [Math.sin(az) * (w * k + off), y, Math.cos(az) * (d * k + off) + ahead(y)];
   };
-  return { outline, y0, y1, wide, deep, at, side, spot };
+  return { outline, y0, y1, wide, deep, at, side, spot, bulge, ahead };
 }
 export type Bean = ReturnType<typeof bean>;
 
 const beans = new Map<string, Bean>();
 export function beanOf(b: Build): Bean {
-  const k = `${b.waist},${b.chest},${b.depth},${b.torso},${b.bodySquare ?? 0}`;
+  const k = `${b.waist},${b.chest},${b.depth},${b.torso},${b.bodySquare ?? 0},${b.belly ?? 0}`;
   let v = beans.get(k);
   if (!v) beans.set(k, (v = bean(b)));
   return v;

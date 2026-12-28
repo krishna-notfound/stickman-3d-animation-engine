@@ -13,7 +13,7 @@ import { clothPainters, dressedArt, hatLine } from './wear';
 import { trouserRadius } from './bands';
 import { boxy, drape, limbFrame, partSculpt, torsoFrame, trailOf, wornParts, type Place, type WornPart } from './shape';
 import { HeldSolid } from './held/HeldSolid';
-import { buildGear, buildSkull, buildTail, FACE_SPAN, TAIL_AT } from './solid/head';
+import { buildGear, buildPigtail, buildSkull, buildTail, FACE_SPAN, pigtailAt, TAIL_AT } from './solid/head';
 import { limbColors, makeLimbs, normals, poseLimbs, solidHand } from './solid/limbs';
 import { inkMaterial, solidMaterial } from './solid/materials';
 import { Sculpt } from './solid/sculpt';
@@ -31,12 +31,13 @@ function design(look: Look, b: Build, art: Art, droop = 0) {
   const ink = [art.ink, art.inkColor, art.shading].join();
   const { skin: _, blush: __, parts: ___, art: ____, wear: _____, ...worn } = look;
   const gearKey = JSON.stringify([worn, head, ink]);
-  const sizes = [b.waist, b.chest, b.depth, b.torso, b.bodySquare].join();
+  const sizes = [b.waist, b.chest, b.depth, b.torso, b.bodySquare, b.belly].join();
   const outfitKey = `${JSON.stringify([look.outfit, look.wear && clothPainters(look).length ? look.wear : 0])}|${sizes}|${ink}`;
   return {
     skull: shared(`skull|${head}`, () => buildSkull(b)),
     gear: shared(`gear|${gearKey}|${hatLine(look)}${droop ? `|${droop}` : ''}`, () => buildGear(look, b, art, droop)),
     tail: shared(`tail|${gearKey}`, () => buildTail(look, b)),
+    pigtails: [-1, 1].map((k) => ({ k, shape: shared(`pigtail${k}|${gearKey}`, () => buildPigtail(look, b, k)) })),
     torso: shared(`torso|${sizes}`, () => buildTorso(b)),
     outfit: shared(`outfit|${outfitKey}`, () => buildOutfit(look, b, art)),
     cloth: shared(`cloth|${outfitKey}`, () => {
@@ -106,7 +107,7 @@ const DrawnPart: React.FC<{ worn: WornPart; pose: Pose; art: Art; camera: Vec3; 
         c.ctx.lineCap = c.ctx.lineJoin = 'round';
         c.draw(brushFor(c.ctx, w, { R: head ? b.head * M : M, line: 0.0225 * M * (art.ink ?? 1) || 1e-4, ink: art.inkColor ?? INK, pose, look: w.info.look, turn, at: place }));
         c.map.needsUpdate = true;
-        const near = i ? (head ? b.head * 1.12 : Math.max(b.waist, b.depth) + 0.03) : -0.05;
+        const near = i ? (head ? b.head * 1.12 : Math.max(b.waist, b.depth) + (b.belly ?? 0) + 0.03) : -0.05;
         return (
           <mesh key={i} material={c.material} position={[at[0] + Math.sin(view) * near, at[1], at[2] + Math.cos(view) * near]} rotation={[0, view, head ? pose.headRoll : 0]} renderOrder={10 + i}>
             <planeGeometry args={[span, span]} />
@@ -180,7 +181,7 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
   const size = 2 ** clamp(Math.ceil(Math.log2(want)), 5, 11);
   const f = pose.face;
   const drawn = useRef('');
-  const key = [size, f.eyes, f.mouth, f.talking, f.blink, ...[f.brow, f.browTilt, f.gazeX, f.gazeY, f.mouthOpen, f.tears ?? 0].map((x) => x.toFixed(2)), (f.weep ?? 0).toFixed(2), Math.max(f.tears ?? 0, f.weep ?? 0) > 0.05 ? frame : 0, look.skin, look.blush, !!look.beard, JSON.stringify(look.face), b.head, wide, tall].join('|');
+  const key = [size, f.eyes, f.mouth, f.talking, f.blink, ...[f.brow, f.browTilt, f.gazeX, f.gazeY, f.mouthOpen, f.tears ?? 0].map((x) => x.toFixed(2)), (f.weep ?? 0).toFixed(2), Math.max(f.tears ?? 0, f.weep ?? 0) > 0.05 ? frame : 0, look.skin, look.blush, !!look.beard, f.lips && 'cheeks' in f.lips ? JSON.stringify(f.lips) : '', JSON.stringify(look.face), b.head, wide, tall].join('|');
   if (drawn.current !== key) {
     drawn.current = key;
     const c = own.ctx.canvas;
@@ -302,6 +303,9 @@ export const Character3D: React.FC<CharacterProps> = (props) => {
             {part(D.tail, own.solid.material)}
           </group>
         )}
+        {D.pigtails.map(({ k, shape }) => { const p = pigtailAt(k); return shape && (
+          <group key={k} position={[p[0] * b.head * wide, p[1] * b.head * tall, p[2] * b.head * wide]} rotation={[-Math.min(0, pose.headPitch) * 0.5, 0, lag * 0.5 + k * Math.abs(lag) * 0.4]}>{part(shape, own.solid.material)}</group>
+        ); })}
         {sweat > 0.05 && (
           <group position={[b.head * 0.78 * wide, b.head * (0.42 - slide) * tall, b.head * 0.68 * wide]} scale={sweat * 1.15}>{part(D.drop, own.solid.material)}</group>
         )}

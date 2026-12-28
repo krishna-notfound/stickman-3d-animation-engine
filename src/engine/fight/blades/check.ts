@@ -1,4 +1,5 @@
 /** Measures a fight with weapons: do blades meet, does nobody get cut, does no blade pass through the other one, do hands hold on. */
+import { poseAboard } from '../../aboard.ts';
 import type { Pose } from '../../actor.ts';
 import { add, clamp, dist, dot, len, mul, norm, sub, type Vec3 } from '../../math.ts';
 import { depthIn } from '../check.ts';
@@ -97,12 +98,12 @@ export function measureBlades(people: Fighter[], tools: Tool[], hits: Hit[], fro
   }
   const last = new Map<Tool, Spot>();
   for (let f = from; f <= to; f++) {
-    const poses = people.map((p) => [p, p.actor.pose(f)] as const);
+    const poses = people.map((p) => [p, poseAboard(p.actor, f)] as const);
     for (const t of tools) {
       if (!t.inHand(f) || t.weapon.as === 'arrow') { last.delete(t); continue; }
       const s = t.at(f);
       const owner = t.ownerAt(f);
-      const own = owner.actor.pose(f);
+      const own = poseAboard(owner.actor, f);
       const hand = t.handOn(f);
       const arm = hand === 'L' ? own.armL : own.armR;
       const name = `${owner.name} ${t.weapon.name}`;

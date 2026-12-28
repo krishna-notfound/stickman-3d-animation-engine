@@ -8,7 +8,7 @@ let failed = 0;
 const check = (name: string, ok: boolean, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : `: ${detail}`}`); };
 const DIR = '.claude/skills/stick-character/references';
 /** Whole guides. Of the guide for acting only the part that stands by itself: the others go on from what was written before them. */
-const PART: Record<string, RegExp> = { [`${DIR}/acting.md`]: /insideOf/, [`${DIR}/fights.md`]: /fighter\(/ };
+const PART: Record<string, RegExp> = { [`${DIR}/acting.md`]: /insideOf|together\(/, [`${DIR}/fights.md`]: /fighter\(/ };
 const GUIDES = [`${DIR}/acting.md`, `${DIR}/fights.md`, `${DIR}/arts.md`, `${DIR}/weapons.md`, `${DIR}/shots.md`, '.claude/skills/character-fights/SKILL.md'];
 const blocks = GUIDES.flatMap((file) => {
   const text = fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
@@ -32,7 +32,7 @@ const room = (code: string, jsx: boolean) => `{ ${PEOPLE}\n void [a, b, foe, her
 // ---- against the types
 const file = path.resolve('src/examples/__guides.tsx').replaceAll('\\', '/');
 const parts = blocks.map((b) => room(b.code, true));
-const head = `import React from 'react';\nimport * as E from '../engine';\nimport { usePlay } from '../demo/Stage';\nconst { ${['role', 'actor', 'ROLES', 'FACE', 'target', 'shot', 'scare', 'takeHit', 'hitThing', 'fight', 'mob', 'fighter', 'powers', 'freerun', 'defineArt', 'defineWeapon', 'cabin', 'insideOf', 'roomOf', 'stoodAt', 'Figure', 'Weapons', 'FightEffects', 'Shots', 'Struck'].join(', ')} } = E;\nconst MyDoor: React.FC = () => null;\nvoid [React, usePlay, actor, ROLES, shot, scare, takeHit, hitThing, fight, mob, defineWeapon, cabin, insideOf, roomOf, stoodAt, Figure, Weapons, FightEffects, Shots, Struck, MyDoor];\n`;
+const head = `import React from 'react';\nimport * as E from '../engine';\nimport { usePlay } from '../demo/Stage';\nconst { ${['role', 'actor', 'ROLES', 'FACE', 'target', 'shot', 'scare', 'takeHit', 'hitThing', 'fight', 'mob', 'fighter', 'powers', 'freerun', 'defineArt', 'defineWeapon', 'cabin', 'insideOf', 'roomOf', 'stoodAt', 'together', 'Figure', 'Weapons', 'FightEffects', 'Shots', 'Struck'].join(', ')} } = E;\nconst MyDoor: React.FC = () => null;\nvoid [React, usePlay, actor, ROLES, shot, scare, takeHit, hitThing, fight, mob, defineWeapon, cabin, insideOf, roomOf, stoodAt, together, Figure, Weapons, FightEffects, Shots, Struck, MyDoor];\n`;
 const source = head + parts.join('\n');
 const { options } = ts.parseJsonConfigFileContent(ts.readConfigFile('tsconfig.json', ts.sys.readFile).config, ts.sys, '.');
 const host = ts.createCompilerHost(options);
@@ -53,7 +53,7 @@ blocks.forEach((b, i) => {
 
 // ---- and run
 const names: Record<string, unknown> = { usePlay: <T,>(fn: () => T) => fn() };
-for (const m of ['actor', 'presets/roles', 'design', 'fight/script', 'fight/mob', 'fight/skill/profile', 'fight/skill/arts', 'fight/arts/freerun', 'fight/blades/weapons', 'fight/shots/shot', 'fight/shots/target', 'fight/shots/react', 'room', 'inside']) Object.assign(names, await import(`../src/engine/${m}.ts`));
+for (const m of ['actor', 'presets/roles', 'design', 'fight/script', 'fight/mob', 'fight/skill/profile', 'fight/skill/arts', 'fight/arts/freerun', 'fight/blades/weapons', 'fight/shots/shot', 'fight/shots/target', 'fight/shots/react', 'room', 'inside', 'scene']) Object.assign(names, await import(`../src/engine/${m}.ts`));
 for (const b of blocks) {
   let error = '';
   const heard: { problems: string[] }[] = [];

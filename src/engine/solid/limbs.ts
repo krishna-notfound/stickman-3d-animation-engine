@@ -19,6 +19,8 @@ function outside(p: Vec3, pose: Pose, F: Frame, B: Bean, gap: number, head: bool
   let x = dot(d, F.x);
   const y = dot(d, F.y);
   let z = dot(d, F.z);
+  const ahead = B.ahead(clamp(y / F.tall, B.y0, B.y1)) * F.fat;
+  z -= ahead;
   const h = y / F.tall;
   let out = p;
   if (h > B.y0 - gap && h < B.y1 + gap) {

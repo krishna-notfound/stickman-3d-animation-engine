@@ -3,9 +3,13 @@
  * Footsteps are planned first: a foot on the ground never moves, the body travels over it.
  */
 import { DEFAULT_BUILD } from '../design.ts';
-import { EXPRESSIONS, isSomebody, type Actor, type Expression, type Somebody } from '../actor.ts';
+import { EXPRESSIONS, isSomebody, POSES, type Actor, type Expression, type Somebody } from '../actor.ts';
 import { nearest } from '../custom.ts';
-import { add, clamp, dist, EASE, forwardOf, lerp, lerp3, mul, norm, ramp, rightOf, sub, wrapPi, type EaseName, type Vec3 } from '../math.ts';
+import { add, clamp, dist, EASE, forwardOf, lerp, lerp3, mul, norm, pushed, ramp, rightOf, sub, wrapPi, type EaseName, type Vec3 } from '../math.ts';
+import type { Being } from '../bodies.ts';
+import { bumpInto, type Bump, type BumpOptions } from '../bump.ts';
+import { freeGoal, join, letTouch, round, type Company } from '../company.ts';
+import { animalLife, joined, smallLooks, type Extra, type Feeling, type Matter, type Plan } from '../life.ts';
 import { mergeAnimal, young, type AnimalChanges, type AnimalDesign, type AnimalFaceState, type FinishedAnimal } from './design.ts';
 import { ANIMAL_GAITS, LEGS, mixGaits, type AnimalGait, type AnimalGaitName, type LegName } from './gaits.ts';
 import { gearNames, gearOf, trunkAt } from './gear.ts';
@@ -134,6 +138,8 @@ export abstract class Creature {
   /** Sounds with their frame, for whatever plays them. Hoof beats are in `beats()`. */
   readonly sounds: AnimalSound[] = [];
   background = false;
+  /** Everybody who was made in the same `together()`. Null for whoever was made alone: see company.ts. */
+  readonly company: Company | null;
   /** People who ride it now or later. Set by `ride()`. */
   readonly riders: { who: Actor; from: number; until: number; seat: number; hands: boolean }[] = [];
   /** The legs of this body, and where each hangs: before or behind the middle, left or right. */
@@ -153,6 +159,10 @@ export abstract class Creature {
   private falls: Record<string, Footfall[]> | null = null;
   private clocks: { t0: number; t1: number; phase: Float32Array }[] = [];
   private poses = new Map<number, AnimalPose>();
+  /** What the body adds by itself between its acts, for those made in `together()` (life.ts). */
+  private life?: { version: number; plan: Plan & { mouth: boolean }; of: Map<number, Extra> };
+  private alive = false;
+  private stays: [number, number][] = [];
 
   constructor(o: AnimalOptions = {}) {
     const type = new.target as unknown as AnimalClass & { name: string };
@@ -180,6 +190,8 @@ export abstract class Creature {
     this.flat = !o.ground;
     const [x, z] = o.at ?? [0, 0];
     this.start = { x, z, yaw: o.facing ?? 0 };
+    this.company = join(this);
+    if (this.company && o.ground) this.ground = this.company.on(o.ground);
     if (o.mood) this.mood(o.mood, -1e6);
   }
   static coatsOf(type: unknown): Record<string, AnimalChanges['coat']> {
@@ -192,8 +204,10 @@ export abstract class Creature {
 
   /** Counts changes, so that riders can follow later ones. */
   version = 0;
+  private readonly born = ++POSES.born;
   protected touch(): this {
     this.version++;
+    if (this.born <= POSES.cast) POSES.plans++;
     this.poses.clear();
     this.falls = null;
     return this;
@@ -227,7 +241,38 @@ export abstract class Creature {
     let v = this.keyed(ch, t);
     const list = this.pulses[ch];
     if (list) for (const p of list) if (t > p.t && t < p.t + p.in + p.hold + p.out) v += p.v * ramp(t, p.t, p.t + p.in, p.ease) * (1 - ramp(t, p.t + p.in + p.hold, p.t + p.in + p.hold + p.out));
-    return v;
+    return this.alive ? v + (this.ownLife(t)[ch] ?? 0) : v;
+  }
+  /** Stay like this on purpose, as before a jump: only the breath goes on. */
+  hold(t: number, until = Infinity): this { this.stays.push([t, until]); return this.touch(); }
+  /** From now on it lives between its acts. `together()` asks for it when all is planned. */
+  lives(o: { matters: Matter[]; near: { who: unknown; at: (f: number) => Vec3 }[]; until: number } = { matters: [], near: [], until: 0 }): this {
+    if (this.still) return this;
+    const until = Math.min(o.until, (this.looks[0]?.t ?? Infinity) - 14);
+    const goes = (f: number) => this.moves.some((m) => m.kind !== 'turn' && f > m.t0 - 8 && f < m.t1 - 4);
+    if (until > 20) for (const l of smallLooks({ seed: this.seed + 3, here: (f) => { const p = this.placeAt(f); return { at: [p.x, 0, p.z], yaw: p.yaw }; }, talks: goes }, o.matters.filter((m) => m.who !== this), o.near.filter((n) => n.who !== this), until)) { const { t, at } = l; this.looks.push({ t, at }); }
+    this.looks.sort((a, b) => a.t - b.t);
+    this.alive = true;
+    return this.touch();
+  }
+  private ownLife(t: number): Extra {
+    let l = this.life;
+    if (!l || l.version !== this.version) this.life = l = { version: this.version, plan: this.lifePlan(), of: new Map() };
+    let e = l.of.get(t);
+    if (!e) { if (l.of.size > 400) l.of.clear(); l.of.set(t, (e = animalLife(l.plan, t))); }
+    return e;
+  }
+  private lifePlan(): Plan & { mouth: boolean } {
+    const busy: Plan['busy'] = [], ends: Plan['ends'] = [];
+    for (const m of this.moves) { busy.push({ from: m.t0, to: m.t1, much: 0.85 }); if (m.kind === 'go' && !m.next) ends.push({ t: m.t1 - 2, speed: m.speed, turn: 0, ran: m.t1 - m.t0 }); }
+    for (const r of this.reaches) { busy.push({ from: r.t, to: Math.min(r.until + r.out, 1e6), much: 0.9 }); }
+    for (const [ch, list] of Object.entries(this.pulses)) if (['neck', 'side', 'face', 'front', 'hind', 'arch', 'shake', 'roll'].includes(ch)) for (const p of list!) { const much = Math.round(clamp((Math.abs(p.v) - 0.05) / 0.2, 0, 0.9) * 5) / 5; busy.push({ from: p.t, to: p.t + p.in, much }, { from: p.t + p.in + p.hold, to: p.t + p.in + p.hold + p.out, much }); }
+    const feels = (m: AnimalMood): Feeling => (['happy', 'playful', 'hungry'].includes(m) ? 'glad' : ['sad', 'sleepy', 'hurt'].includes(m) ? 'sad' : ['scared', 'angry', 'shocked'].includes(m) ? 'tense' : 'calm');
+    return {
+      seed: this.seed + 0.37 * this.start.x + 0.71 * this.start.z, energy: this.energy, child: false, busy: joined(busy.filter((b) => b.to > -1e4)), ends, sits: [], holds: this.stays,
+      lies: this.log.filter((l) => l.kind === 'lieDown').map((l): [number, number] => [l.t, l.until]), moods: this.moods.map((m) => ({ t: m.t, is: feels(m.m) })),
+      mouth: (this.pulses.jaw ?? []).some((p) => p.hold > 40),
+    };
   }
   protected note(kind: string, t: number, until: number): void {
     this.log.push({ t, kind, until });
@@ -263,13 +308,16 @@ export abstract class Creature {
   /**
    * Go to a place, or through several places. Returns the frame of arrival. A move that starts on the frame the last one ended goes on
    * without a stop: `h.gallopTo([8, 2], h.trotTo([3, 0], 10))` changes from trot to gallop on the way.
+   * Made in `together()` it goes round people and things in the way, in the same time. `past: b` brushes past b, `between: b` runs
+   * through between the legs of b, who makes room.
    */
-  go(goalOf: P2 | P2[] | Somebody, t: number, o: { gait?: AnimalGaitName; /** Metres per second. */ speed?: number; frames?: number; /** Direction on arrival. */ facing?: number; jumps?: { at: P2; high: number }[]; /** Before somebody it goes to: metres left between them. */ gap?: number } = {}): number {
+  go(goalOf: P2 | P2[] | Somebody, t: number, o: { gait?: AnimalGaitName; /** Metres per second. */ speed?: number; frames?: number; /** Direction on arrival. */ facing?: number; jumps?: { at: P2; high: number }[]; /** Before somebody it goes to: metres left between them. */ gap?: number; /** Close past this one, on purpose. */ past?: Somebody; /** Through between the legs of this person. */ between?: Actor; /** These are not avoided. */ leave?: readonly Being[] } = {}): number {
     const to = isSomebody(goalOf) ? this.upTo(goalOf, t, o) : goalOf;
     if (!to) return t;
     const name = o.gait ?? this.gaits.walk;
     let g = this.gaitNamed(name);
-    const points = (Array.isArray(to[0]) ? to : [to]) as P2[];
+    let points = (Array.isArray(to[0]) ? to : [to]) as P2[];
+    if (o.between) points = this.underLegs(o.between, points, t);
     t = Math.max(t, this.moves.length ? Math.min(t + 1, this.checkFree(t, name)) : t);
     let now = this.placeAt(t);
     const goal = points[0];
@@ -289,17 +337,31 @@ export abstract class Creature {
       speed = o.speed / 30;
       g = { ...g, frames: g.frames * clamp(k, 0.3, 3) ** -0.5 };
     }
-    const way = makeWay([now.x, now.z], now.yaw, points, Math.max(0.9, 2.2 * this.look.build.length * this.size) * clamp(speed / 0.05, 0.8, 2.6), o.facing);
+    const wayOver = (p: P2[]) => makeWay([now.x, now.z], now.yaw, p, Math.max(0.9, 2.2 * this.look.build.length * this.size) * clamp(speed / 0.05, 0.8, 2.6), o.facing);
+    let way = wayOver(points);
     const before = this.contiguous(t);
     const start = g.start * Math.sqrt(beat.frames / g.frames);
     let v0 = 0;
+    let frames = o.frames;
+    if (this.company && !o.jumps && !this.holdAt(t)) {
+      // Round whoever stands there, in the time of the way that was asked for.
+      const skip = [o.past, o.between, isSomebody(goalOf) ? goalOf : null, ...(o.leave ?? [])];
+      const [v, up] = [before ? 0.92 * Math.min(before.speed, speed) : 0, before ? Math.min(14, start) : start];
+      const asked = makePace(way.long, speed, up, start * 0.95, v, 0, o.frames);
+      const paced = (w: Way) => makePace(w.long, speed, up, start * 0.95, v, 0, w.long < way.long * 1.15 ? asked.frames : undefined);
+      const end = points[points.length - 1];
+      const goal = freeGoal(this, this.company, points[points.length - 2] ?? [now.x, now.z], end, t + asked.frames, skip);
+      if (goal[0] !== end[0] || goal[1] !== end[1]) points = [...points.slice(0, -1), goal];
+      const free = round(this, this.company, points, (p) => { const w = wayOver(p); const q = paced(w); return { from: t, until: t + q.frames, at: (f) => { const a = w.at(paceAt(q, clamp(f - t, 0, q.frames))); return [a.x, a.z]; } }; }, skip);
+      if (free) { const w = wayOver(free); frames ??= w.long < way.long * 1.15 ? asked.frames : undefined; way = w; } else if (goal !== end) way = wayOver(points);
+    }
     if (before) {
       // Meet at a speed between the two.
       v0 = 0.92 * Math.min(before.speed, speed);
       before.pace = makePace(before.way.long, before.speed, before.pace.up, Math.min(before.pace.frames * 0.4, 14), before.pace.v0, v0, before.pace.frames);
     }
     const jumps = o.jumps ?? [];
-    const pace = makePace(way.long, speed, v0 ? Math.min(14, start) : start, start * 0.95, v0, 0, o.frames);
+    const pace = makePace(way.long, speed, v0 ? Math.min(14, start) : start, start * 0.95, v0, 0, frames);
     const m: Go = { kind: 'go', t0: t, t1: t + pace.frames, way, pace, gait: g, name, speed, jumps: [] };
     for (const j of jumps) m.jumps.push(this.planJump(m, j.at, j.high));
     if (before) {
@@ -309,7 +371,54 @@ export abstract class Creature {
     this.moves.push(m);
     this.note(name, t, m.t1);
     this.touch();
+    if (o.past) letTouch(this, o.past as Actor, t, m.t1);
+    if (o.between) {
+      // Who stands there parts the legs just before, and closes them behind it.
+      const f = this.nearestAt(o.between, m.t0, m.t1);
+      const long = this.look.build.length * this.size * 1.4;
+      const n = Math.ceil(long / Math.max(0.01, this.speedAt(f)));
+      o.between.partLegs(Math.max(0, f - n / 2 - 9), f + n / 2 + 4, this.look.build.trunk[4][2] * this.size + 0.03);
+      letTouch(this, o.between, f - n - 6, f + n + 6);
+    }
     return m.t1;
+  }
+  /**
+   * Runs into somebody, so that they touch exactly on frame `t`, and both feel it: a cat at the shins makes a man hop and wobble. It goes on to `on`.
+   * Give the other one the own commands first. Frame, place and direction of the touch come back.
+   */
+  bumps(who: Being, t: number, o?: BumpOptions): Bump { const hit = bumpInto(this, who, t, o); this.note('bumps', t, t + 12); return hit; }
+  /** Frames it needs to a place in a gait, when it does not stop there. */
+  timeTo(to: P2, t: number, gait: AnimalGaitName = this.gaits.walk): number { const now = this.placeAt(t); const { speed } = this.tempo(this.gaitNamed(gait)); return Math.hypot(to[0] - now.x, to[1] - now.z) / speed + (this.contiguous(t) ? 0 : this.gaitNamed(gait).start * 0.5); }
+  /** Remembers what is planned until now. The function that comes back forgets everything that was added since. */
+  mark(): () => void {
+    const [moves, last, said, log] = [this.moves.length, this.last(), this.problems.length, this.log.length];
+    const pace = last?.kind === 'go' ? last.pace : null;
+    return () => { this.moves.length = moves; if (last?.kind === 'go') { last.pace = pace!; last.next = undefined; } this.problems.length = said; this.log.length = log; this.touch(); };
+  }
+  /** The frame on which it is nearest to somebody. */
+  nearestAt(who: Somebody, from: number, until: number): number {
+    let [at, least] = [from, Infinity];
+    for (let f = from; f <= until; f++) { const [p, q] = [this.placeAt(f), who.rootAt(f)]; const d = Math.hypot(p.x - q[0], p.z - q[2]); if (d < least) [at, least] = [f, d]; }
+    return at;
+  }
+  /** The way with two more points: before and behind the legs of somebody, in the direction they look. */
+  private underLegs(who: Actor, points: P2[], t: number): P2[] {
+    const p = who.rootAt(t);
+    const f = forwardOf(who.bodyAt(t).yaw);
+    const now = this.placeAt(t);
+    const k = (now.x - p[0]) * f[0] + (now.z - p[2]) * f[2] > 0 ? 1 : -1;
+    const far = Math.max(0.3, this.look.build.length * this.size * 1.3);
+    return [[p[0] + f[0] * far * k, p[2] + f[2] * far * k], [p[0] - f[0] * far * k, p[2] - f[2] * far * k], ...points];
+  }
+  /** Keep going until this frame: the last way gets as slow or as quick as it must, so that nobody waits in the middle of a chase. `cat.gallopTo([4, 0], 0); cat.goesUntil(60);` */
+  goesUntil(until: number): number {
+    const m = this.last(); if (m?.kind !== 'go' || Math.abs(until - m.t1) < 0.5) return m?.t1 ?? until;
+    const k = (until - m.t0) / (m.t1 - m.t0), p = m.pace; const t1 = m.t0 + (m.t1 - m.t0) * clamp(k, 0.7, 1.5);
+    if (k > 1.5) this.problems.push(`the way up to frame ${Math.round(m.t1)} is too short to go on until frame ${Math.round(until)}. Give it a goal ${((until - m.t0) * m.speed - m.way.long).toFixed(1)} m farther.`);
+    if (k < 0.7) this.problems.push(`the way up to frame ${Math.round(m.t1)} is too long to be there at frame ${Math.round(until)}. Let it begin ${Math.round(m.t1 - until)} frames earlier, take a quicker gait, or give it a nearer goal.`);
+    const note = this.log.filter((l) => l.t === m.t0 && l.until === m.t1).pop(); if (note) note.until = t1;
+    m.pace = makePace(m.way.long, m.speed, p.up, p.down, p.v0, 0, t1 - m.t0); m.t1 = t1;
+    return this.touch(), t1;
   }
   /** The spot before somebody, so that the nose is `gap` metres away, or null when it is there already. */
   private upTo(who: Somebody, t: number, o: { gait?: AnimalGaitName; speed?: number; gap?: number }): P2 | null {
@@ -393,6 +502,8 @@ export abstract class Creature {
   leapTo(to: P2, t: number, o: { height?: number } = {}): number {
     t = this.checkFree(t, 'leapTo');
     let now = this.placeAt(t);
+    // Nobody lands in somebody.
+    if (this.company) to = freeGoal(this, this.company, [now.x, now.z], to, t + 25);
     const D = Math.hypot(to[0] - now.x, to[1] - now.z);
     if (D > 0.1) {
       const yaw = Math.atan2(to[0] - now.x, to[1] - now.z);
@@ -407,10 +518,33 @@ export abstract class Creature {
     const land = go + up + Math.sqrt((2 * Math.max(0, top - y1)) / G);
     this.moves.push({ kind: 'leap', t0: t, t1: land + 9, go, land, a: [now.x, now.z], b: to, from: now.yaw, to: now.yaw, y0, y1, top });
     const k = 1 / Math.max(0.3, this.size);
+    if (this.company) {
+      this.springs(t, go, land, z, k, D, top - y1);
+      this.note('leap', t, land + 9);
+      return this.touch(), land + 9;
+    }
     this.pulse('hind', t, 0.14 * z * k, 7, 1, 3).pulse('front', t, 0.1 * z * k, 6, 0, 4).pulse('front', land - 2, 0.12 * z * k, 4, 1, 9).pulse('hind', land + 1, 0.12 * z * k, 4, 1, 9);
     this.pulse('arch', t, 0.3, 7, 1, 4).pulse('ears', t, -0.3, 5, 4, 10);
     this.note('leap', t, land + 9);
     return this.touch(), land + 9;
+  }
+  /** A leap with weight: down on the hind legs, long out of them, round in the air, the front paws reach for the ground and take it, the back swings after. */
+  private springs(t: number, go: number, land: number, z: number, k: number, D: number, fall: number): void {
+    const air = land - go;
+    // As deep as the speed of the fall asks for.
+    const v = Math.sqrt(2 * G * Math.max(0.02, fall));
+    const deep = (n: number) => clamp((v * n) / 3, 0.02, 0.42 * z) * k;
+    const hard = clamp(v / 0.07, 0.6, 1.4);
+    // Down and back, with a look at where it goes; the tail counts.
+    this.pulse('hind', t, 0.24 * z * k, 7, 0.5, 2.5).pulse('front', t, 0.1 * z * k, 6, 0, 4).pulse('shift', t, -0.05 * z * k, 6, 1, 3).pulse('arch', t, 0.55, 7, 0, 3);
+    // Out of it: long and stretched, then gathered.
+    this.pulse('arch', go - 2, -0.4, 3, 1, air * 0.3).pulse('arch', go + air * 0.3, 0.45, air * 0.25, 0, air * 0.35).pulse('neck', go - 2, 0.22, 4, air * 0.5, 6);
+    // The head stays up and looks at the landing.
+    this.pulse('face', go + air * 0.45, -0.3, air * 0.3, 0, 8).pulse('ears', t, -0.3, 5, 4, 10).pulse('ears', land, 0.5, 2, 2, 8).pulse('tail', t + 4, 0.6, 7, air * 0.5, 14);
+    // The front takes the weight first, the hindquarters come in under it, everything gives and comes up again a little too far.
+    this.pulse('front', land - 2, deep(6) * 0.72, 6, 0, 9, 'out').pulse('front', land + 11, -0.04 * z * k * hard, 5, 0, 7);
+    this.pulse('hind', land + 2, deep(6), 6, 0, 10, 'out').pulse('hind', land + 16, -0.03 * z * k * hard, 5, 0, 7);
+    this.pulse('arch', land, 0.4 * hard, 4, 0, 8).pulse('neck', land - 1, -0.25 * hard, 4, 0, 8).pulse('shift', land, Math.min(0.06, 0.03 * D) * hard * z * k * 4, 4, 0, 10).pulse('tailSide', land + 1, 0.3, 5, 0, 12);
   }
   /** Gallop to a place and jump over things on the way: `h.jumpOver([10, 0], 0, [{ at: [5, 0], high: 0.7 }])`. */
   jumpOver(to: P2 | P2[], t: number, over: { at: P2; high: number }[], o: Parameters<Creature['go']>[2] = {}): number {
@@ -452,6 +586,8 @@ export abstract class Creature {
   protected holdAt(t: number): Hold | undefined {
     return this.holds.find((h) => t >= h.from && t < h.until);
   }
+  /** Does somebody or something hold it in the arms? */
+  isHeld(t: number): boolean { return !!this.holdAt(t); }
   /** Be somewhere else from a frame on, unseen: after being carried, or out of a box. */
   placeFrom(t: number, at: [number, number], yaw: number): this {
     this.moves.push({ kind: 'turn', t0: t, t1: t, at, from: yaw, to: yaw });
@@ -488,7 +624,8 @@ export abstract class Creature {
     if (!m) return straight(this.start.x, this.start.z, this.start.yaw);
     if (m.kind === 'turn') return straight(m.at[0], m.at[1], m.from + (m.to - m.from) * ramp(t, m.t0, m.t1));
     if (m.kind === 'leap') {
-      const u = clamp((t - m.go) / (m.land - m.go), 0, 1);
+      const free = (q: number) => clamp((q - m.go) / (m.land - m.go), 0, 1);
+      const u = this.company ? pushed(free, m.go, m.land, t, 4, 6) : free(t);
       return straight(lerp(m.a[0], m.b[0], u), lerp(m.a[1], m.b[1], u), m.from);
     }
     if (m.kind === 'fly') {
@@ -763,7 +900,17 @@ export abstract class Creature {
         return m.top - ((q - from) ** 2 * G) / 2 * (q > from ? (2 * (m.top - m.y1)) / G / Math.max(1e-6, (m.land - from) ** 2) : 1);
       };
       const lead = Math.min(3, (m.land - m.go) * 0.16);
-      const [a, b] = [arc(t + lead), arc(t - lead)];
+      const high = (q: number) => (this.company ? pushed(arc, m.go, m.land, q, 4, 0) : arc(q));
+      let [a, b] = [high(t + lead), high(t - lead)];
+      if (this.company) {
+        // A cat never stands on its head: going up the front leads, coming down the hindquarters follow, at most this steep.
+        const most = 0.6 * this.look.build.length * this.size;
+        const soft = (d: number) => most * Math.tanh(d / most);
+        const flat = this.look.build.hip * this.size - this.look.build.withers * this.size;
+        const up = 1 - ramp(t, m.go + Math.sqrt((2 * (m.top - m.y0)) / G) - 3, m.go + Math.sqrt((2 * (m.top - m.y0)) / G) + 3);
+        const d = soft(a - b - flat) + flat;
+        [a, b] = [lerp(a, b + d, up), lerp(a - d, b, up)];
+      }
       return { fore: a, hind: b, tuck: ramp(t, m.go, m.go + 6) * (1 - ramp(t, m.land - 6, m.land)), base: 0 };
     }
     if (m.kind === 'fly') { const y = m.pos(t)[1]; return { fore: y, hind: y, tuck: 0, base: 0 }; }
@@ -917,6 +1064,15 @@ export abstract class Creature {
   head(t: number): { at: Vec3; dir: Vec3; up: Vec3 } {
     const h = this.pose(t).head;
     return { at: this.headPoint(t), dir: h.z, up: h.y };
+  }
+  /** Between the teeth: where a stick, a fish or a key is held. See `<InMouth>`. */
+  mouthPoint(t: number): Vec3 {
+    const { head } = this.pose(t), long = this.look.build.head.length * this.size;
+    return add(add(head.at, mul(head.z, long * 0.86)), mul(head.y, long * -0.2));
+  }
+  /** The teeth close on something and stay a little open around it until it lets go. */
+  bite(from: number, until = 1e6): this {
+    return this.pulse('jaw', from - 5, 0.3, 5, until - from, 6);
   }
   /** Hands of the first rider who holds the reins, for drawing them. */
   handsAt(t: number): { L: Vec3; R: Vec3 } | null {

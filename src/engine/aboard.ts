@@ -48,6 +48,25 @@ export function carryPose(p: Pose, m: Mat, floor = true): void {
   for (const limb of [p.armL, p.armR, p.legL, p.legR]) { limb.a = g(limb.a); limb.mid = g(limb.mid); limb.end = g(limb.end); }
 }
 
+/**
+ * The finished pose in the metres of what carries them, or the pose itself when nothing does. Whatever is worked out for two who ride, a fight
+ * above all, has to ask for this one: in the world the cart or the boat they ride in is somewhere else on every frame.
+ */
+export function poseAboard(a: Actor, t: number): Pose {
+  const p = a.pose(t); if (!a.rides?.length) return p; const on = a.rides.filter((r) => r.on(t)); if (!on.length) return p;
+  const q: Pose = { ...p, footL: { ...p.footL }, footR: { ...p.footR }, armL: { ...p.armL }, armR: { ...p.armR }, legL: { ...p.legL }, legR: { ...p.legR } };
+  for (const { where } of on.reverse()) {
+    const m = where(t); const o = backInto(m, [0, 0, 0]); const [x, y, z] = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as Vec3[]).map((e) => sub(backInto(m, e), o));
+    carryPose(q, [...x, 0, ...y, 0, ...z, 0, ...o, 1]); const turn = Math.atan2(-m[2], m[0]); q.yaw -= turn; q.torsoYaw -= turn; q.headYaw -= turn;
+  }
+  return q;
+}
+/** Two can only touch each other when the same thing carries both, or nothing does. */
+export function together(who: Actor[], t: number, what: string): void {
+  const at = who.map((a) => ([[0, 0, 0], [1, 0, 0], [0, 0, 1]] as Vec3[]).flatMap((p) => a.world(p, t)));
+  if (at.some((m) => m.some((v, i) => Math.abs(v - at[0][i]) > 0.02))) throw new Error(`${what} on frame ${Math.round(t)}: they do not ride in the same thing, so they can never touch. Let all of them ride in the same thing (ridesIn) before ${what}, or none of them.`);
+}
+
 /** How high a point is above the floor under a foot, square to that floor: in a boat that leans the floor leans too. */
 export const aboveFloor = (foot: FootPose, root: Vec3, p: Vec3): number => (foot.plane ? dot(sub(p, foot.plane.at), foot.plane.up) : p[1] - (foot.floor ?? root[1]));
 /** The soft shadow under a foot: its middle, which way its floor looks, and how strong it still is when the foot is lifted. */

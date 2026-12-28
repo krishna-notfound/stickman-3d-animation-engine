@@ -9,12 +9,26 @@ import { Sculpt } from '../solid/sculpt.ts';
  * How a hand takes hold. Without a name it looks at the thing itself: how thick it is where the hand is.
  * `handle` and `rope` close to a fist, `thick` goes round a cup or bottle, `flat` holds a phone or book between fingers and thumb,
  * `sides` lays both hands on a box (used by `<Carried>`), `rim` hooks over the upper edge of a plate or bucket, `cloth` pinches. `false` draws no fingers.
+ * `palm` is the open hand: small things lie on it, coins, seeds, a key. Build them flat, as on a table, with their underside at y = 0.
  */
-export type GripKind = 'auto' | 'sides' | 'handle' | 'thick' | 'flat' | 'rim' | 'rope' | 'cloth' | false;
+export type GripKind = 'auto' | 'sides' | 'handle' | 'thick' | 'flat' | 'rim' | 'rope' | 'cloth' | 'palm' | false;
 
 /** Half sizes and middle of a thing at the height of the hand. */
 export interface Size { x: number; z: number; cx: number; cz: number; top: number }
 export const THIN: Size = { x: 0.012, z: 0.012, cx: 0, cz: 0, top: 0 };
+
+/** The box round everything that is drawn in a group, in the space of the group. */
+export function boxOf(root: THREE.Object3D): THREE.Box3 {
+  root.updateWorldMatrix(true, true);
+  const [back, box, one] = [root.matrixWorld.clone().invert(), new THREE.Box3(), new THREE.Box3()];
+  root.traverse((o) => {
+    const g = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry : null;
+    if (!g?.getAttribute('position')) return;
+    if (!g.boundingBox) g.computeBoundingBox();
+    box.union(one.copy(g.boundingBox!).applyMatrix4(new THREE.Matrix4().multiplyMatrices(back, o.matrixWorld)));
+  });
+  return box;
+}
 
 /** Cuts the thing at the height of the hand and measures the cut. */
 export function sizeAt(root: THREE.Object3D, half = 0.022): Size | null {
@@ -78,7 +92,7 @@ export function around(w: Size, from: number, room: number): (s: number) => { p:
 }
 
 /** The hold that suits a thing of this size. */
-export function kindOf(kind: Exclude<GripKind, false>, w: Size): Exclude<GripKind, false | 'auto'> {
+export function kindOf(kind: Exclude<GripKind, false | 'palm'>, w: Size): Exclude<GripKind, false | 'auto' | 'palm'> {
   if (kind !== 'auto') return kind;
   const [a, b] = [Math.min(w.x, w.z), Math.max(w.x, w.z)];
   return b < 0.03 ? 'handle' : b > 0.12 ? 'rim' : a < 0.022 && b > 0.04 ? 'flat' : 'thick';
@@ -86,8 +100,23 @@ export function kindOf(kind: Exclude<GripKind, false>, w: Size): Exclude<GripKin
 /** Things that were built with the hand at their edge are held there. */
 export const atEdge = (w: Size) => Math.hypot(w.cx, w.cz) > 0.4 * Math.max(w.x, w.z);
 
+/** The open hand tips this far to the viewer, in radians, so that one sees what lies on it. */
+export const PALM_TIP = 0.72;
+/** The open hand itself, in the colour and size of the closed one, with a lighter inside, a little hollow: `ahead` is where the fingers point, level; `thumb` is 1 when the thumb is on the left of them. The palm is at the origin. */
+export function openPalm(ahead: Vec3, thumb: 1 | -1, color: string, inside: string, big = 1): THREE.BufferGeometry {
+  const s = new Sculpt(1);
+  const paint = { color, ink: color === INK ? 0 : 0.6 };
+  const [f, l]: Vec3[] = [ahead, [ahead[2] * thumb, 0, -ahead[0] * thumb]];
+  const at = (a: number, b: number, y: number): Vec3 => mul(add(add(mul(f, a), mul(l, b)), [0, y, 0]), big);
+  s.ball(at(0, 0, -0.013), [0.05 * big, 0.012 * big, 0.054 * big], paint, { yaw: Math.atan2(f[0], f[2]), detail: 20 });
+  s.ball(at(0.004, -0.001, -0.006), [0.039 * big, 0.007 * big, 0.043 * big], { color: inside, ink: 0 }, { yaw: Math.atan2(f[0], f[2]), detail: 20 });
+  [-0.039, -0.0135, 0.0125, 0.037].forEach((b, i) => { const long = [0.036, 0.05, 0.053, 0.044][i]; s.tube(Array.from({ length: 7 }, (_, k) => { const t = k / 6; return at(0.036 + long * t, b * (1 + 0.32 * t), -0.011 + 0.017 * t * t); }), 0.0125 * big, paint, { sides: 9 }); });
+  s.tube(Array.from({ length: 7 }, (_, k) => { const t = k / 6; return at(-0.012 + 0.05 * t, 0.04 + 0.036 * Math.sin(t * 1.7), -0.01 + 0.016 * t); }), 0.0135 * big, paint, { sides: 9 });
+  return s.build();
+}
+
 /** The fingers and thumb as one shape, in the space of the thing. `palm` points from the thing to the wrist, `turn` is 1 when the fingers go round to the left of it. */
-export function gripShape(kind: Exclude<GripKind, false>, w: Size, palm: Vec3, turn: 1 | -1, color: string, big = 1): THREE.BufferGeometry | null {
+export function gripShape(kind: Exclude<GripKind, false | 'palm'>, w: Size, palm: Vec3, turn: 1 | -1, color: string, big = 1): THREE.BufferGeometry | null {
   const s = new Sculpt(1);
   const paint = { color, ink: color === INK ? 0 : 0.55 };
   const F = 0.0118 * big;

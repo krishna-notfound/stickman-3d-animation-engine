@@ -11,6 +11,7 @@ export { boneAt, cross, onBone, skinAt, stationAt, turnBone, type AnimalLeg, typ
 export { Loft, type Hoop, type LoftPaint } from './loft';
 export { boneOf, drawAnimal, onHead, smoothLine } from './skin';
 export { Beast, OVER_SKIN, type BeastProps } from './Beast';
+export { InMouth } from './InMouth';
 export * from './kinds/horse';
 export { riderAt, standBeside, type Ride, type RideOptions } from './ride';
 export * from './kinds/index';

@@ -7,6 +7,7 @@
  * one, in the air, on the ground. Ask `ownerAt(frame)`, `handOn(frame)`, `heldBy(fighter, frame)`; `owner` and `hand` are only what was
  * planned last. While two pull at it, one leads it and the other one holds on: `seize`.
  */
+import { poseAboard } from '../../aboard.ts';
 import type { Pose, Side } from '../../actor.ts';
 import { add, clamp, dot, forwardOf, len, lerp3, mul, norm, ramp, rightOf, sub, twoBone, type EaseName, type Vec3 } from '../../math.ts';
 import { torsoFrame } from '../../shape.ts';
@@ -180,7 +181,7 @@ export class Tool implements Along {
     const list: [number, number][] = [];
     for (let f = from; f <= to; f++) {
       if (this.heldByBoth(f) < 0.99) continue;
-      const p = this.ownerAt(f).actor.pose(f);
+      const p = poseAboard(this.ownerAt(f).actor, f);
       const s = this.at(f);
       const v = sub((this.handOn(f) === 'L' ? p.armR : p.armL).end, s.at);
       if (len(sub(v, mul(s.y, dot(v, s.y)))) < 0.004) continue;
@@ -443,7 +444,7 @@ export class Tool implements Along {
   sheathAt(t: number): Spot {
     const o = this.home;
     // Only the trunk is asked for, so that a hand may be sent to the grip.
-    return this.wornOn(!o.held || (t >= o.held.from && t <= o.held.until) ? { ...o.core(t), build: o.build } as unknown as Pose : this.place ? { ...o.actor.bodyAt(t), build: o.build } as unknown as Pose : o.actor.pose(t), t);
+    return this.wornOn(!o.held || (t >= o.held.from && t <= o.held.until) ? { ...o.core(t), build: o.build } as unknown as Pose : this.place ? { ...o.actor.bodyAt(t), build: o.build } as unknown as Pose : o.body(t), t);
   }
   /** Is it out, and what does its scabbard do? For a weapon that hangs on the design. */
   coverState(t: number): GearState { return stateOf(this.place!, this.home.build, this.pulls, t, this.whereAt(t).kind !== 'worn'); }
@@ -512,6 +513,9 @@ export class Tool implements Along {
     const x = norm(square(lerp3(from.x, turnAbout(to.x, axis, -(1 - u) * Math.PI * 2 * w.turns), ramp(u, 0, 0.3)), y));
     return { at: sub(p, mul(y, c)), y, x };
   }
+  /** What was worked out in a fight, in the world: for whoever draws it. A weapon outside of a fight is there already. */
+  out(p: Vec3, t: number): Vec3 { return this.ownerAt(t).world?.(p, t) ?? p; }
+  outside(s: Spot, t: number): Spot { const at = this.out(s.at, t); const way = (v: Vec3): Vec3 => sub(this.out(add(s.at, v), t), at); return at === s.at ? s : { at, y: way(s.y), x: way(s.x) }; }
   tip(t: number): Vec3 { const s = this.at(t); return add(s.at, mul(s.y, this.weapon.long)); }
   /** The way of the blade in the last frames, for a trail: from old to new. Empty while it moves slowly or is worn. */
   trail(t: number, o: { frames?: number; steps?: number } = {}): TrailPoint[] {

@@ -39,6 +39,15 @@ export interface MouthShape {
   mood: number;
 }
 
+/** A mouth with food in it: it wanders over the face and the cheeks are filled. In head radii; left and right as in the picture. */
+export interface ChewShape extends MouthShape {
+  /** The whole mouth goes to the right (above 0) and down, with the jaw. */
+  aside: number;
+  drop: number;
+  /** How full the left and the right cheek are, 0..1. */
+  cheeks: [number, number];
+}
+
 /** Shape names used by the sounds. Each can be restyled; new names can be added. */
 export const SHAPES: Record<string, MouthShape> = {
   /** Between words: a calm line in the current mood. */
@@ -230,7 +239,8 @@ export function mouthOutline(shape: MouthShape, o: MouthPlace) {
     const edge = Math.sqrt(Math.max(0.05, 1 - (low / S) ** 2)) * S - line * 1.15;
     shift = side * Math.min(0, edge - Math.abs(o.x + across(side))) * (o.inset ?? 1);
   }
-  const P = (x: number, y: number) => ({ x: o.x + shift + across(x), y: o.y + y });
+  const { aside = 0, drop = 0 } = shape as Partial<ChewShape>;
+  const P = (x: number, y: number) => ({ x: o.x + shift + across(x) + aside * S * Math.cos(real), y: o.y + y + drop * S });
   return { P, upperLip, lowerLip, W, H, R, S, top, bottom, jaw, ajar, round, line, st, corner };
 }
 
@@ -352,6 +362,16 @@ export function drawMouth(ctx: Pen, shape: MouthLike, o: MouthPlace): void {
   ctx.strokeStyle = st.ink;
   ctx.lineWidth = line * lerp(0.7 + 0.1 * s.press, 0.54, ajar);
   ctx.stroke();
+  const { cheeks, drop = 0 } = s as Partial<ChewShape>;
+  if (cheeks) for (const i of [0, 1] as const) {
+    // A cheek full of food: its round lower edge and a little colour. On a face turned away the near cheek shows it, whichever is full.
+    const [dir, turn] = [i ? 1 : -1, o.turn ?? 0], az = turn + dir * 0.54, full = Math.max(cheeks[i], 0.9 * cheeks[1 - i] * smooth(Math.abs(turn), 0.3, 0.7)) * smooth(Math.cos(az), 0.1, 0.45);
+    if (full < 0.04) continue;
+    const S = o.size, r = S * (0.13 + 0.06 * full), w = r * clamp(Math.cos(az) * 1.15, 0.5, 1), at = (a: number) => [S * 0.93 * Math.sin(az) + dir * w * Math.cos(a), o.y + S * (drop * 0.4 - 0.06) + r * Math.sin(a)] as const;
+    const go = (from: number, to: number) => { ctx.beginPath(); for (let k = 0; k <= 18; k++) ctx.lineTo(...at(lerp(from, to, k / 18))); };
+    go(0, Math.PI * 2); ctx.closePath(); ctx.globalAlpha = 0.2 * full; ctx.fillStyle = '#f06e78'; ctx.fill();
+    go(-0.55, 1.95); ctx.globalAlpha = smooth(full, 0.15, 0.4); ctx.lineWidth = line * 0.5; ctx.stroke(); ctx.globalAlpha = 1;
+  }
   ctx.restore();
 }
 

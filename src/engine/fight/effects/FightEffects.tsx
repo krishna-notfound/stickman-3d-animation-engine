@@ -5,6 +5,7 @@ import { useThree } from '@react-three/fiber';
 import { useStage } from '../../Character';
 import type { Bolt } from '../hero';
 import type { Hit } from '../moves';
+import type { Fighter } from '../rig';
 import type { Tool } from '../blades/tool';
 import { drawEffects, EFFECT_COLORS, type EffectColors } from './draw';
 import { Flat } from './flat';
@@ -13,7 +14,7 @@ import type { Vec3 } from './vec';
 export interface FightEffectsProps {
   frame: number;
   /** What `fight()` or `mob()` gave back. */
-  of?: { hits: Hit[]; bolts?: Bolt[]; arms?: Tool[] };
+  of?: { hits: Hit[]; bolts?: Bolt[]; arms?: Tool[]; a?: Fighter; hero?: Fighter };
   /** Or the parts of it that you want: only `hits`, for example, without the trails of the blades. */
   hits?: Hit[]; bolts?: Bolt[]; arms?: Tool[];
   /** Size and number of everything: 1 is usual, 0.6 is quiet, 1.5 is loud. */
@@ -38,6 +39,14 @@ export const FightEffects: React.FC<FightEffectsProps> = ({ frame, of, hits = of
   }), []);
   useEffect(() => () => { own.g.dispose(); own.l.dispose(); own.paint.dispose(); own.shine.dispose(); }, [own]);
   const c = { ...EFFECT_COLORS, ...colors };
+  // A fight in something that moves is written in the metres of that thing: its marks ride along, and dust lies on its floor.
+  const who = (of?.a ?? of?.hero)?.actor;
+  if (who?.rides.some((r) => r.on(frame))) {
+    const out = (p: Vec3): Vec3 => who.world(p, frame); const way = (p: Vec3, d: Vec3): Vec3 => { const [q, r] = [out(p), out([p[0] + d[0], p[1] + d[1], p[2] + d[2]])]; return [r[0] - q[0], r[1] - q[1], r[2] - q[2]]; };
+    hits = hits.map((h) => ({ ...h, at: out(h.at), dir: way(h.at, h.dir) }));
+    bolts = bolts.map((b) => ({ ...b, at: (f) => out(b.at(f)), dir: way([0, 0, 0], b.dir) }));
+    ground ??= (x, z) => { const q = who.mine([x, 0, z], frame); return out([q[0], who.groundAt(q[0], q[2]), q[2]])[1]; };
+  }
   const dir = new THREE.Vector3();
   cam.getWorldDirection(dir);
   const eye = stage.camera;

@@ -30,7 +30,7 @@ export function useFigureStyle(actor?: { style?: FigureStyle }, style?: FigureSt
 
 /** A character or an animal in either style: `<Figure actor={hero} frame={f} style="3d" />`. */
 export const Figure: React.FC<Omit<CharacterProps, 'actor'> & { actor: Actor | Creature; style?: FigureStyle }> = ({ style, actor, ...props }) => {
-  const kind = useFigureStyle(actor, style);
+  const usual = useFigureStyle(actor, style), kind = !(actor instanceof Creature) && actor.closeAt?.(props.frame) ? '3d' : usual;
   if (actor instanceof Creature) return <Beast animal={actor} frame={props.frame} style={kind} tint={props.tint} shadow={props.shadow} light={props.light} />;
   const body = kind === '3d' ? <Character3D {...props} actor={actor} /> : <Character {...props} actor={actor} />;
   // A weapon that is worn and drawn with `draws()` is in the hand without another component.

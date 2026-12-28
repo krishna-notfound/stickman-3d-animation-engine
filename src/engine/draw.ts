@@ -5,6 +5,7 @@
  * stay glued to the floor on screen. Faces, hair, hats and clothes are placed by angle
  * around the head and body, so they slide around as the character turns.
  */
+import { solidPage } from './page.ts';
 import { add, clamp, dot, lerp, lerp3, mul, norm, sub, type Vec3 } from './math.ts';
 import { headSeen } from './rest.ts';
 import type { Pose } from './actor.ts';
@@ -19,16 +20,44 @@ import { custom, type Brush, type ClothBrush, type PartInfo } from './custom.ts'
 import { drawPieces, pictureOf, pieces, type Piece } from './held/ink.ts';
 import { surfaces } from './held/mesh.ts';
 import { saddleOf, type Trail } from './held/saddle.ts';
-import { boxy, drape, limbFrame, partSculpt, sketch, torsoFrame, trailOf, turn3, wornParts, type WornPart } from './shape.ts';
+import { beanOf, boxy, drape, limbFrame, partSculpt, sketch, torsoFrame, trailOf, turn3, wornParts, type WornPart } from './shape.ts';
 
-export const HAIRS = ['none', 'short', 'bun', 'bald', 'curly', 'long', 'spiky', 'afro', 'ponytail'] as const;
+/** Where the hair ends at the back of the head, in radians under its middle. */
+const NAPE = -0.98;
+export const HAIRS = ['none', 'short', 'bun', 'bald', 'curly', 'long', 'spiky', 'afro', 'ponytail', 'pigtails'] as const;
 export const HATS = ['none', 'cap', 'beanie', 'bowler', 'tophat', 'police', 'turban', 'cowboy', 'hardhat', 'crown', 'chef', 'headband'] as const;
 export const OUTFITS = ['plain', 'hoodie', 'polo', 'shirt', 'suit', 'vest', 'stripes', 'apron', 'kurta', 'labcoat', 'armor', 'uniform', 'overalls', 'jacket', 'sash'] as const;
 /** A built-in name, or the name of a part you defined yourself. */
 export type Name<T extends string> = T | (string & {});
-export type Hair = { style: Name<(typeof HAIRS)[number]>; color: string; [option: string]: unknown };
+/** `combed`: parted on one side and combed over the forehead to the other, their own left or right. `tie`: colour of the bands of a ponytail or pigtails. `fringe: true`, for `bald`: hair from ear to ear round the back, down to the nape, instead of three round tufts. */
+export type Hair = { style: Name<(typeof HAIRS)[number]>; color: string; combed?: 'left' | 'right'; tie?: string; fringe?: boolean; [option: string]: unknown };
+/** Has a bald head the full fringe of hair? Said by the hair itself, else by the page (page.ts). */
+export const fringed = (h: Hair): boolean => h.fringe ?? solidPage();
+/** Which way hair is combed: 1 to their own left, -1 to the right, 0 not at all. */
+export const combOf = (h: Hair): number => (h.combed === 'left' ? 1 : h.combed === 'right' ? -1 : 0);
+/** Hairline of combed hair between the temples, as an elevation: high at the parting, low where the lock ends. `az` counts to the side it is combed to; `top` is the highest it goes. */
+export const combedLine = (az: number, side: number, top = 0.98): number => {
+  if (az >= -0.5) return Math.min(top, lerp(0.98, side, clamp((az + 0.5) / 1.85, 0, 1) ** 1.35));
+  return Math.min(top, lerp(0.98, side, clamp((-0.5 - az) / 0.85, 0, 1) ** 0.85));
+};
+/** Hair of a bald head begins here, right behind the ear. */
+export const FRINGE = 1.4;
+/** Lower and upper edge of the hair of a bald head, at an angle round it: round at the ear, falling to the nape behind it, open on top. `full` is 0 at its end and 1 where it is thick. */
+export const fringeAt = (az: number): { low: number; high: number; full: number } => {
+  const d = Math.abs(az) - FRINGE;
+  const full = Math.sqrt(Math.max(0, 1 - (1 - clamp(d / 0.4, 0, 1)) ** 2));
+  const soft = (t: number) => t * t * (3 - 2 * t);
+  const low = lerp(-0.3, NAPE, soft(clamp(d / 0.5, 0, 1)));
+  // The bald crown comes down in the middle of the back, and short tufts stand up along the edge: a straight one looked like a mask.
+  const high = lerp(0.5, -0.04, soft(clamp(d / (Math.PI - FRINGE), 0, 1))) + 0.06 * Math.abs(Math.sin(az * 10.5));
+  return { low: lerp(0.06, low, full), high: lerp(0.06, high, full), full };
+};
+/** Under a band round the forehead no bare skin shows over it. */
+export const combTop = (l: Look): number | undefined => (l.hat.style === 'headband' ? 0.5 : undefined);
+/** Where a pigtail leaves the head, just behind and over the ear: angle and height. */
+export const PIGTAIL: [number, number] = [1.78, 0.1];
 export type Hat = { style: Name<(typeof HATS)[number]>; color: string; accent?: string; [option: string]: unknown };
-export type Outfit = { style: Name<(typeof OUTFITS)[number]>; color: string; accent?: string; pants?: string; [option: string]: unknown };
+export type Outfit = { style: Name<(typeof OUTFITS)[number]>; color: string; accent?: string; pants?: string; /** Colour of long sleeves. Without it the arms are bare ink. */ sleeves?: string; [option: string]: unknown };
 /** A custom part from `definePart`, on the head (default) or the body. */
 export type Worn = { style: string; on?: 'head' | 'body' | 'hand' | 'foot'; color?: string; accent?: string; [option: string]: unknown };
 
@@ -168,7 +197,7 @@ export function poseArea(pose: Pose, view: View, look?: Look): Area {
   const R = pose.build.head * (1 + Math.max(0, pose.headPop)) * Math.max(pose.build.headWide ?? 1, pose.build.headTall ?? 1);
   // Room for the widest hats, hair and brims.
   grow(pose.headCenter, R * 2, R * 2.35, R * 1.5);
-  grow(pose.hips, pose.build.waist * 1.5 + 0.05, 0.1, 0.12);
+  grow(pose.hips, (pose.build.waist + (pose.build.belly ?? 0)) * 1.5 + 0.05, 0.1, 0.12);
   // Sculpted parts are measured. Parts drawn by hand get a generous margin.
   if (look) {
     const F = torsoFrame(pose);
@@ -1125,7 +1154,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     if (open <= 0.02 || o0.shadow) return;
     // We look into it: a dark ring, and the limb that comes out of it.
     const top = shapes[shapes.length - 1].rings[m];
-    const lip = (grow: number) => { ctx.beginPath(); ctx.ellipse(top.x, top.y, Math.max(0.01, (top.r + grow) * top.flat), top.r + grow, top.turn, 0, Math.PI * 2); };
+    const lip = (grow: number) => { ctx.beginPath(); ctx.ellipse(top.x, top.y, Math.max(0.01, (top.r + grow) * top.flat), Math.max(0.01, top.r + grow), top.turn, 0, Math.PI * 2); };
     lip(-edge * 0.55);
     ctx.fillStyle = shade(last.color, -0.62);
     ctx.fill();
@@ -1264,7 +1293,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     const s = Math.sin(phi);
     const fat = 1 / Math.sqrt(pose.squash);
     const wide = (w: number, d: number) => Math.hypot(w * c, d * s) * M * scale * fat;
-    const wb = wide(b.waist, b.depth * (b.waist / 0.165) * 1.12);
+    const wb = wide(b.waist + (b.belly ?? 0), b.depth * (b.waist / 0.165) * 1.12 + (b.belly ?? 0));
     const wt = wide(b.chest, b.depth * 0.86);
     const H = Math.max(0.12 * M, Math.hypot(top.x - hip.x, top.y - hip.y));
     ctx.save();
@@ -1274,7 +1303,20 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     const y1 = -H - 0.02 * M;
     const box = clamp(b.bodySquare ?? 0, 0, 1);
     const soft = 1 - box * 0.7;
+    // A belly is no straight line from the hips to the neck: its outline is that of the solid body, as one sees it from here.
+    const round = b.belly ? beanOf(b) : null;
     const path = () => {
+      if (round) {
+        const up = (y: number) => y0 + ((y1 - y0) * (y - round.y0)) / (round.y1 - round.y0);
+        const row = round.outline.map(([k0, k1, y]): [number, number, number] => {
+          const [w, d] = [k0 * round.wide[0] + k1 * round.wide[1] + round.bulge(y), k0 * round.deep[0] + k1 * round.deep[1] + round.ahead(y)];
+          return [s * round.ahead(y) * M * scale * fat, wide(w, d), up(y)];
+        });
+        ctx.beginPath();
+        for (const [x, w, y] of row) ctx.lineTo(x + w, y);
+        for (const [x, w, y] of [...row].reverse()) ctx.lineTo(x - w, y);
+        return ctx.closePath();
+      }
       const r = Math.min(wb * 0.62 * (1 - box * 0.75), H * 0.45);
       ctx.beginPath();
       ctx.moveTo(-wt, y1 + wt * 0.6 * soft);
@@ -1290,6 +1332,10 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     };
     /** A spot on the clothing: angle around the body, and height from waist (0) to neck (1). */
     const at = (az: number, h: number) => {
+      if (round) {
+        const p = round.spot(az, h);
+        return { x: (p[0] * c + p[2] * s) * M * scale * fat * 0.98, y: y0 + (y1 - y0) * h, z: Math.cos(phi + az) };
+      }
       const w = lerp(wb, wt, Math.max(0, h) ** 1.3) * 0.98;
       return { x: w * Math.sin(phi + az), y: y0 + (y1 - y0) * h, z: Math.cos(phi + az) };
     };
@@ -1302,8 +1348,11 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       ctx.beginPath();
       ctx.moveTo(p0.x, p0.y);
       ctx.lineTo(p1.x, p1.y);
+      // Over a belly the edges of a piece of cloth are round too.
+      if (round) for (let i = 1; i < 8; i++) { const p = at(az1, lerp(h0, h1, i / 8)); ctx.lineTo(p.x, p.y); }
       ctx.lineTo(q1.x, q1.y);
       ctx.lineTo(q0.x, q0.y);
+      if (round) for (let i = 7; i > 0; i--) { const p = at(az0, lerp(h0, h1, i / 8)); ctx.lineTo(p.x, p.y); }
       ctx.closePath();
       return true;
     };
@@ -1646,14 +1695,14 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       for (const o of own) if ((o.w.info.options === look.hair) === hair) drawWorn(o.w, half, o.brush, o.project);
     };
     /** Everything above a line around the head, as the viewer sees it. */
-    const above = (edge: (az: number) => number, r: number, wobble?: (i: number) => number) => {
+    const above = (edge: (az: number) => number, r: number, wobble?: (i: number) => number, fine = 1) => {
       ctx.beginPath();
-      const n = 36;
+      const n = 36 * fine;
       let first: P2 | null = null;
       let last: P2 = { x: 0, y: 0 };
       for (let i = 0; i <= n; i++) {
         const a = -Math.PI / 2 + (Math.PI * i) / n;
-        const p = at(wrap(a - phi), edge(wrap(a - phi)) + (wobble ? wobble(i) : 0), r);
+        const p = at(wrap(a - phi), edge(wrap(a - phi)) + (wobble ? wobble(i / fine) : 0), r);
         if (first) ctx.lineTo(p.x, p.y);
         else ctx.moveTo(p.x, p.y), (first = p);
         last = p;
@@ -1703,6 +1752,9 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       inked(H.color);
     }
     if (H.style === 'ponytail' && !back) drawTail(at, R, H.color, inked);
+    // Pigtails on the far side of the head come first, those on the near side last.
+    const pigtails = (near: boolean) => { if (H.style === 'pigtails') for (const k of [-1, 1]) if (at(k * PIGTAIL[0], PIGTAIL[1]).z > 0 === near) drawPigtail(at, R, H, k, phi, inked); };
+    pigtails(false);
     if (H.style === 'bun' || H.style === 'long') {
       const p = at(Math.PI, H.style === 'bun' ? 1.0 : -0.35, H.style === 'bun' ? 1.2 : 1);
       if (!back) {
@@ -1729,37 +1781,56 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     stretch(false);
     paintFace(ctx, { face: pose.face, look, R, line: faceLine, lit, frame: pose.frame, at: (az, el, r) => { const p = at(az, el, r); return { x: p.x * wideR, y: p.y * tallR, z: p.z }; } });
     stretch(true);
-    if (H.style !== 'none' && !custom('hair', H.style)) {
+    if (H.style !== 'none' && H.style !== 'bald' && !custom('hair', H.style)) {
       const wave = H.style === 'curly' ? (i: number) => Math.sin(i * 1.9) * 0.09 : (i: number) => Math.sin(i * 1.3) * 0.025;
-      const front = H.style === 'bald' ? 1.25 : 0.62;
+      const front = 0.62;
+      const comb = combOf(H);
       const edge = (az: number) => {
         const a = Math.abs(az);
-        const side = H.style === 'long' ? -0.5 : -0.12;
-        return a < 0.75 ? front : a < 1.35 ? lerp(front, side, (a - 0.75) / 0.6) : lerp(side, -0.55, clamp((a - 1.35) / 0.7, 0, 1));
+        // Long hair frames the face in a curve and falls behind the cheek. As a straight line from the forehead to the jaw it cut the head in two.
+        if (H.style === 'long') { const u = clamp((a - 0.88) / 0.46, 0, 1); return lerp(front, -1.25, u * u * (3 - 2 * u)); }
+        const side = -0.12;
+        if (comb && a < 1.35) return combedLine(az * comb, side, combTop(look));
+        // Behind the ears it goes down to the nape. Higher up, the back of a head was half white and looked like a helmet.
+        return a < 0.75 ? front : a < 1.35 ? lerp(front, side, (a - 0.75) / 0.6) : lerp(side, NAPE, clamp((a - 1.35) / 0.75, 0, 1));
       };
-      if (H.style === 'bald') {
-        ctx.fillStyle = H.color;
-        for (const az of [-1.75, 1.75, Math.PI]) {
-          const p = at(az, 0.02);
-          if (p.z < -0.35) continue;
-          ctx.beginPath();
-          ctx.ellipse(p.x, p.y, R * (az === Math.PI ? 0.8 : 0.24), R * 0.3, 0, 0, Math.PI * 2);
-          inked(H.color, 0.6);
+      above(edge, 1, wave, H.style === 'long' ? 3 : 1);
+      inked(H.color, 0.6);
+      ctx.strokeStyle = shade(H.color, 0.22);
+      ctx.lineWidth = line * 0.35;
+      if (comb) for (const h of [0.2, 0.42, 0.64]) {
+        // The strokes of the comb run from the parting over to the side.
+        ctx.beginPath();
+        let on = false;
+        for (let i = 0; i <= 10; i++) {
+          const az = lerp(-0.4, 1.15, i / 10);
+          const p = at(az * comb, combedLine(az, -0.12) + h * (0.62 - 0.02 * i) + 0.05);
+          if (p.z <= 0) continue;
+          if (on) ctx.lineTo(p.x, p.y);
+          else ctx.moveTo(p.x, p.y);
+          on = true;
         }
-      } else {
-        above(edge, 1, wave);
+        ctx.stroke();
+      }
+      else for (const az of [-0.7, -0.2, 0.35]) {
+        const p = at(az, 0.95);
+        const q = at(az + 0.12, 0.74);
+        if (p.z < 0) continue;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(q.x, q.y);
+        ctx.stroke();
+      }
+    }
+    if (H.style === 'bald' && !fringed(H)) {
+      // Without `fringe` it stays at three round tufts.
+      ctx.fillStyle = H.color;
+      for (const az of [-1.75, 1.75, Math.PI]) {
+        const p = at(az, 0.02);
+        if (p.z < -0.35) continue;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y, R * (az === Math.PI ? 0.8 : 0.24), R * 0.3, 0, 0, Math.PI * 2);
         inked(H.color, 0.6);
-        ctx.strokeStyle = shade(H.color, 0.22);
-        ctx.lineWidth = line * 0.35;
-        for (const az of [-0.7, -0.2, 0.35]) {
-          const p = at(az, 0.95);
-          const q = at(az + 0.12, 0.74);
-          if (p.z < 0) continue;
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(q.x, q.y);
-          ctx.stroke();
-        }
       }
     }
     ctx.restore();
@@ -1767,6 +1838,34 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     ctx.strokeStyle = INK;
     ctx.lineWidth = line * 1.12;
     ctx.stroke();
+    if (H.style === 'bald' && fringed(H)) {
+      // It stands out a little from the head. What one sees of it is worked out from where one looks, so it turns with the head and never jumps.
+      const [from, to] = [wrap(phi) - FRINGE, wrap(phi) + FRINGE];
+      const parts = [[-Math.PI / 2, Math.min(from, Math.PI / 2)], [Math.max(to, -Math.PI / 2), Math.PI / 2]].filter(([a0, a1]) => a1 - a0 > 0.01);
+      for (const [a0, a1] of parts) {
+        const n = 90;
+        const edge = (k: number) => { const az = wrap(lerp(a0, a1, k / n) - phi); return { az, ...fringeAt(az) }; };
+        const side = (e: ReturnType<typeof edge>, up: boolean) => { for (let q = 1; q < 12; q++) { const v = up ? q / 12 : 1 - q / 12; const p = at(e.az, lerp(e.low, e.high, v), 1 + 0.1 * e.full * Math.sin(Math.PI * v) ** 0.6); ctx.lineTo(p.x, p.y); } };
+        ctx.beginPath();
+        for (let k = 0; k <= n; k++) { const e = edge(k); const p = at(e.az, e.high, 1.01); ctx.lineTo(p.x, p.y); }
+        side(edge(n), false);
+        for (let k = n; k >= 0; k--) { const e = edge(k); const p = at(e.az, e.low + 0.03 * Math.sin(e.az * 13) * e.full, 1.01); ctx.lineTo(p.x, p.y); }
+        side(edge(0), true);
+        ctx.closePath();
+        inked(H.color, 0.85);
+      }
+      ctx.strokeStyle = shade(H.color, 0.22);
+      ctx.lineWidth = line * 0.35;
+      for (const az of [-2.75, -2.3, -1.95, 1.95, 2.3, 2.75]) {
+        const e = fringeAt(az);
+        const [p, q] = [at(az, lerp(e.low, e.high, 0.84)), at(az * 1.03, lerp(e.low, e.high, 0.42))];
+        if (p.z < 0.15) continue;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(q.x, q.y);
+        ctx.stroke();
+      }
+    }
     if (H.style === 'bun' && back) {
       const p = at(Math.PI, 0.8, 1.05);
       ctx.beginPath();
@@ -1789,6 +1888,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
       inked(H.color, 0.8);
     }
     if (H.style === 'ponytail' && back) drawTail(at, R, H.color, inked);
+    pigtails(true);
     if (own.length) {
       stretch(false);
       drawOwn('front', true);
@@ -1824,6 +1924,27 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, pose: Pose, look: L
     ctx.quadraticCurveTo(swing - R * 0.32 * Math.sign(p.x || 1), p.y + R * 0.5, p.x - R * 0.12 * Math.sign(p.x || 1), p.y + R * 0.16);
     ctx.closePath();
     inked(color, 0.85);
+  };
+
+  /** One of two: a coloured band at the head, then a full lock that swings out and hangs to the shoulder. */
+  const drawPigtail = (at: At, R: number, H: Hair, k: number, phi: number, inked: (fill: string, w?: number) => void) => {
+    const p = at(k * PIGTAIL[0], PIGTAIL[1], 1.04);
+    // Out to the side as the viewer sees it; one that points at the viewer hangs straight.
+    const out = Math.sin(phi + k * PIGTAIL[0]);
+    const sway = pose.hairLag * R * 0.35;
+    const [x, y] = [p.x + out * R * 0.12, p.y];
+    const w = R * 0.27;
+    const mid = x + out * R * 0.34 + sway * 0.5;
+    const tip = x + out * R * 0.2 + sway;
+    ctx.beginPath();
+    ctx.moveTo(x - w * 0.35, y);
+    ctx.bezierCurveTo(mid - w * 1.15, y + R * 0.05, mid - w * 1.1, y + R * 0.62, tip, y + R * 0.98);
+    ctx.bezierCurveTo(mid + w * 1.1, y + R * 0.72, mid + w * 1.25, y + R * 0.02, x + w * 0.35, y - R * 0.02);
+    ctx.closePath();
+    inked(H.color, 0.85);
+    ctx.beginPath();
+    ctx.ellipse(x, y + R * 0.02, R * 0.13, R * 0.12, 0, 0, Math.PI * 2);
+    inked(H.tie ?? look.outfit.accent ?? shade(look.outfit.color, 0.1), 0.7);
   };
 
   const drawHat = (

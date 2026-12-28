@@ -38,7 +38,7 @@ function fightPoint(b: Bout, f: number, own: number): Vec3 {
     let acts = 0; for (const q of b.beats) acts += (q.by === b.names[0] ? -1 : 1) * ramp(f, q.frame - 2, q.frame + 7) * (1 - ramp(f, q.hit ?? q.end, (q.hit ?? q.end) + 10));
     p = lerp3(headAt(b.who[0], f), headAt(b.who[1], f), 0.5 + 0.2 * clamp(acts, -1, 1) + (own - 0.5) * 0.2);
   } else p = headAt(b.who[0], f);
-  for (const h of b.hits) if (h.kind !== 'fall' && h.power > 0.25 && f > h.frame - 6 && f < h.frame + 15) p = lerp3(p, h.at, 0.85 * ramp(f, h.frame - 6, h.frame - 1) * (1 - ramp(f, h.frame + 5, h.frame + 15)));
+  for (const h of b.hits) if (h.kind !== 'fall' && h.power > 0.25 && f > h.frame - 6 && f < h.frame + 15) p = lerp3(p, b.who[0].world(h.at, f), 0.85 * ramp(f, h.frame - 6, h.frame - 1) * (1 - ramp(f, h.frame + 5, h.frame + 15)));
   if (b.fallen && b.decided !== undefined && f > b.decided + 3) {
     p = lerp3(p, headAt(b.fallen, f), ramp(f, b.decided + 3, b.decided + 13));
     // Later they look up to the winner, one after the other. Some stay with the one on the ground.

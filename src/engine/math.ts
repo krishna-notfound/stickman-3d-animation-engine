@@ -43,6 +43,18 @@ export const EASE: Record<EaseName, (t: number) => number> = {
 };
 
 /** 0 before `a`, 1 after `b`, eased between. */
+/**
+ * A flight that somebody pushes off for and lands from: `free` is the way through the air between two frames. Nobody has full speed at once, so it
+ * begins `push` frames before the feet leave and ends softly after they are down. Metres over time, the same in the air.
+ */
+export function pushed(free: (t: number) => number, go: number, land: number, t: number, push = 4, give = 4): number {
+  const join = (a: number, pa: number, va: number, b: number, pb: number, vb: number) => { const n = b - a; const u = clamp((t - a) / n, 0, 1); const [u2, u3] = [u * u, u * u * u]; return (2 * u3 - 3 * u2 + 1) * pa + (u3 - 2 * u2 + u) * n * va + (3 * u2 - 2 * u3) * pb + (u3 - u2) * n * vb; };
+  const speed = (q: number) => (free(q + 0.5) - free(q - 0.5));
+  const [a, b] = [go + 2.5, land - 1.5];
+  if (t < a) return join(go - push, free(go), 0, a, free(a), speed(a));
+  if (t > b && give > 0) return join(b, free(b), speed(b), land + give, free(land), 0);
+  return free(t);
+}
 export const ramp = (t: number, a: number, b: number, ease: EaseName = 'inOut'): number =>
   b <= a ? (t >= a ? 1 : 0) : EASE[ease](clamp((t - a) / (b - a), 0, 1));
 

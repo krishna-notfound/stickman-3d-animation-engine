@@ -64,6 +64,11 @@ const cardPosition = (v: View, a: Area): Vec3 => {
   return [v.origin[0] + v.u[0] * x, v.origin[1] + a.y + a.h / 2, v.origin[2] + v.u[2] * x];
 };
 
+/** How far a body reaches from its middle, 1 m over the place where it stands. */
+const REACH = 1.35;
+/** Where the body is: where the actor stands, or, when `override` has carried it away from there (a fall, a throw), the place under its hips. */
+export const bodyAt = (stands: Vec3, { hips }: Pose): Vec3 => (Math.hypot(hips[0] - stands[0], hips[1] - stands[1] - 1, hips[2] - stands[2]) > REACH ? [hips[0], hips[1] - 1, hips[2]] : stands);
+
 export interface CharacterProps {
   actor: Actor;
   look?: Look;
@@ -93,7 +98,8 @@ export const Character: React.FC<CharacterProps> = (props) => {
   const tint = props.tint ?? stage.tint;
   const cam = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const height = useThree((s) => s.size.height * s.viewport.dpr);
-  const root = actor.rootAt(frame);
+  const pose = stage.serious ? soberly(actor.pose(frame)) : actor.pose(frame);
+  const root = bodyAt(actor.rootAt(frame), pose);
 
   // Pixels the card covers on screen, and whether the camera can see it at all.
   const away = Math.max(0.4, Math.hypot(camera[0] - root[0], camera[2] - root[2]) - 0.32);
@@ -102,7 +108,7 @@ export const Character: React.FC<CharacterProps> = (props) => {
   const sharpness = props.sharpness ?? Math.min(1100, 60 * 1.18 ** Math.ceil(Math.log((perMetre * 1.08) / 60) / Math.log(1.18)));
   const visible = useMemo(() => {
     const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    return f.intersectsSphere(new THREE.Sphere(new THREE.Vector3(root[0], root[1] + 1, root[2]), 1.35));
+    return f.intersectsSphere(new THREE.Sphere(new THREE.Vector3(root[0], root[1] + 1, root[2]), REACH));
     // Recomputed for every frame because the camera and actor may both have moved.
   }, [frame, cam, root[0], root[1], root[2], camera[0], camera[1], camera[2]]);
   const drawn = useRef('');
@@ -131,7 +137,6 @@ export const Character: React.FC<CharacterProps> = (props) => {
     parts.depth.dispose();
   }, [parts]);
 
-  const pose = stage.serious ? soberly(actor.pose(frame)) : actor.pose(frame);
   const look = dressedFor(pose, wears);
   // The card stays on the ground while the body jumps, so shadows and contact stay right.
   // With a blanket it stands before the cloth, whose covered part is left out of the drawing.

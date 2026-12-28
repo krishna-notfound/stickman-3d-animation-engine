@@ -40,8 +40,8 @@ defineWearable('ninja hood', { slot: 'head', line: -1.2, color: '#363d51', accen
   // The hood is put on after it.
   s.slab(cap(1.135), cap(0.99), { color: t.color }, 72, 16);
   s.detail = detail;
-  // Loose cloth round the neck.
-  s.tube(curve(39, (u) => { const a = (u * PI * 2 * 39) / 40; return [Math.sin(a) * 0.5, -0.99 - 0.05 * Math.cos(a), Math.cos(a) * 0.5 + 0.02]; }), 0.16, { color: t.tone(t.color, 0.07) }, { loop: true, sides: 10 });
+  // Loose cloth round the neck, closed below: it goes down into the chest. As a ring one looked into its hole from under the chin, like an open mouth.
+  s.lathe([[0.001, -0.74], [0.44, -0.78], [0.53, -0.88], [0.55, -0.97], [0.51, -1.06], [0.45, -1.14], [0.4, -1.22], [0.001, -1.25]], { color: t.tone(t.color, -0.08), ink: 0.5 }, { sides: 28, warp: (p) => [p[0], p[1] - 0.075 * p[2], p[2] + 0.02] });
   const band = t.option<string | boolean>('band', false);
   if (band) {
     const c = typeof band === 'string' ? band : t.accent;

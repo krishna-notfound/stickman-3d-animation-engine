@@ -96,7 +96,9 @@ const One: React.FC<{ tool: Tool; frame: number; style: FigureStyle; camera: Vec
 
   const w = tool.weapon;
   const where = tool.whereAt(frame);
-  const spot = tool.at(frame);
+  const grip = tool.at(frame);
+  // A weapon of an own class may not know how to stay outside of a body.
+  const spot = tool.outside?.(grip, frame) ?? grip;
   const owner = tool.ownerAt(frame);
   const pose = owner.actor.pose(frame);
   const second2 = tool.heldByBoth(frame);
@@ -153,7 +155,7 @@ const One: React.FC<{ tool: Tool; frame: number; style: FigureStyle; camera: Vec
     own.lash.shine?.dispose();
     own.lash.shine = null;
     const s = new Sculpt(1);
-    const line = tool.lash(frame);
+    const line = tool.lash(frame).map((p) => tool.out(p, frame));
     if (w.ribbon && flat) {
       // In ink a band this thin breaks into dashes when its line is drawn round it. So it is a dark line with a light one lying on it, a little nearer to the viewer.
       s.tube(line, (t) => 0.0185 - 0.006 * t, { color: art.inkColor ?? INK, ink: 0 }, { sides: 8 });
@@ -182,9 +184,9 @@ const One: React.FC<{ tool: Tool; frame: number; style: FigureStyle; camera: Vec
   const grips = where.kind === 'hand' && art.arms !== false ? [tool.slipAt(frame), ...(w.grip2 !== undefined && !tool.offAt(frame) && dist2(arms[1].end, add(spot.at, mul(spot.y, reach))) < 0.0009 && second2 > 0.5 ? [reach] : [])] : [];
   const m = matrix(spot);
   // The scabbard stays on the one who had it first.
-  if (tool.worn && !tool.place) { const q = tool.sheathAt(frame); const h = tool.home === owner ? pose : tool.home.actor.pose(frame); place(second.d, add(q.at, mul(q.y, w.long * 0.4)), true, false, h, h === pose ? eye : norm([camera[0] - h.root[0], 0, camera[2] - h.root[2]])); if (second.d.pull.value > 0) second.d.pull.value += 0.05; }
+  if (tool.worn && !tool.place) { const q = tool.outside(tool.sheathAt(frame), frame); const h = tool.home === owner ? pose : tool.home.actor.pose(frame); place(second.d, add(q.at, mul(q.y, w.long * 0.4)), true, false, h, h === pose ? eye : norm([camera[0] - h.root[0], 0, camera[2] - h.root[2]])); if (second.d.pull.value > 0) second.d.pull.value += 0.05; }
   return (
-    <group dispose={null} userData={held ? goesWith(owner.actor, frame) : goesWith((f) => tool.at(f).at, frame)}>
+    <group dispose={null} userData={held ? goesWith(owner.actor, frame) : goesWith((f) => tool.out(tool.at(f).at, f), frame)}>
       <group matrix={m} matrixAutoUpdate={false}>
         {body(shape)}
         {w.as === 'bow' && body(bowShape(color, accent, tool.pull(frame)))}
@@ -194,7 +196,7 @@ const One: React.FC<{ tool: Tool; frame: number; style: FigureStyle; camera: Vec
           ? <group key={y} position={y ? [(w.mid ?? 0) * 0.6, y, 0] : [-0.012, -0.012, 0]} quaternion={ACROSS}><group rotation={[0, 0, y ? 1.45 : -0.18]}>{body(fist(hand, w.round, big))}</group></group>
           : <group key={y} position={[0, y, 0]}>{body(fist(hand, w.round, big))}</group>))}
       </group>
-      {tool.worn && !tool.place && <group matrix={matrix(tool.sheathAt(frame))} matrixAutoUpdate={false}>{body(sheathShape(tool), second)}</group>}
+      {tool.worn && !tool.place && <group matrix={matrix(tool.outside(tool.sheathAt(frame), frame))} matrixAutoUpdate={false}>{body(sheathShape(tool), second)}</group>}
       {lash}
     </group>
   );

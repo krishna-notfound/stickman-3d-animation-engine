@@ -20,12 +20,13 @@ export function buildTorso(b: Build): THREE.BufferGeometry {
   const uv: number[] = [];
   const idx: number[] = [];
   B.outline.forEach(([k0, k1, y], j) => {
-    const w = k0 * B.wide[0] + k1 * B.wide[1];
-    const d = k0 * B.deep[0] + k1 * B.deep[1];
+    const w = k0 * B.wide[0] + k1 * B.wide[1] + B.bulge(y);
+    const ahead = B.ahead(y);
+    const d = k0 * B.deep[0] + k1 * B.deep[1] + ahead;
     for (let i = 0; i <= n; i++) {
       const az = (i / n) * Math.PI * 2 - Math.PI;
       const k = B.side(az);
-      pos.push(Math.sin(az) * w * k, y, Math.cos(az) * d * k);
+      pos.push(Math.sin(az) * w * k, y, Math.cos(az) * d * k + ahead);
       uv.push(i / n, (y - B.y0) / (B.y1 - B.y0));
     }
     if (!j) return;

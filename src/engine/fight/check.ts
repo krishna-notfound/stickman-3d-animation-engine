@@ -1,4 +1,5 @@
 /** Measures a fight: does everything that hits really touch, does a miss miss, do bodies stay outside each other, do feet stand still. */
+import { poseAboard } from '../aboard.ts';
 import type { Pose } from '../actor.ts';
 import { add, dist, dot, len, lerp3, mul, norm, sub, type Vec3 } from '../math.ts';
 import { torsoFrame } from '../shape.ts';
@@ -57,9 +58,9 @@ export function measure(a: Fighter, b: Fighter, hits: Hit[], from: number, to: n
     const who = h.by === a.name ? a : b;
     const on = who === a ? b : a;
     if (!['punch', 'kick', 'blade', 'clash', 'block'].includes(h.kind)) continue;
-    const p = who.actor.pose(h.frame);
+    const p = poseAboard(who.actor, h.frame);
     if (h.missed) {
-      const q = on.actor.pose(h.frame);
+      const q = poseAboard(on.actor, h.frame);
       const room = Math.min(...rods(p).filter((r) => between(r.a, r.b, h.at, h.at).d < 0.1).map((r) => -depthIn(q, r)));
       if (room < m.miss.least) m.miss = { least: room, frame: h.frame };
       continue;
@@ -72,7 +73,7 @@ export function measure(a: Fighter, b: Fighter, hits: Hit[], from: number, to: n
   // Whoever is hidden in smoke goes from one place to the other unseen: there is nothing to measure on these frames.
   const unseen = (x: Fighter, f: number) => x.actor.hidden(f) || x.actor.hidden(f - 1);
   for (let f = from; f <= to; f++) {
-    const [p, q] = [a.actor.pose(f), b.actor.pose(f)];
+    const [p, q] = [poseAboard(a.actor, f), poseAboard(b.actor, f)];
     if (!skip(f) && !unseen(a, f) && !unseen(b, f)) {
       for (const [x, y, name] of [[p, q, a.name], [q, p, b.name]] as const) for (const r of rods(x)) { const d = depthIn(y, r); if (d > m.through.worst) m.through = { worst: d, frame: f, what: `${name} ${r.name}` }; }
       const heads = p.build.head + q.build.head - dist(p.headCenter, q.headCenter);

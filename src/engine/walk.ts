@@ -63,7 +63,7 @@ export function defineWalk(name: string, gait: Partial<Gait>, from: WalkStyle = 
 }
 
 /** What a way of walking has to know about the one who walks. `mood`: -1 sad, 1 happy. `own`: a number from 0 to 1 that belongs to this one. */
-export interface Walker { build: { waist: number; chest: number; leg: number }; energy: number; quickness: number; mood: number; own: number; /** Radians that the arms have to stand further out than usual, to pass clothes and what hangs at the hip. */ room?: number }
+export interface Walker { build: { waist: number; chest: number; leg: number; belly?: number }; energy: number; quickness: number; mood: number; own: number; /** Radians that the arms have to stand further out than usual, to pass clothes and what hangs at the hip. */ room?: number }
 /**
  * The same way of walking on another body: heavy people rock and set their feet apart, children bounce, who is quick leans into it, who is
  * sad drags the feet and hangs the head. Length and time of a step stay, so nobody arrives at another moment.
@@ -71,7 +71,7 @@ export interface Walker { build: { waist: number; chest: number; leg: number }; 
 export function suited(g: Gait, who: Walker): Gait {
   if (g.strict) return g;
   const run = g.air > 0;
-  const heavy = clamp(((who.build.waist / DEFAULT_BUILD.waist + who.build.chest / DEFAULT_BUILD.chest) / 2 - 1.06) / 0.34, 0, 1.2);
+  const heavy = clamp((((who.build.waist + (who.build.belly ?? 0)) / DEFAULT_BUILD.waist + who.build.chest / DEFAULT_BUILD.chest) / 2 - 1.06) / 0.34, 0, 1.2);
   const small = clamp((0.3 - who.build.leg) / 0.085, 0, 1);
   const [glad, sad] = [Math.max(0, who.mood), Math.max(0, -who.mood)];
   // Short legs have to go faster to keep up: that is no hurry.

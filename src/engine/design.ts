@@ -17,6 +17,7 @@ export const BUILDS = {
   tall: { hip: 0.8, leg: 0.41, torso: 0.56, shoulder: 0.47, arm: 0.3 },
   short: { hip: 0.5, leg: 0.265, torso: 0.44, shoulder: 0.36, arm: 0.235 },
   round: { waist: 0.24, chest: 0.15, depth: 0.15, hip: 0.6, leg: 0.315 },
+  fat: { waist: 0.264, chest: 0.2, depth: 0.14, belly: 0.11, hip: 0.62, leg: 0.325 },
   thin: { waist: 0.13, chest: 0.098, depth: 0.095 },
   kid: { hip: 0.4, leg: 0.215, torso: 0.36, waist: 0.14, chest: 0.1, shoulder: 0.29, arm: 0.195, head: 0.24, foot: 0.105 },
   boss: { waist: 0.22, chest: 0.17, depth: 0.14, hip: 0.72, leg: 0.37, torso: 0.6, shoulder: 0.5, arm: 0.31, head: 0.28 },
@@ -48,7 +49,7 @@ export type CharacterDesign = Look & {
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
-const SHAPE = ['headWide', 'headTall', 'headSquare', 'bodySquare'];
+const SHAPE = ['headWide', 'headTall', 'headSquare', 'bodySquare', 'belly'];
 const SHAPES = { eyes: ['normal', 'wide', 'happy', 'closed', 'squint', 'wink', 'angry'], mouth: ['flat', 'smile', 'grin', 'open', 'gasp', 'worry', 'grit', 'frown'] };
 const KEYS = ['build', 'skin', 'hair', 'hat', 'outfit', 'glasses', 'sunglasses', 'eyepatch', 'headset', 'blush', 'moustache', 'beard', 'parts', 'wear', 'carry', 'fights', 'face', 'art'];
 const EYEWEAR = ['glasses', 'sunglasses', 'eyepatch', 'headset'] as const;
@@ -84,7 +85,7 @@ export function designProblems(c: DesignChanges): string[] {
   if (c.hat) one('hat.style', c.hat.style, [...HATS, ...customNames('hat')], 'defineHat'), color('hat.color', c.hat.color), color('hat.accent', c.hat.accent);
   if (c.outfit) {
     one('outfit.style', c.outfit.style, [...OUTFITS, ...customNames('outfit')], 'defineOutfit');
-    for (const k of ['color', 'accent', 'pants'] as const) color(`outfit.${k}`, c.outfit[k]);
+    for (const k of ['color', 'accent', 'pants', 'sleeves'] as const) color(`outfit.${k}`, c.outfit[k]);
   }
   bad.push(...carryProblems(c.carry), ...fightProblems(c.fights));
   color('moustache', c.moustache);

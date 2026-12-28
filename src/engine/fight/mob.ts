@@ -5,6 +5,7 @@
 // Whoever asks for a fight needs every move, and first of all, so that they are always entered in the same order.
 import './all.ts';
 import { noteBout } from '../gaze.ts';
+import { poseAboard, together } from '../aboard.ts';
 import type { Actor } from '../actor.ts';
 import { arm, armsOf, inHand, stanceWith, weaponsOf, type Arming } from './blades/arm.ts';
 import { draw, pickUp } from './blades/acts.ts';
@@ -70,6 +71,7 @@ export function ringPlaces(n: number, view: number): number[] {
 /** One against many. See `MobOptions`; every hit, beat and good moment comes back as from `fight()`. */
 export function mob(H: Actor, F: Actor[], o: MobOptions): Mob {
   if (!F.length) throw new Error('mob(hero, foes, ...): give at least one foe. For two people use fight(a, b, ...).');
+  together([H, ...F], o.from, 'mob()');
   const wish = o.seconds ?? 14;
   const minds = !!(o.fighters || o.stakes || o.winner || H.look.fights || F.some((x) => x.look.fights));
   const write = minds ? writeMany : writeOld;
@@ -128,13 +130,13 @@ function writeOld(H: Actor, F: Actor[], o: MobOptions, variant: number): Mob {
   const goal = t0 + (o.seconds ?? 14) * 30;
   const name = o.names?.hero ?? 'hero';
   const lead = (x: Actor, yaw: number) => { const q = rightOf(yaw); void x; return q[0] * view[0] + q[2] * view[2] >= -0.2 ? 'L' as const : 'R' as const; };
-  const c = H.rootAt(t0);
-  const hero = new Fighter(H, t0, { name, stance: 'calm', seed: o.seed ?? 1, lead: lead(H, H.pose(t0).yaw) });
+  const c = H.mine(H.rootAt(t0), t0);
+  const hero = new Fighter(H, t0, { name, stance: 'calm', seed: o.seed ?? 1, lead: lead(H, poseAboard(H, t0).yaw) });
   // Everybody takes the free place that is nearest to where they come from.
   const places = ringPlaces(F.length, eye);
   const left = [...places];
   const foes = F.map((x, i) => {
-    const p = x.rootAt(t0);
+    const p = x.mine(x.rootAt(t0), t0);
     const from = Math.atan2(p[0] - c[0], p[2] - c[2]);
     left.sort((u, v) => Math.abs(near(u - from)) - Math.abs(near(v - from)));
     const spot = left.shift()!;

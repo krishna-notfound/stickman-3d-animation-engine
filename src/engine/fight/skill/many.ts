@@ -6,6 +6,7 @@
  *   trouble  one bad moment for everybody up to master; above that nobody gets that near
  *   weapons  what is taken from one is used against the next
  */
+import { poseAboard } from '../../aboard.ts';
 import type { Actor } from '../../actor.ts';
 import { clamp, rightOf, seeded, type Vec3 } from '../../math.ts';
 import { arm, armsOf, inHand, stanceWith, weaponsOf } from '../blades/arm.ts';
@@ -42,10 +43,10 @@ export function writeMany(H: Actor, F: Actor[], o: MobOptions, variant: number):
   const wishes = o.fighters?.foes; const wishOf = (i: number) => (Array.isArray(wishes) ? wishes[i % wishes.length] : wishes);
   const make = (x: Actor, n: string, able: Able, seed: number, yaw: number): Fighter => { const f = new Fighter(x, t0, { name: n, stance: able.art.stance, seed, lead: lead(yaw) }); f.gear.able = able; f.ways = waysOf(f); return f; };
   const mine = ableOf(H, o.fighters?.hero, o.style === undefined ? 'street' : o.style);
-  const hero = make(H, name, mine, o.seed ?? 1, H.pose(t0).yaw); const me: One = { f: hero, head: headOf(mine, name, H.build), spot: 0, falls: 0 };
-  const c = H.rootAt(t0); const left = ringPlaces(F.length, eye);
+  const hero = make(H, name, mine, o.seed ?? 1, poseAboard(H, t0).yaw); const me: One = { f: hero, head: headOf(mine, name, H.build), spot: 0, falls: 0 };
+  const c = H.mine(H.rootAt(t0), t0); const left = ringPlaces(F.length, eye);
   const them: One[] = F.map((x, i) => {
-    const p = x.rootAt(t0); const from = Math.atan2(p[0] - c[0], p[2] - c[2]); left.sort((u, v) => Math.abs(near(u - from)) - Math.abs(near(v - from))); const spot = left.shift()!;
+    const p = x.mine(x.rootAt(t0), t0); const from = Math.atan2(p[0] - c[0], p[2] - c[2]); left.sort((u, v) => Math.abs(near(u - from)) - Math.abs(near(v - from))); const spot = left.shift()!;
     const able = ableOf(x, wishOf(i), o.foesStyle); const n = o.names?.foes?.[i] ?? `foe${i + 1}`;
     return { f: make(x, n, able, i * 3 + 2, spot + Math.PI), head: headOf(able, n, x.build), spot, falls: 0 };
   });

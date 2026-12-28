@@ -5,6 +5,7 @@
  */
 // Whoever asks for a fight needs every move, and first of all, so that they are always entered in the same order.
 import './all.ts';
+import { together } from '../aboard.ts';
 import type { Actor } from '../actor.ts';
 import { nearest } from '../custom.ts';
 import { add, clamp, lerp, mul, norm, rightOf, seeded, type Vec3 } from '../math.ts';
@@ -167,7 +168,7 @@ export class Ring {
     this.t = o.from;
     this.tempo = style.tempo ?? 1;
     const view = o.view ?? [0, 0, 1];
-    const [p, q] = [A.rootAt(o.from), B.rootAt(o.from)];
+    const [p, q] = [A, B].map((x) => x.mine(x.rootAt(o.from), o.from));
     const make = (x: Actor, i: 0 | 1, from: Vec3, to: Vec3) => {
       const yaw = Math.atan2(to[0] - from[0], to[2] - from[2]);
       const right = rightOf(yaw);
@@ -386,6 +387,7 @@ export function playBeats(ring: Ring, beats: string[]): void {
  * rhythm are looked after. Everything is in normal time: slow motion is applied outside, `best` says where.
  */
 export function fight(A: Actor, B: Actor, o: FightOptions): Fight {
+  together([A, B], o.from, 'fight()');
   const style = styleOf(o.style ?? 'street');
   const perform = (seconds?: number, variant = 0): Ring => {
     const ring = new Ring(A, B, o);

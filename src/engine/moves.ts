@@ -3,6 +3,7 @@
  * much room it needs. Who goes where, and whether there is room, is decided by whoever calls (`src/inside`).
  */
 import type { Actor, Carrier, FootPose, Side } from './actor.ts';
+import { widthOf } from './bodies.ts';
 import { climbBy } from './climb.ts';
 import { add, clamp, dist, dot, forwardOf, lerp, lerp3, mul, norm, ramp, rightOf, sub, wrapPi, type Vec3 } from './math.ts';
 import { clothBeside, hemRadius } from './seat.ts';
@@ -139,6 +140,21 @@ export function sitDown(a: Actor, seat: SeatSpot, t: number, o: { close?: boolea
   if (seat.arms) { const r = rightOf(seat.facing); const y = a.groundAt(feet[0], feet[1]) + seat.arms.y + 0.03; for (const s of ['L', 'R'] as const) { const q = add(add(seat.at, mul(f, 0.16)), mul(r, (s === 'R' ? 1 : -1) * seat.arms.out)); a.hand(s, t + 5, [q[0], y, q[2]], { frames: 12 }); } }
   done(t, t + 18);
   return t + 18;
+}
+
+/**
+ * Sits down beside somebody who sits there already (or will), on the same bench or step, as near as the two bodies and their heads allow and no nearer. `side` is the
+ * own side of the other one. Returns the frame when they sit. The one who sits first gets the own commands first.
+ */
+export function sitBeside(a: Actor, other: Actor, t: number, o: { side?: Side; gap?: number; style?: string } = {}): number {
+  t = onFeet(a, t); const seat = other.seatOf(t + 60) ?? other.seatOf(1e6); if (!seat) { a.problems.push(`sitBeside at frame ${Math.round(t)}: the other one does not sit. Give them sit(...) first.`); return t; }
+  // Along the bench, not along the look of the other one; on the side they come from, so that nobody crosses in front of anybody.
+  const r = rightOf(seat.facing); const p = spotOf(a, t); const near = dot(sub(p, seat.at), r) >= 0 ? 1 : -1; const [mine, theirs] = [widthOf(a).wide, widthOf(other).wide]; const far = Math.max(mine + theirs + (o.gap ?? 0.06), o.gap === undefined ? (a.build.head + other.build.head) * 0.96 : 0);
+  /** How far the bench is too short on a side, or somebody else sits there already. Hips and half of the body need wood below them. */
+  const short = (side: number): number => { let room = seat.room(side); for (const x of a.company?.beings ?? []) { if ((x as unknown) === a || (x as unknown) === other) continue; const d = sub(x.rootAt(t + 40), seat.at); const s = dot(d, r) * side; if (s > 0.05 && Math.abs(dot(d, forwardOf(seat.facing))) < 0.6) room = Math.min(room, s - widthOf(x).wide + mine * 0.4); } return Math.max(0, far + mine * 0.6 - room); };
+  let k = o.side ? (o.side === 'R' ? 1 : -1) : near; if (!o.side && short(k) > 0.02 && short(-k) <= 0.02) k = -k;
+  if (short(k) > 0.02) a.problems.push(`sitBeside at frame ${Math.round(t)}: there is no room beside the other one, ${Math.round(short(k) * 100)} cm are missing. Let the other one sit that much further away, or take a longer bench.`);
+  return sitDown(a, { at: add(seat.at, mul(r, k * far)), facing: seat.facing, back: seat.back * clamp(a.build.leg / other.build.leg, 0.8, 1.3) }, t, { close: true, style: o.style });
 }
 
 export interface ReachOptions { hand?: Side; /** The hand stays until this frame. Left out: 10 frames. */ until?: number; frames?: number; /** `false`: stays where they are, only the back bends. */ step?: boolean; /** Goes on with the hand by itself: it is not taken back at `until`. */ keep?: boolean }

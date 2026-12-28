@@ -49,6 +49,8 @@ export function clothPainters(look: Look): { name: string; paint: (c: ClothBrush
 const arts = new WeakMap<object, Art>();
 /** Drawing settings with sleeves, trousers, shoes and gloves added. The design's own `art` wins. */
 export function dressedArt(look: Look, shared?: Art): Art {
+  // Sleeves of a built-in outfit, such as the shirt under an apron.
+  if (look.outfit?.sleeves) shared = { ...shared, sleeves: { color: look.outfit.sleeves, length: 0.9, wide: 1.1 } };
   if (!look.wear?.length) return { ...shared, ...look.art };
   let art = arts.get(look.wear);
   if (!art) {
