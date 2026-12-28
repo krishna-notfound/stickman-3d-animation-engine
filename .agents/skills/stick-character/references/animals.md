@@ -58,6 +58,15 @@ Without the pulling before: `ox.gallopTo([22, 0], 40); const d = farmer.draggedB
 `pet(who, animal, t, until, 'neck')`, `brush`, `feed`, `milk`, `hug`, `hold` (carry a small one), `landOn(bird, who, t)`. They walk to the right place by themselves and return `start` and `end`. Places to touch: `neck shoulder back flank rump belly forehead cheek muzzle`.
 - A bird sits on `on: 'hand'`, `'arm'` or `'head'`. There is no room on a shoulder: take the arm.
 
+**In the mouth, and into somebody:**
+
+```tsx
+cat.bite(20);                                          // the teeth close, and hold until `bite(20, 90)`
+const hit = cat.bumps(man, 60, { on: [4, 1] });        // against his legs exactly on frame 60; he hops and wobbles
+cat.gallopTo([8, 1], hit.end, { past: girl });         // `between: man` runs through between his legs
+<InMouth animal={cat} frame={f}><Fish /></InMouth>     // along x, or a flat thing with its face to us
+```
+
 ## 3. A herd
 
 ```ts

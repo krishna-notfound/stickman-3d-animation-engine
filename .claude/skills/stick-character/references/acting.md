@@ -120,10 +120,30 @@ These are the only names. Voice moods such as `excited` or `calm` belong to the 
 
 | Command | Stand | Returns |
 |---|---|---|
-| `a.give(b, t)` | 0.8 to 1.2 m apart | `{ take, end, from, side }` |
+| `a.give(b, t)` | 0.8 to 1.2 m apart | `{ take, end, from, side, at }` |
+| `a.give(b, t, { width: 0.36 })`: a tray, a box. For a moment four hands hold it | 0.8 to 1.1 m | the same |
+| `a.give(b, t, { over: 0.9 })`: over a counter 0.9 m high, or `over: { at, size }`. Too wide for the arms: it is put down and slides | each close to the edge | `laid` too |
+| `sitBeside(a, b, t)`: on the bench where b sits, as near as two bodies allow | b sits already | frame when they sit |
+| `a.bumps(b, 60, { on: [4, 0] })`: runs into b, touches on frame 60, both feel it. Commands of b first | far enough to walk there | `{ frame, at, way, power, end, calm }` |
 | `a.highFive(b, t)` | 0.7 to 1.1 m | `{ hit, end }` |
 | `a.hug(b, t, hold)` | 0.5 m, face to face. The tall one bends to a child, both faces open to a camera at +z (else `{ viewer: radians }`), then a hand stays on the shoulder (`{ stays: false }`: none). | `{ close, end }` |
 | `const toss = a.throwAt(b, t)` then `b.receive(toss)` | 1.5 to 4 m | `{ release, land }` |
+
+## All of them together: `together`
+
+```ts
+const play = together(() => {
+  const a = actor({ at: [-2, 0], seed: 1 }), b = actor({ at: [0, 0], seed: 2 });
+  a.walkTo([2, 0], 0);          // round b, in the same time
+  return { a, b };
+}, { solids: [{ name: 'crate', at: [1, 0.4, -1], size: [0.8, 0.8, 0.8] }], frames: 200 });
+```
+
+- Whoever is made inside goes round the others and round `solids`, ends beside somebody and not in them, and lands from a jump with weight. Tell the one who stands or goes first the commands first; who is told later gives way.
+- Between two acts they breathe, shift their weight and look at whoever acts. `life: false` switches that off for all, `a.hold(t, until)` for a pose held on purpose.
+- Two walks one after the other become one way without a stop. `a.goesUntil(80)`: the last walk arrives exactly then.
+- On purpose close: `walkTo(goal, t, { past: b })`. A way of your own: `via`.
+- `a.keeps('stir', t, { at: [1.2, 1, 0.3] })`: work that goes on, also `wipe knead tap stroke fan`.
 
 ## Objects
 
@@ -143,6 +163,8 @@ const sip = a.drink(t, 'R');                            // { sip, end }
 | `<Handed from={a} to={b} frame={f} give={g}>` | Something given |
 | `<Thrown actor={a} frame={f} toss={toss}>` | Something thrown. It stays with whoever catches it |
 | `<HeldTool actor={a} frame={f} strike={hit}>` | A tool, standing upright |
+
+Small things that lie on the open hand, coins or a key: `<InHand grip="palm" ...>`, built flat with their underside at 0.
 
 Before the grab and after the release, draw the object at its own place in the scene:
 

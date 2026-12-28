@@ -46,8 +46,8 @@ Everything is optional. Colours are always six digits, like `#e4573f`.
 
 | Part | Options |
 |---|---|
-| `build` | `normal tall short round thin kid boss` |
-| `hair` | `{ style, color }`: `none short bun bald curly long spiky afro ponytail` |
+| `build` | `normal tall short round fat thin kid boss`. Own sizes: `belly: 0.1` is how far it stands out over the waist, in metres |
+| `hair` | `{ style, color }`: `none short bun bald curly long spiky afro ponytail pigtails`. `combed: 'left'` or `'right'`: parted and combed over. `tie`: colour of the bands. `fringe: true` with `bald`: hair from ear to ear round the back |
 | `wear` | A list of clothes from `catalogue.md`, one for each slot |
 | Face extras | `glasses sunglasses eyepatch headset blush` (`true`), `moustache beard skin` (a colour) |
 

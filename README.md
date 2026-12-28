@@ -57,6 +57,7 @@ wizard.face('happy', pick.end).dance(pick.end + 10, 200);
 - **Walks with weight.** Thirteen ways to walk, from a stroll to a march. Everybody has a rhythm of their own, or a troop walks in step.
 - **One event, many answers.** `reactTo` lets one duck, one freeze and a child run to its grandfather, each in their own time.
 - **People in rooms.** They sit down between neighbours, squeeze past, open doors and drawers, climb ladders, and their necks bend like a neck.
+- **People who know of each other.** Planned in `together()`, they go round each other and round things, a bump is felt by both, and nobody freezes between two acts.
 - **Real contact.** Hands land on objects, on each other and on the beat, on an exact frame.
 - **57 ready characters and 119 things to wear**, all recolourable, on any body.
 - **Make your own** clothes, hair, faces, animals, robots, walks and moves, without touching the engine.
@@ -107,6 +108,7 @@ No Node on your computer yet? `setup.cmd` on Windows, `bash setup.sh` on Mac and
 | [`Hello`](src/examples/Hello.tsx) | One character walks in, turns and waves |
 | [`OwnCharacter`](src/examples/OwnCharacter.tsx) | A ready character, a changed one, and a new one in a new jacket |
 | [`Friends`](src/examples/Friends.tsx) | Two characters react, and a gift changes hands |
+| [`Neighbours`](src/examples/Neighbours.tsx) | A girl goes round a woman, a cake changes hands over a counter, a cat with a fish runs into somebody |
 | [`Startled`](src/examples/Startled.tsx) | They stroll in, something falls, and everybody answers in their own way |
 | [`Family`](src/examples/Family.tsx) | Classes: a base, two children, a grandchild who can fly |
 | [`Dressing`](src/examples/Dressing.tsx) | A jacket goes on arm by arm, a blanket is shaken out and laid over an arm |
@@ -245,6 +247,19 @@ b.receive(toss);                                  // B catches it
 ![Some of the actions](https://raw.githubusercontent.com/krishna-notfound/stickman-3d-animation-engine/main/docs/actions.jpg)
 
 `walkTo` `turnTo` `climb` `jump` `sit` `dance` `fallOver` `lieDown` `sleep` · `lookAt` `face` `talk` · `nod` `shakeHead` `shrug` `wave` `startle` `laugh` `cry` `clap` `bow` `point` `think` `type` `idle` · `pickUp` `liftUp` `putDown` `carry` `strike` `throwAt` `receive` `drink` `push` · `give` `highFive` `hug`
+
+### Together
+
+```ts
+const { a, b, cat } = together(() => {
+  const a = actor({ at: [-2, 0] }), b = actor({ at: [0, 0] }), cat = animal('cat', { at: [-3, 0.3] });
+  a.walkTo([2, 0], 0);                            // goes round b by itself, in the same time
+  cat.bumps(b, 90, { on: [4, 0.3] });             // touches exactly on frame 90, and b staggers
+  return { a, b, cat };
+}, { solids: [{ at: [1, 0.4, -1], size: [1.5, 0.8, 0.5] }], frames: 200 });
+```
+
+Whoever is made inside sees the others and the `solids`, and lives between two acts: breath, balance, a look at whoever acts. Made outside, everybody does exactly what they are told, as before.
 
 Objects follow the hands with `<InHand>`, `<Carried>`, `<Handed>`, `<Thrown>` and `<HeldTool>`, in both styles.
 

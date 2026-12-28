@@ -109,3 +109,18 @@ export const Options: React.FC<{ style: FigureStyle; part: 'hair' | 'hat' | 'out
   );
 };
 export { FACE };
+
+const HAIR_LOOKS: Look[] = [
+  { build: 'kid', hair: { style: 'pigtails', color: '#2b2226', tie: '#d8324a' }, wear: [{ style: 'dress', color: '#e07a9a' }] },
+  { hair: { style: 'short', color: '#4a2c1d', combed: 'left' }, outfit: { style: 'jacket', color: '#3f6fb0' } },
+  { hair: { style: 'long', color: '#7c4526', combed: 'right' }, outfit: { style: 'plain', color: '#7a5aa8' } },
+  { hair: { style: 'bald', color: '#c9ccd6' }, outfit: { style: 'plain', color: '#5f8a4a' } },
+  { hair: { style: 'bald', color: '#c9ccd6', fringe: true }, outfit: { style: 'plain', color: '#5f8a4a' } },
+  { build: 'fat', hair: { style: 'bald', color: '#4a2c1d', fringe: true }, moustache: '#4a2c1d', outfit: { style: 'apron', color: '#c8452f', sleeves: '#f1ece2' } },
+].map((c) => character(c as Parameters<typeof character>[0]));
+/** Pigtails, combed hair, a bald head with and without its fringe, and a belly, from any side. */
+export const Hair: React.FC<{ style: FigureStyle; facing: number }> = ({ style, facing }) => {
+  const f = useCurrentFrame();
+  const people = usePlay(() => HAIR_LOOKS.map((look, i) => at(look, (i - 2.5) * 0.95, facing, i + 1)));
+  return <Stage shots={[{ f: 0, pos: [0, 1.3, 14], look: [0, 0.98, 0] }]} fov={11} fog={[40, 60]}>{people.map((a, i) => <Figure key={i} actor={a} frame={f} style={style} />)}</Stage>;
+};

@@ -30,3 +30,4 @@ Long guide with every command: `.agents/skills/stick-character/references/acting
 - **Hands have a job:** hold, point, `handsOnHips`, `foldHands`. Hanging arms look dead.
 - A weapon somebody wears (`carry` in the design): `a.draws(20)`, `a.sheathes(90)`; more in `.agents/skills/stick-character/references/weapons.md`.
 - Reaching something: `walkTo(a.standNear(point, t), t)` first, then `pickUp`.
+- Several people: make and direct them inside `together(() => { ... return { a, b }; }, { frames: 200 })`. They then go round each other, and nobody freezes between two acts.

@@ -39,6 +39,8 @@ npm run wear -- boots foot      # something worn, in thirteen poses and both sty
 | `fight/effects/` | Trails, sparks, dust, impacts, fire and energy: flat shapes, one mesh, drawn anew for every frame |
 | `room.ts` `inside.ts` | Who sits under a roof stays inside: `room.ts` the room as points and who fits in it, `inside.ts` bending and holding one person. Check: `npm test -- inside` |
 | `aboard.ts` | Somebody whom a moving thing carries: `ridesIn()`. Points stay places of the world. Check: `npm test -- carried` |
+| `scene.ts` `company.ts` | `together()`: whoever is made inside knows of the others. `bodies.ts` what a body fills, `bump.ts` one runs into another, `life.ts` what they do between two acts. Made outside, nothing of it may change a frame. Check: `npm test -- together` |
+| `across.ts` | Something solid between two who give each other something |
 | `drag.ts` | Somebody dragged by a rope: `actor.draggedBy()`, and `runaway()` in `animals/together.ts`. Measure with `node scripts/drag-strip.ts belly`, `draw` behind it makes a strip |
 | `custom.ts` | Registry of user-defined parts |
 | `Character.tsx` `Character3D.tsx` `Figure.tsx` `hands.tsx` | React components |
